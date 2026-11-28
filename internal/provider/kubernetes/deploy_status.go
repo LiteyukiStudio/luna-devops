@@ -133,6 +133,10 @@ func (c *Client) getStatefulSetSnapshot(ctx context.Context, namespace, name str
 	if err != nil {
 		return DeploymentSnapshot{}, err
 	}
+	return statefulSetStatusSnapshot(statefulSet), nil
+}
+
+func statefulSetStatusSnapshot(statefulSet *appsv1.StatefulSet) DeploymentSnapshot {
 	desired := int32(1)
 	if statefulSet.Spec.Replicas != nil {
 		desired = *statefulSet.Spec.Replicas
@@ -168,7 +172,7 @@ func (c *Client) getStatefulSetSnapshot(ctx context.Context, namespace, name str
 		snapshot.RolloutSettled = true
 		snapshot.Message = "StatefulSet rollout completed"
 	}
-	return snapshot, nil
+	return snapshot
 }
 
 func (c *Client) RestartDeployment(ctx context.Context, namespace, name string) error {

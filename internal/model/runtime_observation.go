@@ -37,3 +37,17 @@ type RuntimeObservation struct {
 	CreatedAt            time.Time `json:"createdAt"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }
+
+// RuntimeCPUCursor stores the last committed Kubelet cgroup cumulative CPU
+// counter watermark per workload container for minute delta calculation.
+type RuntimeCPUCursor struct {
+	RuntimeClusterID     string    `gorm:"primaryKey;not null"`
+	PodUID               string    `gorm:"primaryKey;not null"`
+	ContainerName        string    `gorm:"primaryKey;not null"`
+	DeploymentTargetID   string    `gorm:"index:idx_runtime_cpu_cursors_target;not null"`
+	PeriodStart          time.Time `gorm:"not null"`
+	ContainerStartAt     *time.Time
+	UsageCoreNanoSeconds int64     `gorm:"not null"`
+	SampleAt             time.Time `gorm:"not null"`
+	UpdatedAt            time.Time `gorm:"index:idx_runtime_cpu_cursors_updated_at;not null"`
+}

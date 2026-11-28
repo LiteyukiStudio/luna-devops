@@ -14,3 +14,4 @@ fi
 # fresh baseline and migration safety paths. Keep package execution serial because the
 # migration suites perform DDL against the same disposable admin database.
 go test -p 1 -count=1 ./internal/api/... ./internal/database
+go test -p 1 -count=1 -run "^TestSettleRuntimeUsageWindowsPersistsCumulativeDeltasAndSkipsDuplicateMinute$" ./internal/worker

@@ -16,6 +16,7 @@ Add a Kubernetes cluster under **Runtime Clusters**, paste a kubeconfig reachabl
 
 - The kubeconfig API server must use HTTPS.
 - When Luna DevOps runs in containers, do not use a loopback address reachable only from the host.
+- Runtime CPU and memory metering reads node Kubelet Summary stats (`nodes/proxy`); ensure the cluster credential can `get` and `list` Nodes and `get` `nodes/proxy`, otherwise runtime billing falls back to the effective request floor.
 - Configure the default Gateway, domain suffix, and TLS when required. Luna DevOps does not create ACME accounts or DNS Provider credentials.
 
 Under **Resource allocation policy**, set the percentages of the application quota used for CPU request, memory request, CPU limit, and memory limit. The defaults are `10% / 25% / 100% / 100%`; each value accepts 0–100, and `0%` omits that Kubernetes field. When a limit is enabled, its request percentage cannot be greater. Request-only and limit-only policies are both valid. Policy changes affect later redeployments and do not rewrite running workloads.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -31,6 +32,7 @@ type NamespaceManager interface {
 	RunHookJob(ctx context.Context, spec HookJobSpec) (HookJobResult, error)
 	GetDeploymentSnapshot(ctx context.Context, namespace, name string) (DeploymentSnapshot, error)
 	GetWorkloadSnapshot(ctx context.Context, namespace, name, workloadType string) (DeploymentSnapshot, error)
+	ObserveClusterRuntimeUsage(ctx context.Context) (ClusterRuntimeUsageSnapshot, error)
 	DetectGatewayAPISupport(ctx context.Context) error
 	EnsureGateway(ctx context.Context, spec GatewaySpec) error
 	ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error
@@ -46,9 +48,11 @@ type NamespaceManager interface {
 }
 
 type Client struct {
-	client     clientset.Interface
-	dynamic    dynamic.Interface
-	restConfig *rest.Config
+	client             clientset.Interface
+	dynamic            dynamic.Interface
+	restConfig         *rest.Config
+	nodeSummaryFetcher func(ctx context.Context, nodeName string) ([]byte, error)
+	nodeSummaryTimeout time.Duration
 }
 
 func NewClientFromKubeconfig(kubeconfig string) (*Client, error) {
@@ -78,6 +82,10 @@ func NewClientForInterface(client clientset.Interface) *Client {
 
 func NewClientForInterfaces(client clientset.Interface, dynamicClient dynamic.Interface) *Client {
 	return &Client{client: client, dynamic: dynamicClient}
+}
+
+func NewClientWithNodeSummaryFetcher(client clientset.Interface, fetcher func(ctx context.Context, nodeName string) ([]byte, error)) *Client {
+	return &Client{client: client, nodeSummaryFetcher: fetcher}
 }
 
 func (c *Client) Ping(ctx context.Context) error {

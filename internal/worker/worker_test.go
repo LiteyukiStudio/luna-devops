@@ -1325,6 +1325,15 @@ func (fakeNamespaceManager) WorkloadNetworkPolicyState(context.Context, string, 
 	return kubeprovider.WorkloadNetworkPolicySynced, nil
 }
 
+func (fakeNamespaceManager) ObserveClusterRuntimeUsage(context.Context) (kubeprovider.ClusterRuntimeUsageSnapshot, error) {
+	return kubeprovider.ClusterRuntimeUsageSnapshot{
+		ObservedAt:     time.Now().UTC(),
+		NodesReachable: true,
+		Workloads:      map[kubeprovider.ClusterWorkloadKey]kubeprovider.DeploymentSnapshot{},
+		TargetStats:    map[kubeprovider.ClusterTargetKey]kubeprovider.TargetWorkloadStatsSnapshot{},
+	}, nil
+}
+
 type recordingNamespaceManager struct {
 	fakeNamespaceManager
 	deletions     []string

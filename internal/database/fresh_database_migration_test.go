@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 144
+	latestMigrationVersion   = 145
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -110,6 +110,8 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000143_add_oauth_dynamic_client_registration.down.sql":      false,
 		"000144_cleanup_expired_ai_run_events.up.sql":                false,
 		"000144_cleanup_expired_ai_run_events.down.sql":              false,
+		"000145_add_runtime_cpu_cursors.up.sql":                      false,
+		"000145_add_runtime_cpu_cursors.down.sql":                    false,
 	}
 	migrationCount := 0
 	for _, entry := range entries {
@@ -317,7 +319,72 @@ WHERE namespace.nspname = current_schema()
 	assertLegacyBaselineReconciliationMigration(t, testDB, runner)
 	assertOAuthDynamicClientRegistrationMigration(t, testDB, runner)
 	assertAIRunEventsCleanupMigration(t, testDB, runner)
+	assertRuntimeCPUCursorsMigration(t, testDB, runner)
 	assertDirtyMigrationFailsClosed(t, testDB)
+}
+
+func assertRuntimeCPUCursorsMigration(t *testing.T, db *gorm.DB, runner *migrate.Migrate) {
+	t.Helper()
+	if err := runner.Migrate(144); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		t.Fatalf("roll back to 144 before runtime_cpu_cursors migration test: %v", err)
+	}
+	if db.Migrator().HasTable("runtime_cpu_cursors") {
+		t.Fatal("expected 000145.down.sql to drop public.runtime_cpu_cursors")
+	}
+	if err := runner.Migrate(latestMigrationVersion); err != nil {
+		t.Fatalf("reapply migration 144 -> 145: %v", err)
+	}
+	assertRunnerMigrationVersion(t, runner, latestMigrationVersion)
+	if !db.Migrator().HasTable("runtime_cpu_cursors") {
+		t.Fatal("expected 000145.up.sql to create public.runtime_cpu_cursors")
+	}
+	var reloptions string
+	if err := db.Raw(`SELECT COALESCE(array_to_string(reloptions, ','), '') FROM pg_class WHERE oid = 'public.runtime_cpu_cursors'::regclass`).Scan(&reloptions).Error; err != nil {
+		t.Fatalf("inspect reloptions for public.runtime_cpu_cursors: %v", err)
+	}
+	for _, wantOpt := range []string{"autovacuum_vacuum_scale_factor=0.05", "autovacuum_analyze_scale_factor=0.02"} {
+		if !strings.Contains(reloptions, wantOpt) {
+			t.Fatalf("reloptions for public.runtime_cpu_cursors = %q, missing %q", reloptions, wantOpt)
+		}
+	}
+	if err := db.Exec(`INSERT INTO public.runtime_clusters (id, name) VALUES ('rcl_cursor_chk', 'Cursor Check') ON CONFLICT (id) DO NOTHING`).Error; err != nil {
+		t.Fatalf("seed cluster for runtime_cpu_cursors check test: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO public.projects (id, identifier, kubernetes_namespace, name, created_at, updated_at) VALUES ('prj_cursor_chk', 'cursor-chk', 'luna-cursor-chk', 'Cursor Chk', now(), now()) ON CONFLICT (id) DO NOTHING`).Error; err != nil {
+		t.Fatalf("seed project for runtime_cpu_cursors check test: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO public.applications (id, project_id, identifier, name, created_at, updated_at) VALUES ('app_cursor_chk', 'prj_cursor_chk', 'api', 'API', now(), now()) ON CONFLICT (id) DO NOTHING`).Error; err != nil {
+		t.Fatalf("seed application for runtime_cpu_cursors check test: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO public.deployment_targets (id, project_id, application_id, name, stage, created_at, updated_at) VALUES ('dplt_cursor_chk', 'prj_cursor_chk', 'app_cursor_chk', 'prod', 'prod', now(), now()) ON CONFLICT (id) DO NOTHING`).Error; err != nil {
+		t.Fatalf("seed deployment target for runtime_cpu_cursors check test: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO public.runtime_cpu_cursors (runtime_cluster_id, deployment_target_id, pod_uid, container_name, period_start, usage_core_nano_seconds, sample_at) VALUES ('rcl_cursor_chk', 'dplt_cursor_chk', 'uid_chk', 'app', now(), -1, now())`).Error; err == nil {
+		t.Fatal("expected negative usage_core_nano_seconds to violate CHECK constraint")
+	}
+	if err := db.Exec(`INSERT INTO public.runtime_cpu_cursors (runtime_cluster_id, deployment_target_id, pod_uid, container_name, period_start, usage_core_nano_seconds, sample_at) VALUES ('rcl_cursor_chk', 'dplt_cursor_chk', '', 'app', now(), 1, now())`).Error; err == nil {
+		t.Fatal("expected empty pod_uid to violate runtime_cpu_cursors_identity_nonempty CHECK constraint")
+	}
+	if err := db.Exec(`INSERT INTO public.runtime_cpu_cursors (runtime_cluster_id, deployment_target_id, pod_uid, container_name, period_start, usage_core_nano_seconds, sample_at) VALUES ('rcl_cursor_chk', 'dplt_cursor_chk', 'uid_chk_ok', 'app', now(), 42, now())`).Error; err != nil {
+		t.Fatalf("insert valid runtime_cpu_cursors row: %v", err)
+	}
+	for _, cleanupStmt := range []string{
+		`DELETE FROM public.deployment_targets WHERE id = 'dplt_cursor_chk'`,
+		`DELETE FROM public.applications WHERE id = 'app_cursor_chk'`,
+		`DELETE FROM public.projects WHERE id = 'prj_cursor_chk'`,
+		`DELETE FROM public.runtime_clusters WHERE id = 'rcl_cursor_chk'`,
+	} {
+		if err := db.Exec(cleanupStmt).Error; err != nil {
+			t.Fatalf("cleanup runtime_cpu_cursors check fixtures (%s): %v", cleanupStmt, err)
+		}
+	}
+	var cascadedCount int64
+	if err := db.Raw(`SELECT count(*) FROM public.runtime_cpu_cursors WHERE pod_uid = 'uid_chk_ok'`).Scan(&cascadedCount).Error; err != nil {
+		t.Fatalf("verify ON DELETE CASCADE on runtime_cpu_cursors: %v", err)
+	}
+	if cascadedCount != 0 {
+		t.Fatalf("expected ON DELETE CASCADE to remove runtime_cpu_cursors row, got count=%d", cascadedCount)
+	}
 }
 
 func assertAIRunEventsCleanupMigration(t *testing.T, db *gorm.DB, runner *migrate.Migrate) {
@@ -781,6 +848,7 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 		"project_volume_quota_usage",
 		"project_volume_quota_reservations",
 		"platform_app_templates",
+		"runtime_cpu_cursors",
 		"ai.conversation_summaries",
 		"ai.model_usages",
 		"ai.run_checkpoints",
@@ -984,6 +1052,8 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 		{name: "idx_runtime_observations_target_period", fragments: []string{"UNIQUE INDEX"}},
 		{name: "idx_runtime_observations_cluster_period"},
 		{name: "idx_runtime_observations_project_period"},
+		{name: "idx_runtime_cpu_cursors_target"},
+		{name: "idx_runtime_cpu_cursors_updated_at"},
 		{name: "idx_access_tokens_oauth_family_id", fragments: []string{"WHERE (oauth_family_id <> ''::text)"}},
 		{name: "idx_oauth_refresh_tokens_family_id"},
 		{name: "idx_notification_channels_owner_user_id"},
@@ -1286,6 +1356,7 @@ func assertStableModelMigrationCoverage(t *testing.T, db *gorm.DB) {
 		&model.BillingLedgerEntry{},
 		&model.RuntimeCluster{},
 		&model.RuntimeObservation{},
+		&model.RuntimeCPUCursor{},
 		&model.Release{},
 		&model.ReleaseLog{},
 		&model.ProjectRuntimeConfigSet{},

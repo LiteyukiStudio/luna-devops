@@ -3,8 +3,12 @@ package worker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
+	"math/big"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/billing"
@@ -15,11 +19,33 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/shopspring/decimal"
 	"go.opentelemetry.io/otel/attribute"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
-const runtimeBillingLookbackHours = 6
+const (
+	runtimeBillingLookbackHours  = 6
+	minRuntimeCPUCursorDelta     = 30 * time.Second
+	maxRuntimeCPUCursorGap       = 2 * time.Minute
+	maxRuntimeCPUSampleStaleness = 2 * time.Minute
+	runtimeCPUCursorRetention    = 2 * time.Hour
+)
+
+type clusterObservationTarget struct {
+	target  model.DeploymentTarget
+	project model.Project
+}
+
+type clusterObservationGroup struct {
+	cluster model.RuntimeCluster
+	targets []clusterObservationTarget
+}
+
+type runtimeContainerCursorKey struct {
+	podUID        string
+	containerName string
+}
 
 func (r *Runner) handleBillingRuntime(ctx context.Context, task *asynq.Task) error {
 	return r.settleRuntimeUsageWindows(ctx, time.Now())
@@ -30,6 +56,11 @@ func (r *Runner) settleRuntimeUsageWindows(ctx context.Context, now time.Time) e
 	if len(windows) == 0 {
 		return nil
 	}
+	entryWall := time.Now()
+	clockNow := func() time.Time {
+		return now.UTC().Add(time.Since(entryWall))
+	}
+
 	var targets []model.DeploymentTarget
 	if err := r.db.WithContext(ctx).
 		Joins("join projects on projects.id = deployment_targets.project_id").
@@ -39,87 +70,547 @@ func (r *Runner) settleRuntimeUsageWindows(ctx context.Context, now time.Time) e
 		Find(&targets).Error; err != nil {
 		return err
 	}
-	service := billing.Service{DB: r.db}
+
 	var runtimeErr error
+	if cleanupErr := r.db.WithContext(ctx).
+		Where("updated_at < ?", clockNow().Add(-runtimeCPUCursorRetention)).
+		Delete(&model.RuntimeCPUCursor{}).Error; cleanupErr != nil {
+		runtimeErr = errors.Join(runtimeErr, cleanupErr)
+	}
+
+	projectsByID := make(map[string]model.Project)
+	validTargets := make([]model.DeploymentTarget, 0, len(targets))
+	clusterGroupsByID := make(map[string]*clusterObservationGroup)
+	clusterOrder := make([]string, 0)
+
 	for _, target := range targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		observationPeriodStart := now.UTC().Truncate(time.Minute)
-		observationPeriodEnd := observationPeriodStart.Add(time.Minute)
-		project, err := workerStageValue(ctx, "billing.load_project", func(stageCtx context.Context) (model.Project, error) {
-			var project model.Project
-			err := r.db.WithContext(stageCtx).First(&project, "id = ?", target.ProjectID).Error
-			return project, err
-		}, attribute.String("deployment_target.id", target.ID))
+		project, cached := projectsByID[target.ProjectID]
+		if !cached {
+			loadedProject, err := workerStageValue(ctx, "billing.load_project", func(stageCtx context.Context) (model.Project, error) {
+				var item model.Project
+				err := r.db.WithContext(stageCtx).First(&item, "id = ?", target.ProjectID).Error
+				return item, err
+			}, attribute.String("deployment_target.id", target.ID))
+			if err != nil {
+				continue
+			}
+			project = loadedProject
+			projectsByID[target.ProjectID] = project
+		}
+		validTargets = append(validTargets, target)
+
+		periodStart := clockNow().Truncate(time.Minute)
+		cluster, err := r.runtimeClusterForDeploymentTarget(ctx, target)
 		if err != nil {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed to resolve the cluster", "runtime.cluster_unavailable", err, target.ClusterID, target.ID, periodStart, periodStart.Add(time.Minute))
 			continue
+		}
+		group, exists := clusterGroupsByID[cluster.ID]
+		if !exists {
+			group = &clusterObservationGroup{cluster: cluster}
+			clusterGroupsByID[cluster.ID] = group
+			clusterOrder = append(clusterOrder, cluster.ID)
+		}
+		group.targets = append(group.targets, clusterObservationTarget{target: target, project: project})
+	}
+
+	// 先完成当前自然分钟观察，避免耗时的小时回溯结算挤占本分钟观察窗口。
+	for _, clusterID := range clusterOrder {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		group := clusterGroupsByID[clusterID]
+		if observeErr := r.observeClusterTargets(ctx, group, clockNow); observeErr != nil {
+			runtimeErr = errors.Join(runtimeErr, observeErr)
+		}
+	}
+
+	service := billing.Service{DB: r.db}
+	for _, target := range validTargets {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		settlementErr := workerStage(ctx, "billing.settle_runtime", func(stageCtx context.Context) error {
 			return r.settleRuntimeUsageForTarget(stageCtx, service, target, windows)
 		}, attribute.String("deployment_target.id", target.ID))
 		runtimeErr = errors.Join(runtimeErr, settlementErr)
-		manager, err := workerStageValue(ctx, "billing.connect_runtime", func(stageCtx context.Context) (kubeprovider.NamespaceManager, error) {
-			return r.kubernetesManager(stageCtx, target)
-		}, attribute.String("deployment_target.id", target.ID))
-		if err != nil {
-			telemetry.LogError(ctx, "Runtime resource observation failed to connect to the cluster", "runtime.resource_observation.failed", "runtime.resource_observe", "runtime.cluster_unavailable", err,
-				slog.String("resource.type", "deployment_target"), slog.String("resource.id", target.ID), slog.String("runtime_cluster_id", target.ClusterID), slog.String("deployment_target_id", target.ID),
-				slog.String("period_start", observationPeriodStart.Format(time.RFC3339)), slog.String("period_end", observationPeriodEnd.Format(time.RFC3339)),
-				slog.Int("sample_count", 0), slog.Int("metrics_sample_count", 0))
-			continue
-		}
-		cluster, err := r.runtimeClusterForDeploymentTarget(ctx, target)
-		if err != nil {
-			telemetry.LogError(ctx, "Runtime resource observation failed to resolve the cluster", "runtime.resource_observation.failed", "runtime.resource_observe", "runtime.cluster_unavailable", err,
-				slog.String("resource.type", "deployment_target"), slog.String("resource.id", target.ID), slog.String("runtime_cluster_id", target.ClusterID), slog.String("deployment_target_id", target.ID),
-				slog.String("period_start", observationPeriodStart.Format(time.RFC3339)), slog.String("period_end", observationPeriodEnd.Format(time.RFC3339)),
-				slog.Int("sample_count", 0), slog.Int("metrics_sample_count", 0))
-			continue
-		}
-		namespace := projectNamespace(project)
-		snapshot, err := workerStageValue(ctx, "billing.observe_runtime", func(stageCtx context.Context) (kubeprovider.DeploymentSnapshot, error) {
-			return manager.GetWorkloadSnapshot(stageCtx, namespace, applicationResourceName(target), target.WorkloadType)
-		}, attribute.String("deployment_target.id", target.ID))
-		if err != nil {
-			telemetry.LogError(ctx, "Runtime resource observation failed to query the workload", "runtime.resource_observation.failed", "runtime.resource_observe", "runtime.workload_unavailable", err,
-				slog.String("resource.type", "deployment_target"), slog.String("resource.id", target.ID),
-				slog.String("runtime_cluster_id", cluster.ID), slog.String("deployment_target_id", target.ID),
-				slog.String("period_start", observationPeriodStart.Format(time.RFC3339)), slog.String("period_end", observationPeriodEnd.Format(time.RFC3339)),
-				slog.Int("sample_count", 0), slog.Int("metrics_sample_count", 0))
-			continue
-		}
-		{
-			metrics := kubeprovider.RuntimeMetricsSnapshot{Available: false, Reason: "metrics_unavailable", UpdatedAt: snapshot.ObservedAt}
-			if provider, ok := manager.(interface {
-				RuntimeMetrics(context.Context, kubeprovider.RuntimeMetricsOptions) (kubeprovider.RuntimeMetricsSnapshot, error)
-			}); ok {
-				metrics, err = workerStageValue(ctx, "runtime.metrics.query", func(stageCtx context.Context) (kubeprovider.RuntimeMetricsSnapshot, error) {
-					return provider.RuntimeMetrics(stageCtx, kubeprovider.RuntimeMetricsOptions{
-						Namespace: namespace, DeploymentTargetID: target.ID, WorkloadName: applicationResourceName(target), WorkloadType: target.WorkloadType,
-					})
-				}, attribute.String("deployment_target.id", target.ID), attribute.String("runtime_cluster.id", cluster.ID))
-				if err != nil {
-					metrics = kubeprovider.RuntimeMetricsSnapshot{Available: false, Reason: "metrics_unavailable", UpdatedAt: snapshot.ObservedAt}
-				}
-			}
-			if observationErr := r.recordRuntimeObservation(ctx, target, cluster, snapshot, metrics); observationErr != nil {
-				telemetry.LogError(ctx, "Runtime resource observation failed", "runtime.resource_observation.failed", "runtime.resource_observe", "runtime.resource_observation_failed", observationErr,
-					slog.String("resource.type", "deployment_target"), slog.String("resource.id", target.ID),
-					slog.String("runtime_cluster_id", cluster.ID), slog.String("deployment_target_id", target.ID),
-					slog.String("period_start", observationPeriodStart.Format(time.RFC3339)), slog.String("period_end", observationPeriodEnd.Format(time.RFC3339)),
-					slog.Int("sample_count", 0), slog.Int("metrics_sample_count", 0))
-				return observationErr
-			}
-		}
 	}
+
 	volumeErr := workerStage(ctx, "billing.settle_project_volumes", func(stageCtx context.Context) error {
 		return r.settleProjectVolumeStorageWindows(stageCtx, service, windows)
 	})
 	transferErr := workerStage(ctx, "billing.settle_volume_transfers", func(stageCtx context.Context) error {
-		return r.settleVolumeTransferUsage(stageCtx, service, now)
+		return r.settleVolumeTransferUsage(stageCtx, service, clockNow())
 	})
 	return errors.Join(runtimeErr, volumeErr, transferErr)
+}
+
+func (r *Runner) observeClusterTargets(
+	ctx context.Context,
+	group *clusterObservationGroup,
+	clockNow func() time.Time,
+) error {
+	if group == nil || len(group.targets) == 0 {
+		return nil
+	}
+
+	initialPeriodStart := clockNow().Truncate(time.Minute)
+	initialPeriodEnd := initialPeriodStart.Add(time.Minute)
+
+	targetIDs := make([]string, 0, len(group.targets))
+	for _, entry := range group.targets {
+		targetIDs = append(targetIDs, entry.target.ID)
+	}
+
+	alreadyObserved, err := r.loadObservedTargetsForMinute(ctx, targetIDs, initialPeriodStart)
+	if err != nil {
+		for _, entry := range group.targets {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed", "runtime.resource_observation_failed", err, group.cluster.ID, entry.target.ID, initialPeriodStart, initialPeriodEnd)
+		}
+		return err
+	}
+
+	pendingEntries := make([]clusterObservationTarget, 0, len(group.targets))
+	for _, entry := range group.targets {
+		if !alreadyObserved[entry.target.ID] {
+			pendingEntries = append(pendingEntries, entry)
+		}
+	}
+	if len(pendingEntries) == 0 {
+		return nil
+	}
+
+	representativeTarget := pendingEntries[0].target
+	representativeTarget.ClusterID = group.cluster.ID
+	manager, err := workerStageValue(ctx, "billing.connect_runtime", func(stageCtx context.Context) (kubeprovider.NamespaceManager, error) {
+		return r.kubernetesManager(stageCtx, representativeTarget)
+	}, attribute.String("runtime_cluster.id", group.cluster.ID))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		for _, entry := range pendingEntries {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed to connect to the cluster", "runtime.cluster_unavailable", err, group.cluster.ID, entry.target.ID, initialPeriodStart, initialPeriodEnd)
+		}
+		return nil
+	}
+
+	clusterSnapshot, err := workerStageValue(ctx, "billing.observe_runtime", func(stageCtx context.Context) (kubeprovider.ClusterRuntimeUsageSnapshot, error) {
+		return manager.ObserveClusterRuntimeUsage(stageCtx)
+	}, attribute.String("runtime_cluster.id", group.cluster.ID))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		for _, entry := range pendingEntries {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed to query the cluster", "runtime.cluster_unavailable", err, group.cluster.ID, entry.target.ID, initialPeriodStart, initialPeriodEnd)
+		}
+		return nil
+	}
+
+	clusterObservedAt := clockNow()
+	observationPeriodStart := clusterObservedAt.Truncate(time.Minute)
+	observationPeriodEnd := observationPeriodStart.Add(time.Minute)
+	if !observationPeriodStart.Equal(initialPeriodStart) {
+		alreadyObserved, err = r.loadObservedTargetsForMinute(ctx, targetIDs, observationPeriodStart)
+		if err != nil {
+			for _, entry := range pendingEntries {
+				logRuntimeObservationFailure(ctx, "Runtime resource observation failed", "runtime.resource_observation_failed", err, group.cluster.ID, entry.target.ID, observationPeriodStart, observationPeriodEnd)
+			}
+			return err
+		}
+		filtered := pendingEntries[:0]
+		for _, entry := range pendingEntries {
+			if !alreadyObserved[entry.target.ID] {
+				filtered = append(filtered, entry)
+			}
+		}
+		pendingEntries = filtered
+		if len(pendingEntries) == 0 {
+			return nil
+		}
+	}
+
+	if len(clusterSnapshot.NodeErrors) > 0 {
+		telemetry.LogWarn(
+			ctx,
+			"Runtime Kubelet summary scrape failed on one or more nodes",
+			"runtime.kubelet_summary.degraded",
+			"runtime.resource_observe",
+			"runtime.metrics_unavailable",
+			joinSortedNodeErrors(clusterSnapshot.NodeErrors),
+			slog.String("resource.type", "runtime_cluster"),
+			slog.String("resource.id", group.cluster.ID),
+			slog.String("runtime_cluster_id", group.cluster.ID),
+			slog.Int("failed_node_count", len(clusterSnapshot.NodeErrors)),
+		)
+	}
+
+	pendingIDs := make([]string, 0, len(pendingEntries))
+	for _, entry := range pendingEntries {
+		pendingIDs = append(pendingIDs, entry.target.ID)
+	}
+	existingCursors, err := r.loadClusterCPUCursors(ctx, group.cluster.ID, pendingIDs)
+	if err != nil {
+		for _, entry := range pendingEntries {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed", "runtime.resource_observation_failed", err, group.cluster.ID, entry.target.ID, observationPeriodStart, observationPeriodEnd)
+		}
+		return err
+	}
+
+	var clusterResult error
+	for _, entry := range pendingEntries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		namespace := projectNamespace(entry.project)
+		workloadKey := kubeprovider.ClusterWorkloadKey{
+			Namespace:    namespace,
+			Name:         applicationResourceName(entry.target),
+			WorkloadType: normalizedWorkloadKind(entry.target.WorkloadType),
+		}
+		snapshot, exists := clusterSnapshot.Workloads[workloadKey]
+		if !exists {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed to query the workload", "runtime.workload_unavailable", errors.New("workload not found in cluster snapshot"), group.cluster.ID, entry.target.ID, observationPeriodStart, observationPeriodEnd)
+			continue
+		}
+		snapshot.ObservedAt = clusterObservedAt
+
+		metrics, cursorUpdates := evaluateTargetRuntimeMetrics(
+			group.cluster.ID,
+			namespace,
+			entry.target.ID,
+			snapshot,
+			clusterSnapshot,
+			existingCursors,
+			observationPeriodStart,
+			observationPeriodEnd,
+			clusterObservedAt,
+		)
+		if observationErr := r.recordRuntimeObservationWithCursors(ctx, clockNow(), entry.target, group.cluster, snapshot, metrics, cursorUpdates); observationErr != nil {
+			logRuntimeObservationFailure(ctx, "Runtime resource observation failed", "runtime.resource_observation_failed", observationErr, group.cluster.ID, entry.target.ID, observationPeriodStart, observationPeriodEnd)
+			clusterResult = errors.Join(clusterResult, observationErr)
+		}
+	}
+
+	return clusterResult
+}
+
+func joinSortedNodeErrors(nodeErrors map[string]error) error {
+	names := make([]string, 0, len(nodeErrors))
+	for name := range nodeErrors {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	joined := make([]error, 0, len(names))
+	for _, name := range names {
+		if err := nodeErrors[name]; err != nil {
+			joined = append(joined, fmt.Errorf("node %s: %w", name, err))
+		}
+	}
+	return errors.Join(joined...)
+}
+
+func logRuntimeObservationFailure(
+	ctx context.Context,
+	message string,
+	errorCode string,
+	err error,
+	clusterID string,
+	targetID string,
+	periodStart time.Time,
+	periodEnd time.Time,
+) {
+	telemetry.LogError(ctx, message, "runtime.resource_observation.failed", "runtime.resource_observe", errorCode, err,
+		slog.String("resource.type", "deployment_target"),
+		slog.String("resource.id", targetID),
+		slog.String("runtime_cluster_id", clusterID),
+		slog.String("deployment_target_id", targetID),
+		slog.String("period_start", periodStart.Format(time.RFC3339)),
+		slog.String("period_end", periodEnd.Format(time.RFC3339)),
+		slog.Int("sample_count", 0),
+		slog.Int("metrics_sample_count", 0),
+	)
+}
+
+func normalizedWorkloadKind(workloadType string) string {
+	if strings.TrimSpace(workloadType) == "StatefulSet" {
+		return "StatefulSet"
+	}
+	return "Deployment"
+}
+
+func (r *Runner) loadObservedTargetsForMinute(ctx context.Context, targetIDs []string, periodStart time.Time) (map[string]bool, error) {
+	observed := make(map[string]bool)
+	if len(targetIDs) == 0 {
+		return observed, nil
+	}
+	var ids []string
+	if err := r.db.WithContext(ctx).
+		Model(&model.RuntimeObservation{}).
+		Where("period_start = ? AND deployment_target_id IN ?", periodStart, targetIDs).
+		Pluck("deployment_target_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	for _, idValue := range ids {
+		observed[idValue] = true
+	}
+	return observed, nil
+}
+
+func (r *Runner) loadClusterCPUCursors(ctx context.Context, clusterID string, targetIDs []string) (map[runtimeContainerCursorKey]model.RuntimeCPUCursor, error) {
+	cursors := make(map[runtimeContainerCursorKey]model.RuntimeCPUCursor)
+	if len(targetIDs) == 0 {
+		return cursors, nil
+	}
+	var rows []model.RuntimeCPUCursor
+	if err := r.db.WithContext(ctx).
+		Where("runtime_cluster_id = ? AND deployment_target_id IN ?", clusterID, targetIDs).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		cursors[runtimeContainerCursorKey{podUID: row.PodUID, containerName: row.ContainerName}] = row
+	}
+	return cursors, nil
+}
+
+func evaluateTargetRuntimeMetrics(
+	clusterID string,
+	namespace string,
+	targetID string,
+	workloadSnapshot kubeprovider.DeploymentSnapshot,
+	clusterSnapshot kubeprovider.ClusterRuntimeUsageSnapshot,
+	existingCursors map[runtimeContainerCursorKey]model.RuntimeCPUCursor,
+	periodStart time.Time,
+	periodEnd time.Time,
+	observedAt time.Time,
+) (kubeprovider.RuntimeMetricsSnapshot, []model.RuntimeCPUCursor) {
+	targetStats, hasPods := clusterSnapshot.TargetStats[kubeprovider.ClusterTargetKey{
+		Namespace:          namespace,
+		DeploymentTargetID: targetID,
+	}]
+	if !hasPods {
+		if !clusterSnapshot.NodesReachable {
+			return kubeprovider.RuntimeMetricsSnapshot{
+				Available: false,
+				Reason:    "metrics_unavailable",
+				UpdatedAt: observedAt,
+			}, nil
+		}
+		return kubeprovider.RuntimeMetricsSnapshot{
+			Available: true,
+			UpdatedAt: observedAt,
+		}, nil
+	}
+	if !targetStats.Available {
+		return kubeprovider.RuntimeMetricsSnapshot{
+			Available: false,
+			Reason:    "metrics_unavailable",
+			UpdatedAt: observedAt,
+		}, nil
+	}
+
+	effectiveStart := periodStart
+	if workloadSnapshot.CreatedAt.After(effectiveStart) {
+		effectiveStart = workloadSnapshot.CreatedAt.UTC()
+	}
+	effectiveWindow := periodEnd.Sub(effectiveStart)
+	if effectiveWindow < time.Second {
+		effectiveWindow = time.Second
+	}
+	minDeltaFloor := min(minRuntimeCPUCursorDelta, effectiveWindow)
+
+	var totalCPUMilli int64
+	cursorUpdates := make([]model.RuntimeCPUCursor, 0, len(targetStats.Containers))
+
+	for _, sample := range targetStats.Containers {
+		hasFreshCPUTime := !sample.CPUTime.IsZero() &&
+			!sample.CPUTime.Before(observedAt.Add(-maxRuntimeCPUSampleStaleness)) &&
+			!sample.CPUTime.After(observedAt.Add(maxRuntimeCPUSampleStaleness))
+		if !hasFreshCPUTime {
+			return kubeprovider.RuntimeMetricsSnapshot{
+				Available: false,
+				Reason:    "metrics_unavailable",
+				UpdatedAt: observedAt,
+			}, nil
+		}
+		hasCumulative := sample.UsageCoreNanoSeconds != nil
+		hasInstant := sample.UsageNanoCores != nil
+
+		var containerMilli int64
+		if hasCumulative {
+			currentNanos := clampUint64ToInt64(*sample.UsageCoreNanoSeconds)
+			sampleTime := sample.CPUTime.UTC().Truncate(time.Microsecond)
+			startAt := truncateTimePtrMicrosecond(sample.ContainerStartAt)
+			prev, hasPrev := existingCursors[runtimeContainerCursorKey{
+				podUID:        sample.PodUID,
+				containerName: sample.ContainerName,
+			}]
+			sameInstance := hasPrev &&
+				sameContainerStartTime(prev.ContainerStartAt, startAt) &&
+				currentNanos >= prev.UsageCoreNanoSeconds
+
+			appendCursor := func() {
+				if sample.PodUID != "" && sample.ContainerName != "" {
+					cursorUpdates = append(cursorUpdates, model.RuntimeCPUCursor{
+						RuntimeClusterID:     clusterID,
+						PodUID:               sample.PodUID,
+						ContainerName:        sample.ContainerName,
+						DeploymentTargetID:   targetID,
+						PeriodStart:          periodStart,
+						ContainerStartAt:     startAt,
+						UsageCoreNanoSeconds: currentNanos,
+						SampleAt:             sampleTime,
+						UpdatedAt:            observedAt,
+					})
+				}
+			}
+
+			if sameInstance {
+				deltaT := sampleTime.Sub(prev.SampleAt.UTC().Truncate(time.Microsecond))
+				switch {
+				case deltaT > 0 && deltaT <= maxRuntimeCPUCursorGap:
+					denom := max(deltaT, minDeltaFloor)
+					containerMilli = nanoSecondsToMilliRate(currentNanos-prev.UsageCoreNanoSeconds, denom)
+					appendCursor()
+				case deltaT == 0:
+					if hasInstant {
+						containerMilli = nanoCoresToMilli(*sample.UsageNanoCores)
+					}
+				default:
+					// Covers both backward NTP clock steps (deltaT < 0) and recovery after >2m Worker outage gaps.
+					if hasInstant {
+						containerMilli = nanoCoresToMilli(*sample.UsageNanoCores)
+					}
+					appendCursor()
+				}
+			} else {
+				if startAt != nil {
+					age := sampleTime.Sub(*startAt)
+					if age >= 0 && age <= maxRuntimeCPUCursorGap {
+						denom := max(age, effectiveWindow)
+						containerMilli = nanoSecondsToMilliRate(currentNanos, denom)
+					} else if hasInstant {
+						containerMilli = nanoCoresToMilli(*sample.UsageNanoCores)
+					}
+				} else if hasInstant {
+					containerMilli = nanoCoresToMilli(*sample.UsageNanoCores)
+				}
+				appendCursor()
+			}
+		} else if hasInstant {
+			containerMilli = nanoCoresToMilli(*sample.UsageNanoCores)
+		} else {
+			return kubeprovider.RuntimeMetricsSnapshot{
+				Available: false,
+				Reason:    "metrics_unavailable",
+				UpdatedAt: observedAt,
+			}, nil
+		}
+
+		totalCPUMilli = addClampedInt64(totalCPUMilli, containerMilli)
+	}
+
+	return kubeprovider.RuntimeMetricsSnapshot{
+		Available:        true,
+		PodCount:         targetStats.PodCount,
+		ContainerCount:   targetStats.ContainerCount,
+		CPUUsageMilli:    totalCPUMilli,
+		MemoryUsageBytes: targetStats.MemoryUsageBytes,
+		UpdatedAt:        observedAt,
+	}, deduplicateCPUCursorUpdates(cursorUpdates)
+}
+
+func deduplicateCPUCursorUpdates(updates []model.RuntimeCPUCursor) []model.RuntimeCPUCursor {
+	if len(updates) <= 1 {
+		return updates
+	}
+	type cursorPK struct {
+		clusterID     string
+		podUID        string
+		containerName string
+	}
+	byKey := make(map[cursorPK]int, len(updates))
+	deduped := make([]model.RuntimeCPUCursor, 0, len(updates))
+	for _, item := range updates {
+		key := cursorPK{
+			clusterID:     item.RuntimeClusterID,
+			podUID:        item.PodUID,
+			containerName: item.ContainerName,
+		}
+		if idx, exists := byKey[key]; exists {
+			if !item.SampleAt.Before(deduped[idx].SampleAt) {
+				deduped[idx] = item
+			}
+			continue
+		}
+		byKey[key] = len(deduped)
+		deduped = append(deduped, item)
+	}
+	return deduped
+}
+
+func sameContainerStartTime(left, right *time.Time) bool {
+	if left == nil && right == nil {
+		return true
+	}
+	if left == nil || right == nil {
+		return false
+	}
+	return left.UTC().Truncate(time.Microsecond).Equal(right.UTC().Truncate(time.Microsecond))
+}
+
+func truncateTimePtrMicrosecond(value *time.Time) *time.Time {
+	if value == nil || value.IsZero() {
+		return nil
+	}
+	truncated := value.UTC().Truncate(time.Microsecond)
+	return &truncated
+}
+
+func clampUint64ToInt64(value uint64) int64 {
+	if value > math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return int64(value)
+}
+
+func addClampedInt64(left, right int64) int64 {
+	if right <= 0 {
+		return left
+	}
+	if left > math.MaxInt64-right {
+		return math.MaxInt64
+	}
+	return left + right
+}
+
+func nanoCoresToMilli(nanoCores uint64) int64 {
+	const nanosPerMilli = 1_000_000
+	rounded := (nanoCores + nanosPerMilli/2) / nanosPerMilli
+	return clampUint64ToInt64(rounded)
+}
+
+func nanoSecondsToMilliRate(deltaNanos int64, duration time.Duration) int64 {
+	if deltaNanos <= 0 || duration <= 0 {
+		return 0
+	}
+	denom := big.NewInt(duration.Nanoseconds())
+	if denom.Sign() <= 0 {
+		return 0
+	}
+	twiceNum := new(big.Int).Mul(big.NewInt(deltaNanos), big.NewInt(2000))
+	twiceDenom := new(big.Int).Mul(denom, big.NewInt(2))
+	rounded := new(big.Int).Add(twiceNum, denom)
+	rounded.Quo(rounded, twiceDenom)
+	if !rounded.IsInt64() {
+		return math.MaxInt64
+	}
+	return max(rounded.Int64(), 0)
 }
 
 func (r *Runner) settleRuntimeUsageForTarget(ctx context.Context, service billing.Service, target model.DeploymentTarget, windows []hourlyWindow) error {
@@ -163,17 +654,23 @@ func (r *Runner) settleRuntimeUsageForTarget(ctx context.Context, service billin
 			continue
 		}
 		err := service.SettleRuntimeTargetAggregation(billing.RuntimeAggregatedUsageInput{
-			Context:            ctx,
-			ProjectID:          target.ProjectID,
-			ApplicationID:      target.ApplicationID,
-			DeploymentTargetID: target.ID,
-			Stage:              target.Stage,
-			PeriodStart:        window.Start, PeriodEnd: window.End,
-			CPUCoreHours: aggregation.cpuBilled, MemoryGiBHours: aggregation.memoryBilled,
-			CPURequestFloorCoreHours: aggregation.cpuRequest, MemoryRequestFloorGiBHours: aggregation.memoryRequest,
-			CPUActualObservedCoreHours: aggregation.cpuActual, MemoryActualObservedGiBHours: aggregation.memoryActual,
-			SampleCount: aggregation.sampleCount, MetricsSampleCount: aggregation.metricsSampleCount,
-			ObservedDurationSeconds: aggregation.observedSeconds, ExpectedDurationSeconds: int64(window.End.Sub(window.Start) / time.Second),
+			Context:                       ctx,
+			ProjectID:                     target.ProjectID,
+			ApplicationID:                 target.ApplicationID,
+			DeploymentTargetID:            target.ID,
+			Stage:                         target.Stage,
+			PeriodStart:                   window.Start,
+			PeriodEnd:                     window.End,
+			CPUCoreHours:                  aggregation.cpuBilled,
+			MemoryGiBHours:                aggregation.memoryBilled,
+			CPURequestFloorCoreHours:      aggregation.cpuRequest,
+			MemoryRequestFloorGiBHours:    aggregation.memoryRequest,
+			CPUActualObservedCoreHours:    aggregation.cpuActual,
+			MemoryActualObservedGiBHours:  aggregation.memoryActual,
+			SampleCount:                   aggregation.sampleCount,
+			MetricsSampleCount:            aggregation.metricsSampleCount,
+			ObservedDurationSeconds:       aggregation.observedSeconds,
+			ExpectedDurationSeconds:       int64(window.End.Sub(window.Start) / time.Second),
 			ClusterResourcePolicySnapshot: aggregation.policySnapshots,
 			ActorID:                       "system",
 		})
@@ -191,7 +688,7 @@ func (r *Runner) settleRuntimeUsageForTarget(ctx context.Context, service billin
 				slog.String("period_start", window.Start.Format(time.RFC3339)), slog.String("period_end", window.End.Format(time.RFC3339)),
 				slog.Int("sample_count", aggregation.sampleCount), slog.Int("metrics_sample_count", aggregation.metricsSampleCount))
 			result = errors.Join(result, err)
-		} else if err == nil {
+		} else {
 			telemetry.Logger().InfoContext(ctx, "Runtime billing settlement completed",
 				slog.String("event.name", "billing.runtime_settlement.completed"), slog.String("operation", "billing.runtime_settle"), slog.String("outcome", "succeeded"),
 				slog.String("resource.type", "deployment_target"), slog.String("resource.id", target.ID),
@@ -204,11 +701,23 @@ func (r *Runner) settleRuntimeUsageForTarget(ctx context.Context, service billin
 }
 
 func (r *Runner) recordRuntimeObservation(ctx context.Context, target model.DeploymentTarget, cluster model.RuntimeCluster, snapshot kubeprovider.DeploymentSnapshot, metrics kubeprovider.RuntimeMetricsSnapshot) error {
+	return r.recordRuntimeObservationWithCursors(ctx, time.Now().UTC(), target, cluster, snapshot, metrics, nil)
+}
+
+func (r *Runner) recordRuntimeObservationWithCursors(
+	ctx context.Context,
+	now time.Time,
+	target model.DeploymentTarget,
+	cluster model.RuntimeCluster,
+	snapshot kubeprovider.DeploymentSnapshot,
+	metrics kubeprovider.RuntimeMetricsSnapshot,
+	cursorUpdates []model.RuntimeCPUCursor,
+) error {
 	observedAt := snapshot.ObservedAt.UTC()
 	if observedAt.IsZero() {
-		observedAt = time.Now().UTC()
+		observedAt = now.UTC()
 	}
-	periodStart, periodEnd, ok := runtimeObservationWindow(observedAt, time.Now().UTC())
+	periodStart, periodEnd, ok := runtimeObservationWindow(observedAt, now.UTC())
 	if !ok {
 		return nil
 	}
@@ -243,11 +752,38 @@ func (r *Runner) recordRuntimeObservation(ctx context.Context, target model.Depl
 		observation.CPURequestPercent, observation.MemoryRequestPercent = &policy.CPURequestPercent, &policy.MemoryRequestPercent
 		observation.CPULimitPercent, observation.MemoryLimitPercent = &policy.CPULimitPercent, &policy.MemoryLimitPercent
 	}
-	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "deployment_target_id"}, {Name: "period_start"}},
-		DoNothing: true,
-	}).Create(&observation).Error
-	if err == nil {
+
+	dedupedCursors := deduplicateCPUCursorUpdates(cursorUpdates)
+	for i := range dedupedCursors {
+		dedupedCursors[i].PeriodStart = periodStart
+	}
+
+	inserted := false
+	var err error
+	if len(dedupedCursors) == 0 {
+		res := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "deployment_target_id"}, {Name: "period_start"}},
+			DoNothing: true,
+		}).Create(&observation)
+		err = res.Error
+		inserted = res.RowsAffected > 0
+	} else {
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			res := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "deployment_target_id"}, {Name: "period_start"}},
+				DoNothing: true,
+			}).Create(&observation)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return nil
+			}
+			inserted = true
+			return upsertRuntimeCPUCursors(tx, dedupedCursors)
+		})
+	}
+	if err == nil && inserted {
 		metricsSampleCount := 0
 		if metrics.Available {
 			metricsSampleCount = 1
@@ -260,6 +796,30 @@ func (r *Runner) recordRuntimeObservation(ctx context.Context, target model.Depl
 			slog.Int("sample_count", 1), slog.Int("metrics_sample_count", metricsSampleCount))
 	}
 	return err
+}
+
+func upsertRuntimeCPUCursors(tx *gorm.DB, cursors []model.RuntimeCPUCursor) error {
+	if len(cursors) == 0 {
+		return nil
+	}
+	return tx.Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "runtime_cluster_id"},
+			{Name: "pod_uid"},
+			{Name: "container_name"},
+		},
+		Where: clause.Where{Exprs: []clause.Expression{
+			clause.Expr{SQL: "EXCLUDED.period_start > runtime_cpu_cursors.period_start"},
+		}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"deployment_target_id",
+			"period_start",
+			"container_start_at",
+			"usage_core_nano_seconds",
+			"sample_at",
+			"updated_at",
+		}),
+	}).Create(&cursors).Error
 }
 
 func runtimeObservationWindow(observedAt, now time.Time) (time.Time, time.Time, bool) {
