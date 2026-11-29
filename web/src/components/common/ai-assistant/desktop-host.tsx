@@ -69,7 +69,7 @@ export function AIAssistantDesktopHost({ view, onExpand, onViewChange }: AIAssis
   return (
     <aside
       aria-label={t('aiAssistant.title')}
-      className="fixed inset-y-2 right-2 z-40 flex max-w-[calc(100vw-1rem)] shrink-0 overflow-hidden rounded-container border border-border bg-surface text-[13px] shadow-overlay animate-[luna-devops-sheet-right-in_260ms_var(--ease-emphasized)] motion-reduce:animate-none xl:relative xl:inset-auto xl:my-2 xl:mr-2 xl:shadow-sm"
+      className="fixed inset-y-0 right-0 z-40 flex max-w-[calc(100vw-2.5rem)] shrink-0 overflow-hidden border-l border-border bg-surface text-[13px] shadow-raised animate-[luna-devops-sheet-right-in_260ms_var(--ease-emphasized)] motion-reduce:animate-none xl:relative xl:inset-auto xl:h-full xl:max-w-none xl:shadow-none"
       data-ai-assistant-panel
       style={{ width: panelWidth }}
     >

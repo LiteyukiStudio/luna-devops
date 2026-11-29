@@ -350,10 +350,10 @@ export function AppLayout() {
 
     return (
       <>
-        <SidebarHeader className="p-2">
+        <SidebarHeader className="flex h-12 items-center border-b border-border px-2.5">
           <Link
             aria-label={configs['site.title'] || t('appName')}
-            className="flex h-12 min-w-0 items-center gap-2 rounded-control px-2 outline-none transition-colors hover:bg-sidebar-nav-hover focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control px-2 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
             to="/dashboard"
             onClick={onNavigate}
           >
@@ -362,15 +362,15 @@ export function AppLayout() {
               className="size-6 shrink-0 rounded-control object-contain"
               src={configs['site.logoUrl'] || '/luna-devops-logo.svg'}
             />
-            <span className="min-w-0 truncate text-base font-semibold">{configs['site.title'] || t('appName')}</span>
+            <span className="min-w-0 truncate text-sm font-semibold">{configs['site.title'] || t('appName')}</span>
           </Link>
         </SidebarHeader>
-        <SidebarContent className="px-2 py-2">
+        <SidebarContent className="px-2.5 py-3">
           {projectRouteMatch
             ? renderProjectNavigation(projectRouteMatch[1], onNavigate)
             : renderGlobalNavigation(onNavigate)}
         </SidebarContent>
-        <SidebarFooter className="border-t-0 p-2">
+        <SidebarFooter className="border-t border-border p-2">
           <AccountMenu
             logoutPending={isLoggingOut}
             user={user}
@@ -418,22 +418,22 @@ export function AppLayout() {
             </div>
           )
         : (
-            <div className="workspace-canvas flex h-dvh overflow-hidden overscroll-none text-foreground" data-slot="workspace-shell">
+            <div className="workspace-canvas flex h-dvh overflow-hidden overscroll-none bg-surface text-foreground" data-slot="workspace-shell">
               {!desktopSidebarCollapsed && (
-                <Sidebar className="h-full w-72 min-w-72 max-w-72 bg-transparent">
+                <Sidebar className="h-full w-64 min-w-64 max-w-64 border-r border-border bg-surface">
                   {renderSidebarContent()}
                 </Sidebar>
               )}
               <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-                <SheetContent className="workspace-canvas flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-80" side="left">
+                <SheetContent className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-border bg-surface p-0 sm:max-w-80" side="left">
                   <SheetTitle className="sr-only">{configs['site.title'] || t('appName')}</SheetTitle>
                   {renderSidebarContent(() => setMobileSidebarOpen(false))}
                 </SheetContent>
               </Sheet>
 
               <WorkspaceChromeTargetsProvider value={workspaceChromeTargets}>
-                <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background lg:my-2 lg:mr-2 lg:rounded-container lg:shadow-sm', desktopSidebarCollapsed && 'lg:ml-2')}>
-                  <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-base">
+                  <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4">
                     <Button
                       aria-expanded={mobileSidebarOpen}
                       aria-label={t('nav.openSidebar')}

@@ -53,10 +53,10 @@ export function AIAssistantChatSurface({
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface" data-ai-assistant-surface={surface}>
       <header className={cn(
-        'relative z-10 flex shrink-0 select-none items-center gap-1 border-b border-border bg-surface/95 backdrop-blur-xs pt-[env(safe-area-inset-top)]',
+        'relative z-10 flex shrink-0 select-none items-center gap-1 border-b border-border bg-surface pt-[env(safe-area-inset-top)]',
         page
           ? 'h-[calc(3.5rem+env(safe-area-inset-top))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pointer-fine:h-[calc(3rem+env(safe-area-inset-top))]'
-          : 'h-12 px-2',
+          : 'h-12 px-2.5',
       )}
       >
         <Button
