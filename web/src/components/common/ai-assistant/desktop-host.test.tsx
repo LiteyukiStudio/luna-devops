@@ -4,10 +4,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AIAssistantDesktopHost } from './desktop-host'
 
 const runtime = vi.hoisted(() => ({
+  canCreateConversation: true,
   closeAssistant: vi.fn(),
+  conversationListProps: {
+    conversations: [],
+    deleting: false,
+    loading: false,
+    onDeleteMany: vi.fn(async () => {}),
+    onRename: vi.fn(),
+    onSearch: vi.fn(),
+    onSelect: vi.fn(),
+    refetch: vi.fn(),
+    runningConversationIds: new Set<string>(),
+    search: '',
+  },
+  createConversation: vi.fn(),
+  creatingConversation: false,
   enabled: true,
   open: true,
   openAssistant: vi.fn(),
+  selectConversation: vi.fn(),
+  setConversationSearch: vi.fn(),
 }))
 
 vi.mock('./runtime-context', () => ({
@@ -15,17 +32,12 @@ vi.mock('./runtime-context', () => ({
 }))
 
 vi.mock('./chat-surface', () => ({
-  AIAssistantChatSurface: () => <div>Chat</div>,
-}))
-
-vi.mock('./desktop-shell', () => ({
-  AIDesktopShell: ({ onCloseConversations, onOpenConversations }: {
-    onCloseConversations: () => void
-    onOpenConversations: () => void
+  AIAssistantChatSurface: ({ onConversationsOpenChange }: {
+    onConversationsOpenChange?: (open: boolean) => void
   }) => (
     <div>
-      <button type="button" onClick={onOpenConversations}>Open conversations</button>
-      <button type="button" onClick={onCloseConversations}>Close conversations</button>
+      <button type="button" onClick={() => onConversationsOpenChange?.(true)}>Open conversations</button>
+      <button type="button" onClick={() => onConversationsOpenChange?.(false)}>Close conversations</button>
     </div>
   ),
 }))

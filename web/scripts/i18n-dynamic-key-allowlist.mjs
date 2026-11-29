@@ -4,6 +4,7 @@ export const auditedDynamicTranslationCalls = {
   'src/api/core.ts|translationKey': 'The API error translator checks i18next.exists before calling t.',
   'src/components/common/access-token-scope.ts|key': 'The key is derived from the accessTokens.scopeLabels prefix and falls back to the raw scope value.',
   ['src/components/common/ai-assistant/suggestions.ts|`' + '$' + '{item.labelKey}.label`']: 'Preset suggestion keys are generated from the local preset catalog.',
+  ['src/components/common/ai-assistant/suggestions.ts|`' + '$' + '{item.labelKey}.description`']: 'Preset suggestion description keys are generated from the local preset catalog.',
   ['src/components/common/ai-assistant/suggestions.ts|`' + '$' + '{item.messageKey}.message`']: 'Preset suggestion keys are generated from the local preset catalog.',
   'src/components/common/ai-assistant/timeline.tsx|runFailureTranslationKey(block.errorCode)': 'runFailureTranslationKey returns a bounded aiAssistant failure key.',
   'src/components/common/ai-assistant/tool-call-details.tsx|field.labelKey': 'The Agent card field checks i18next.exists and otherwise displays provider data.',

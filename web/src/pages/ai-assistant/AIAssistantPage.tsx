@@ -44,7 +44,7 @@ export function AIAssistantPage() {
   const routeState = useMemo(() => readAIAssistantRouteState(location.state), [location.state])
   const rememberWorkspaceLocation = runtime.rememberWorkspaceLocation
   const wide = useWidePage()
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const conversationButtonRef = useRef<HTMLButtonElement>(null)
   // 用工作区路径判断：当前设备是否能使用桌面浮窗，决定是否提供“收起为浮窗”。
   const canUseWindow = useAIAssistantPresentationMode(runtime.workspaceLocation.pathname) === 'window'
@@ -83,8 +83,6 @@ export function AIAssistantPage() {
       state: withAIAssistantRouteView(location.state, 'conversations'),
     })
   }, [location.state, navigate])
-  const openSidebar = useCallback(() => setSidebarOpen(true), [])
-  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
 
   if (!runtime.enabled) {
     return (
@@ -121,6 +119,44 @@ export function AIAssistantPage() {
   const { refetch, ...conversationListProps } = runtime.conversationListProps
   const conversationsOpen = wide ? sidebarOpen : routeState.aiView === 'conversations'
 
+  if (wide) {
+    return (
+      <AIMobileViewport>
+        <section className="flex size-full min-h-0 flex-col bg-surface" data-ai-assistant-page>
+          <AIAssistantChatSurface
+            closeLabel={t('aiAssistant.page.backToWorkspace')}
+            conversationButtonRef={conversationButtonRef}
+            conversationDropdown={closePopover => (
+              <AIConversationList
+                {...conversationListProps}
+                canCreateConversation={runtime.canCreateConversation}
+                creatingConversation={runtime.creatingConversation}
+                surface="page"
+                variant="popover"
+                onClearSearch={() => runtime.setConversationSearch('')}
+                onCreateConversation={() => {
+                  runtime.createConversation()
+                  closePopover()
+                }}
+                onRetry={() => void refetch()}
+                onSelect={(conversationId) => {
+                  runtime.selectConversation(conversationId)
+                  closePopover()
+                }}
+              />
+            )}
+            conversationsOpen={sidebarOpen}
+            surface="page"
+            onClose={leaveAssistant}
+            onCollapse={canUseWindow ? collapseToWindow : undefined}
+            onConversationsOpenChange={setSidebarOpen}
+            onToggleConversations={() => setSidebarOpen(open => !open)}
+          />
+        </section>
+      </AIMobileViewport>
+    )
+  }
+
   return (
     <AIMobileViewport>
       <section className="flex size-full min-h-0 flex-col bg-surface" data-ai-assistant-page>
@@ -134,9 +170,7 @@ export function AIAssistantPage() {
               onClose={leaveAssistant}
               onCollapse={canUseWindow ? collapseToWindow : undefined}
               onToggleConversations={() => {
-                if (wide)
-                  setSidebarOpen(open => !open)
-                else if (conversationsOpen)
+                if (conversationsOpen)
                   returnToChat()
                 else
                   openConversations()
@@ -144,33 +178,25 @@ export function AIAssistantPage() {
             />
           )}
           closeLabel={t('aiAssistant.conversations.close')}
-          conversationList={variant => variant === 'sidebar'
-            ? (
-                <AIConversationList
-                  {...conversationListProps}
-                  variant="sidebar"
-                  onRetry={() => void refetch()}
-                />
-              )
-            : (
-                <AIConversationList
-                  {...conversationListProps}
-                  surface="page"
-                  variant="mobile"
-                  onBack={returnToChat}
-                  onClearSearch={() => runtime.setConversationSearch('')}
-                  onRetry={() => void refetch()}
-                  onSelect={(conversationId) => {
-                    runtime.selectConversation(conversationId)
-                    returnToChat()
-                  }}
-                />
-              )}
+          conversationList={() => (
+            <AIConversationList
+              {...conversationListProps}
+              surface="page"
+              variant="mobile"
+              onBack={returnToChat}
+              onClearSearch={() => runtime.setConversationSearch('')}
+              onRetry={() => void refetch()}
+              onSelect={(conversationId) => {
+                runtime.selectConversation(conversationId)
+                returnToChat()
+              }}
+            />
+          )}
           conversationsOpen={conversationsOpen}
-          layout={wide ? 'split' : 'overlay'}
+          layout="overlay"
           listButtonRef={conversationButtonRef}
-          onCloseConversations={wide ? closeSidebar : returnToChat}
-          onOpenConversations={wide ? openSidebar : openConversations}
+          onCloseConversations={returnToChat}
+          onOpenConversations={openConversations}
         />
       </section>
     </AIMobileViewport>

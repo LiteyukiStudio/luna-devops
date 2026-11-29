@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import i18next from '@/i18n'
 import { AIConversationList } from './conversation-list'
-import { formatAIConversationTimestamp, groupAIConversationsByRecency } from './conversation-timestamp'
+import { formatAIConversationTimestamp, formatCompactAIConversationAge, groupAIConversationsByRecency } from './conversation-timestamp'
 
 const conversations: AIConversation[] = [
   {
@@ -273,5 +273,40 @@ describe('ai conversation list', () => {
     await user.click(clear)
     expect(onClearSearch).toHaveBeenCalledOnce()
     expect(screen.getAllByRole('button', { name: i18next.t('common.actions') })[0]).toHaveClass('size-11')
+  })
+
+  it('renders the compact top-left popover variant with search, compact relative age, and bottom new-conversation action', async () => {
+    await i18next.changeLanguage('zh-CN')
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onCreateConversation = vi.fn()
+    const now = new Date('2026-08-04T00:00:00.000Z')
+    expect(formatCompactAIConversationAge('2026-07-29T00:00:00.000Z', now)).toBe('6d')
+    expect(formatCompactAIConversationAge('2026-08-03T21:00:00.000Z', now)).toBe('3h')
+
+    render(
+      <AIConversationList
+        activeId="conversation-1"
+        conversations={conversations}
+        deleting={false}
+        loading={false}
+        runningConversationIds={new Set()}
+        search=""
+        variant="popover"
+        onCreateConversation={onCreateConversation}
+        onDeleteMany={vi.fn(async () => {})}
+        onRename={vi.fn()}
+        onSearch={vi.fn()}
+        onSelect={onSelect}
+      />,
+    )
+
+    expect(screen.queryByRole('heading', { name: '会话' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '搜索会话' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /构建失败诊断/ }))
+    expect(onSelect).toHaveBeenCalledWith('conversation-1')
+
+    await user.click(screen.getByRole('button', { name: '新建会话' }))
+    expect(onCreateConversation).toHaveBeenCalledOnce()
   })
 })

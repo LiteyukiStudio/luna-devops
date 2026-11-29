@@ -24,6 +24,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 
 const optionIcons: Record<AIOptionIconName, LucideIcon> = {
   'activity': Activity,
@@ -48,25 +49,25 @@ const optionIcons: Record<AIOptionIconName, LucideIcon> = {
   'wrench': Wrench,
 }
 
-export function AIOptionLeadingVisual({ visual }: { visual: AIOptionVisual }) {
+export function AIOptionLeadingVisual({ iconClassName, visual }: { iconClassName?: string, visual: AIOptionVisual }) {
   if (visual.type === 'emoji') {
     return <span aria-hidden="true" className="text-[13px] leading-none">{visual.value}</span>
   }
   if (visual.type === 'icon') {
     const Icon = optionIcons[visual.value]
-    return <Icon aria-hidden="true" className="size-3.5" />
+    return <Icon aria-hidden="true" className={cn('size-3.5', iconClassName)} strokeWidth={1.75} />
   }
-  return <AIOptionImage src={visual.value} />
+  return <AIOptionImage className={iconClassName} src={visual.value} />
 }
 
-function AIOptionImage({ src }: { src: string }) {
+function AIOptionImage({ className, src }: { className?: string, src: string }) {
   const [failed, setFailed] = useState(false)
   if (failed)
-    return <ImageIcon aria-hidden="true" className="size-3.5" />
+    return <ImageIcon aria-hidden="true" className={cn('size-3.5', className)} />
   return (
     <img
       alt=""
-      className="size-4 rounded-full object-cover"
+      className={cn('size-4 rounded-full object-cover', className)}
       draggable={false}
       referrerPolicy="no-referrer"
       src={src}

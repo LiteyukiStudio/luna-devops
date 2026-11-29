@@ -1,10 +1,11 @@
 import type { KeyboardEvent, PointerEvent } from 'react'
 import type { AIAssistantView } from './route-state'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { AIAssistantChatSurface } from './chat-surface'
 import { AIConversationList } from './conversation-list'
-import { AIDesktopShell } from './desktop-shell'
 import {
   AI_ASSISTANT_PANEL_KEYBOARD_STEP,
   AI_ASSISTANT_PANEL_MIN_WIDTH,
@@ -14,6 +15,8 @@ import {
   saveAssistantPanelWidth,
 } from './layout'
 import { useAIAssistantRuntime } from './runtime-context'
+
+const DOCKED_PANEL_MEDIA_QUERY = '(min-width: 80rem)'
 
 interface AIAssistantDesktopHostProps {
   view?: AIAssistantView
@@ -29,8 +32,11 @@ interface AIAssistantDesktopHostProps {
 export function AIAssistantDesktopHost({ view, onExpand, onViewChange }: AIAssistantDesktopHostProps = {}) {
   const { t } = useTranslation()
   const runtime = useAIAssistantRuntime()
+  const reduceMotion = useReducedMotion()
+  const isDocked = useMediaQuery(DOCKED_PANEL_MEDIA_QUERY)
   const conversationButtonRef = useRef<HTMLButtonElement>(null)
   const [internalView, setInternalView] = useState<AIAssistantView>('chat')
+  const [dragging, setDragging] = useState(false)
   const [preferredWidth, setPreferredWidth] = useState(readAssistantPanelWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const panelWidth = clampAssistantPanelWidth(preferredWidth, viewportWidth)
@@ -47,7 +53,7 @@ export function AIAssistantDesktopHost({ view, onExpand, onViewChange }: AIAssis
     onViewChange?.(nextView)
   }
 
-  if (!runtime.enabled || !runtime.open)
+  if (!runtime.enabled)
     return null
 
   const close = () => {
@@ -55,65 +61,108 @@ export function AIAssistantDesktopHost({ view, onExpand, onViewChange }: AIAssis
     window.setTimeout(() => document.querySelector<HTMLElement>('[data-ai-assistant-trigger]')?.focus(), 0)
   }
   const showConversations = assistantView === 'conversations'
+  const { refetch, ...conversationListProps } = runtime.conversationListProps
   const chat = (
     <AIAssistantChatSurface
       conversationButtonRef={conversationButtonRef}
+      conversationDropdown={closePopover => (
+        <AIConversationList
+          {...conversationListProps}
+          canCreateConversation={runtime.canCreateConversation}
+          creatingConversation={runtime.creatingConversation}
+          variant="popover"
+          onClearSearch={() => runtime.setConversationSearch('')}
+          onCreateConversation={() => {
+            runtime.createConversation()
+            closePopover()
+          }}
+          onRetry={() => void refetch()}
+          onSelect={(conversationId) => {
+            runtime.selectConversation(conversationId)
+            closePopover()
+          }}
+        />
+      )}
       conversationsOpen={showConversations}
       surface="window"
       onClose={close}
+      onConversationsOpenChange={open => setAssistantView(open ? 'conversations' : 'chat')}
       onExpand={onExpand}
       onToggleConversations={() => setAssistantView(showConversations ? 'chat' : 'conversations')}
     />
   )
 
   return (
-    <aside
-      aria-label={t('aiAssistant.title')}
-      className="fixed inset-y-0 right-0 z-40 flex max-w-[calc(100vw-2.5rem)] shrink-0 overflow-hidden border-l border-border bg-surface text-[13px] shadow-raised animate-[luna-devops-sheet-right-in_260ms_var(--ease-emphasized)] motion-reduce:animate-none xl:relative xl:inset-auto xl:h-full xl:max-w-none xl:shadow-none"
-      data-ai-assistant-panel
-      style={{ width: panelWidth }}
-    >
-      <PanelResizeHandle
-        label={t('aiAssistant.resizePanel')}
-        maxWidth={maxAssistantPanelWidth(viewportWidth)}
-        width={panelWidth}
-        onResize={setPreferredWidth}
-        onResizeEnd={saveAssistantPanelWidth}
-      />
-      <AIDesktopShell
-        chat={chat}
-        closeLabel={t('aiAssistant.conversations.close')}
-        conversationsOpen={showConversations}
-        initialWidth={panelWidth}
-        listButtonRef={conversationButtonRef}
-        conversationList={(variant) => {
-          const { refetch, ...conversationListProps } = runtime.conversationListProps
-          return (
-            <AIConversationList
-              {...conversationListProps}
-              variant={variant}
-              onBack={() => setAssistantView('chat')}
-              onRetry={() => void refetch()}
-            />
-          )
-        }}
-        onCloseConversations={() => setAssistantView('chat')}
-        onOpenConversations={() => setAssistantView('conversations')}
-      />
-    </aside>
+    <AnimatePresence initial={false}>
+      {runtime.open && (
+        isDocked
+          ? (
+              <motion.aside
+                key="ai-assistant-docked"
+                animate={{ opacity: 1, width: panelWidth }}
+                aria-label={t('aiAssistant.title')}
+                className="relative z-40 flex h-full shrink-0 overflow-hidden border-l border-border bg-surface text-[13px]"
+                data-ai-assistant-panel
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+                initial={reduceMotion ? { opacity: 0, width: panelWidth } : { opacity: 0, width: 0 }}
+                transition={dragging || reduceMotion ? { duration: 0 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <div className="relative flex h-full shrink-0 overflow-hidden" style={{ width: panelWidth }}>
+                  <PanelResizeHandle
+                    label={t('aiAssistant.resizePanel')}
+                    maxWidth={maxAssistantPanelWidth(viewportWidth)}
+                    width={panelWidth}
+                    onDragStateChange={setDragging}
+                    onResize={setPreferredWidth}
+                    onResizeEnd={saveAssistantPanelWidth}
+                  />
+                  {chat}
+                </div>
+              </motion.aside>
+            )
+          : (
+              <motion.aside
+                key="ai-assistant-overlay"
+                animate={{ opacity: 1, x: 0 }}
+                aria-label={t('aiAssistant.title')}
+                className="fixed inset-y-0 right-0 z-40 flex max-w-[calc(100vw-2.5rem)] shrink-0 overflow-hidden border-l border-border bg-surface text-[13px] shadow-raised"
+                data-ai-assistant-panel
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0.95, x: '100%', transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0.95, x: '100%' }}
+                style={{ width: panelWidth }}
+                transition={dragging || reduceMotion ? { duration: 0 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <PanelResizeHandle
+                  label={t('aiAssistant.resizePanel')}
+                  maxWidth={maxAssistantPanelWidth(viewportWidth)}
+                  width={panelWidth}
+                  onDragStateChange={setDragging}
+                  onResize={setPreferredWidth}
+                  onResizeEnd={saveAssistantPanelWidth}
+                />
+                {chat}
+              </motion.aside>
+            )
+      )}
+    </AnimatePresence>
   )
 }
 
 /** 面板左边缘的宽度拖拽条：指针拖拽实时调整，松开后保存；键盘用左右方向键步进。 */
-function PanelResizeHandle({ label, maxWidth, width, onResize, onResizeEnd }: {
+function PanelResizeHandle({ label, maxWidth, width, onDragStateChange, onResize, onResizeEnd }: {
   label: string
   maxWidth: number
   width: number
+  onDragStateChange?: (dragging: boolean) => void
   onResize: (width: number) => void
   onResizeEnd: (width: number) => void
 }) {
   const dragRef = useRef<{ pointerId: number, startX: number, startWidth: number, latest: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const updateDragging = (next: boolean) => {
+    setDragging(next)
+    onDragStateChange?.(next)
+  }
   const resizeTo = (next: number) => {
     const clamped = clampAssistantPanelWidth(next, window.innerWidth)
     onResize(clamped)
@@ -124,7 +173,7 @@ function PanelResizeHandle({ label, maxWidth, width, onResize, onResizeEnd }: {
     if (!drag || drag.pointerId !== event.pointerId)
       return
     dragRef.current = null
-    setDragging(false)
+    updateDragging(false)
     if (event.currentTarget.hasPointerCapture?.(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId)
     onResizeEnd(drag.latest)
@@ -157,7 +206,7 @@ function PanelResizeHandle({ label, maxWidth, width, onResize, onResizeEnd }: {
           return
         event.preventDefault()
         dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, latest: width }
-        setDragging(true)
+        updateDragging(true)
         event.currentTarget.setPointerCapture?.(event.pointerId)
       }}
       onPointerMove={(event) => {

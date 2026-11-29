@@ -18,6 +18,26 @@ export function formatAIConversationTimestamp(value: string, language: string, n
   }).format(timestamp)
 }
 
+/** 紧凑相对时间（如 5m / 3h / 6d / 2y），用于顶部会话下拉列表右对齐展示。 */
+export function formatCompactAIConversationAge(value: string, now = new Date()) {
+  const timestamp = new Date(value)
+  if (Number.isNaN(timestamp.getTime()))
+    return ''
+  const diffSeconds = Math.max(0, Math.floor((now.getTime() - timestamp.getTime()) / 1000))
+  if (diffSeconds < 60)
+    return '1m'
+  const minutes = Math.floor(diffSeconds / 60)
+  if (minutes < 60)
+    return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24)
+    return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 365)
+    return `${days}d`
+  return `${Math.floor(days / 365)}y`
+}
+
 export type AIConversationRecency = 'today' | 'recent' | 'earlier'
 
 const RECENT_DAYS = 7

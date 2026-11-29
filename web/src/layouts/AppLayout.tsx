@@ -2,6 +2,7 @@ import type { AIAssistantView } from '@/components/common/ai-assistant/route-sta
 import type { ProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronsUpDown, CircleAlert, Container, Fingerprint, FolderKanban, GitBranch, LayoutDashboard, PanelLeft, Server, Settings, Sparkles, Store, Users } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -154,6 +155,7 @@ function useChromeSlotPresence() {
 
 export function AppLayout() {
   const { i18n, t } = useTranslation()
+  const reduceMotion = useReducedMotion()
   const { isLoading: sessionLoading, isLoggingOut, logout, user } = useSession()
   const configs = usePublicConfig()
   const location = useLocation()
@@ -419,11 +421,22 @@ export function AppLayout() {
           )
         : (
             <div className="workspace-canvas flex h-dvh overflow-hidden overscroll-none bg-surface text-foreground" data-slot="workspace-shell">
-              {!desktopSidebarCollapsed && (
-                <Sidebar className="h-full w-64 min-w-64 max-w-64 border-r border-border bg-surface">
-                  {renderSidebarContent()}
-                </Sidebar>
-              )}
+              <AnimatePresence initial={false}>
+                {!desktopSidebarCollapsed && (
+                  <motion.div
+                    key="desktop-sidebar"
+                    animate={{ opacity: 1, width: 256 }}
+                    className="hidden h-full shrink-0 overflow-hidden lg:flex"
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0 }}
+                    transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <Sidebar className="h-full w-64 min-w-64 max-w-64 border-r border-border bg-surface">
+                      {renderSidebarContent()}
+                    </Sidebar>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
                 <SheetContent className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-border bg-surface p-0 sm:max-w-80" side="left">
                   <SheetTitle className="sr-only">{configs['site.title'] || t('appName')}</SheetTitle>
@@ -517,7 +530,7 @@ function AIAssistantEntryHost() {
     })
   }, [assistantView, enabled, location, navigate, open, presentationMode, rememberWorkspaceLocation, transitionAssistantToPage])
 
-  if (!runtime.enabled || !runtime.open)
+  if (!runtime.enabled)
     return null
 
   if (presentationMode === 'window') {
@@ -537,6 +550,9 @@ function AIAssistantEntryHost() {
       </Suspense>
     )
   }
+
+  if (!runtime.open)
+    return null
 
   return <div aria-hidden="true" className="fixed inset-0 z-50 bg-surface" data-ai-assistant-transition />
 }

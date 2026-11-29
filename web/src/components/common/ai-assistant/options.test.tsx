@@ -54,18 +54,28 @@ describe('ai assistant options', () => {
     expect(screen.getByRole('button', { name: /查看项目空间/ })).toBeInTheDocument()
   })
 
-  it('renders welcome suggestions as cards with the message preview', async () => {
+  it('renders welcome suggestions as cards with concise description or message fallback', async () => {
     const user = userEvent.setup()
     const onAction = vi.fn(async () => true)
-    render(<AIOptionsBar actions={actions} placement="welcome" sourceKey="preset:/dashboard" onAction={onAction} />)
+    const presetLikeActions = [
+      actions[0],
+      {
+        ...actions[1],
+        description: '排查最近失败的构建原因',
+        visual: { type: 'icon' as const, value: 'wrench' as const },
+      },
+      actions[2],
+    ] satisfies AIUIAction[]
+    render(<AIOptionsBar actions={presetLikeActions} placement="welcome" sourceKey="preset:/dashboard" onAction={onAction} />)
 
     const region = screen.getByRole('region', { name: i18next.t('aiAssistant.options.suggested') })
     expect(region).toHaveAttribute('data-ai-options-placement', 'welcome')
-    expect(screen.getByText('请继续诊断最近失败的构建')).toBeInTheDocument()
+    expect(screen.getByText('排查最近失败的构建原因')).toBeInTheDocument()
+    expect(screen.queryByText('请继续诊断最近失败的构建')).not.toBeInTheDocument()
     expect(screen.getByText('打开项目空间列表')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /继续诊断/ }))
-    expect(onAction).toHaveBeenCalledWith(actions[1])
+    expect(onAction).toHaveBeenCalledWith(presetLikeActions[1])
   })
 
   it('keeps repeatable navigation and sibling actions available after a one-time choice', async () => {

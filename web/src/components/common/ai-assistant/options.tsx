@@ -1,5 +1,5 @@
 import type { AIUIAction } from '@/api'
-import { ArrowUpRight, Check, LoaderCircle } from 'lucide-react'
+import { Check, ChevronRight, Compass, LoaderCircle, MessageCircle, Wrench } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -76,7 +76,7 @@ export function AIOptionsBar({ actions, placement = 'inline', sourceKey, surface
         <motion.div
           key={sourceKey}
           animate={{ opacity: 1, y: 0 }}
-          className={cn('min-w-0', welcome ? 'grid gap-2 sm:grid-cols-2' : 'flex flex-wrap gap-2 py-0.5')}
+          className={cn('min-w-0', welcome ? 'flex flex-col gap-2.5' : 'flex flex-wrap gap-2 py-0.5')}
           exit={{ opacity: 0 }}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
           transition={{ duration: reduceMotion ? 0.1 : 0.18, ease: [0.2, 0, 0, 1] }}
@@ -96,26 +96,48 @@ export function AIOptionsBar({ actions, placement = 'inline', sourceKey, surface
             )
             const position = <span className="sr-only">{t('aiAssistant.options.position', { current: index + 1, total: options.length })}</span>
             if (welcome) {
-              const detail = action.type === 'send_message' ? action.payload.message : action.description
+              const detail = action.description || (action.type === 'send_message' ? action.payload.message : undefined)
+              const FallbackIcon = action.type === 'navigate' ? Compass : action.type === 'request_tool' ? Wrench : MessageCircle
               return (
-                <Button
+                <button
                   key={key}
                   aria-pressed={selected}
                   className={cn(
-                    'h-auto min-h-11 w-full min-w-0 items-start justify-start gap-2.5 whitespace-normal rounded-container border border-border bg-surface px-3.5 py-3 text-left font-normal text-foreground shadow-xs hover:border-primary-border hover:bg-primary-subtle/40 [&_svg]:size-3.5',
-                    page && 'pointer-coarse:min-h-14',
+                    'group/welcome-card relative flex min-h-14 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-2xl border border-border/80 bg-surface-subtle/85 px-3.5 py-2.5 text-left outline-none backdrop-blur-[2px] transition-[translate,background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:translate-x-1 hover:border-primary-border hover:bg-surface hover:shadow-[0_4px_20px_-4px_color-mix(in_oklab,var(--primary)_18%,transparent)] focus-visible:translate-x-1 focus-visible:border-primary focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring/40 active:translate-x-0.5 disabled:pointer-events-none disabled:opacity-60 motion-reduce:translate-none motion-reduce:transition-none',
+                    page && 'pointer-coarse:min-h-16',
                   )}
                   disabled={pending || (!repeatable && selected)}
-                  variant="ghost"
+                  type="button"
                   onClick={() => void choose(action, key)}
                 >
-                  {visual || <ArrowUpRight aria-hidden="true" className="mt-0.5 text-muted-foreground" />}
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="truncate text-sm font-medium">{label}</span>
-                    {detail && <span className="line-clamp-2 text-xs leading-5 text-muted-foreground">{detail}</span>}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-1 h-6 w-1 -translate-y-1/2 scale-y-40 rounded-full bg-primary opacity-0 transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/welcome-card:scale-y-100 group-hover/welcome-card:opacity-100 group-focus-visible/welcome-card:scale-y-100 group-focus-visible/welcome-card:opacity-100 motion-reduce:scale-none motion-reduce:transition-none"
+                  />
+                  <span
+                    className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted/75 text-muted-foreground transition-colors duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/welcome-card:bg-primary-subtle group-hover/welcome-card:text-primary-text group-focus-visible/welcome-card:bg-primary-subtle group-focus-visible/welcome-card:text-primary-text motion-reduce:transition-none"
+                    data-ai-option-visual={showVisuals || pending || selected ? '' : undefined}
+                  >
+                    {pending
+                      ? <LoaderCircle className="size-[18px] animate-spin motion-reduce:animate-none" />
+                      : selected
+                        ? <Check className="size-[18px]" />
+                        : action.visual
+                          ? <AIOptionLeadingVisual iconClassName="size-[18px]" visual={action.visual} />
+                          : <FallbackIcon aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />}
                   </span>
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="truncate text-sm font-medium leading-5 text-foreground/80 transition-colors duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/welcome-card:text-foreground group-focus-visible/welcome-card:text-foreground motion-reduce:transition-none">
+                      {label}
+                    </span>
+                    {detail && <span className="truncate text-xs leading-4.5 text-muted-foreground">{detail}</span>}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 -translate-x-1.5 text-primary-text opacity-0 transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/welcome-card:translate-x-0 group-hover/welcome-card:opacity-100 group-focus-visible/welcome-card:translate-x-0 group-focus-visible/welcome-card:opacity-100 motion-reduce:translate-none motion-reduce:transition-none"
+                  />
                   {position}
-                </Button>
+                </button>
               )
             }
             const variant = action.tone === 'primary' ? 'secondary' : action.tone === 'danger' ? 'destructive' : 'outline'

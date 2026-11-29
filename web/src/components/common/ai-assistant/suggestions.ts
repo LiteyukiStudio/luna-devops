@@ -1,7 +1,9 @@
+import type { AIOptionIconName } from '@luna-devops/ai-interaction-card-contract'
 import type { TFunction } from 'i18next'
 import type { AIUIAction } from '@/api'
 
 interface PresetSuggestion {
+  icon: AIOptionIconName
   id: string
   labelKey: string
   messageKey: string
@@ -10,6 +12,7 @@ interface PresetSuggestion {
 
 interface PresetGroup {
   matches: (pathname: string) => boolean
+  pathSample: string
   suggestions: PresetSuggestion[]
 }
 
@@ -18,26 +21,99 @@ export interface AISuggestionSet {
   sourceKey: string
 }
 
-const presetGroups: PresetGroup[] = [
-  preset('/dashboard', 'dashboard', ['overview', 'failures', 'projects', 'events']),
-  preset(/^\/projects\/[^/]+\/apps\/[^/]+$/, 'application', ['status', 'releases', 'logs', 'config']),
-  preset(/^\/projects\/[^/]+$/, 'project', ['applications', 'deploy', 'health', 'gateway']),
-  preset('/projects', 'projects', ['list', 'create', 'deploy']),
-  preset('/events', 'events', ['errors', 'recent', 'diagnose']),
-  preset('/code-repositories', 'repositories', ['connected', 'add', 'deploy']),
-  preset('/registries', 'registries', ['status', 'add', 'images']),
-  preset('/clusters', 'clusters', ['health', 'resources', 'diagnose']),
-  preset('/app-templates', 'templates', ['search', 'databases', 'deploy']),
-  preset('/billing', 'billing', ['usage', 'costs', 'alerts']),
-  preset('/settings/account', 'account', ['profile', 'security', 'tokens']),
-  preset('/settings/auth-providers', 'authProviders', ['status', 'configure', 'diagnose']),
-  preset('/settings/notifications', 'notifications', ['channels', 'rules', 'test']),
-  preset('/settings/operations', 'operations', ['health', 'retention', 'events']),
-  preset('/settings/site', 'site', ['assistant', 'policies', 'configuration']),
-  preset('/settings/users', 'users', ['list', 'permissions', 'invite']),
+type PresetItemSpec = readonly [name: string, icon: AIOptionIconName]
+
+export const presetGroups: PresetGroup[] = [
+  preset('/dashboard', '/dashboard', 'dashboard', [
+    ['overview', 'gauge'],
+    ['failures', 'wrench'],
+    ['projects', 'folder-kanban'],
+    ['events', 'activity'],
+  ]),
+  preset(/^\/projects\/[^/]+\/apps\/[^/]+$/, '/projects/prj_1/apps/app_1', 'application', [
+    ['status', 'activity'],
+    ['releases', 'rocket'],
+    ['logs', 'terminal'],
+    ['config', 'settings'],
+  ]),
+  preset(/^\/projects\/[^/]+$/, '/projects/prj_1', 'project', [
+    ['applications', 'box'],
+    ['deploy', 'rocket'],
+    ['health', 'activity'],
+    ['gateway', 'globe'],
+  ]),
+  preset('/projects', '/projects', 'projects', [
+    ['list', 'folder-kanban'],
+    ['create', 'box'],
+    ['deploy', 'rocket'],
+  ]),
+  preset('/events', '/events', 'events', [
+    ['errors', 'activity'],
+    ['recent', 'list-checks'],
+    ['diagnose', 'wrench'],
+  ]),
+  preset('/code-repositories', '/code-repositories', 'repositories', [
+    ['connected', 'git-branch'],
+    ['add', 'code'],
+    ['deploy', 'rocket'],
+  ]),
+  preset('/registries', '/registries', 'registries', [
+    ['status', 'package'],
+    ['add', 'box'],
+    ['images', 'search'],
+  ]),
+  preset('/clusters', '/clusters', 'clusters', [
+    ['health', 'cloud'],
+    ['resources', 'gauge'],
+    ['diagnose', 'wrench'],
+  ]),
+  preset('/app-templates', '/app-templates', 'templates', [
+    ['search', 'search'],
+    ['databases', 'database'],
+    ['deploy', 'rocket'],
+  ]),
+  preset('/billing', '/billing', 'billing', [
+    ['usage', 'gauge'],
+    ['costs', 'activity'],
+    ['alerts', 'shield-check'],
+  ]),
+  preset('/settings/account', '/settings/account', 'account', [
+    ['profile', 'settings'],
+    ['security', 'shield-check'],
+    ['tokens', 'code'],
+  ]),
+  preset('/settings/auth-providers', '/settings/auth-providers', 'authProviders', [
+    ['status', 'shield-check'],
+    ['configure', 'settings'],
+    ['diagnose', 'wrench'],
+  ]),
+  preset('/settings/notifications', '/settings/notifications', 'notifications', [
+    ['channels', 'message-circle'],
+    ['rules', 'settings'],
+    ['test', 'rocket'],
+  ]),
+  preset('/settings/operations', '/settings/operations', 'operations', [
+    ['health', 'activity'],
+    ['retention', 'database'],
+    ['events', 'list-checks'],
+  ]),
+  preset('/settings/site', '/settings/site', 'site', [
+    ['assistant', 'message-circle'],
+    ['policies', 'shield-check'],
+    ['configuration', 'settings'],
+  ]),
+  preset('/settings/users', '/settings/users', 'users', [
+    ['list', 'list-checks'],
+    ['permissions', 'shield-check'],
+    ['invite', 'folder-kanban'],
+  ]),
 ]
 
-const fallbackSuggestions = suggestions('general', ['overview', 'diagnose', 'guide'])
+const fallbackSuggestions = suggestions('general', [
+  ['overview', 'book-open'],
+  ['diagnose', 'wrench'],
+  ['guide', 'circle-help'],
+])
 
 export function resolveAIPresetSuggestions(pathname: string, t: TFunction, allowPresets: boolean): AISuggestionSet | null {
   if (!allowPresets)
@@ -52,22 +128,26 @@ export function resolveAIPresetSuggestions(pathname: string, t: TFunction, allow
       repeatable: false,
       type: 'send_message',
       label: t(`${item.labelKey}.label`),
+      description: t(`${item.labelKey}.description`),
       tone: item.tone ?? 'default',
+      visual: { type: 'icon', value: item.icon },
       payload: { message: t(`${item.messageKey}.message`) },
     })),
     sourceKey: `preset:${group ? pathname : 'general'}`,
   }
 }
 
-function preset(path: string | RegExp, group: string, items: string[]): PresetGroup {
+function preset(path: string | RegExp, pathSample: string, group: string, items: readonly PresetItemSpec[]): PresetGroup {
   return {
     matches: typeof path === 'string' ? pathname => pathname === path : pathname => path.test(pathname),
+    pathSample,
     suggestions: suggestions(group, items),
   }
 }
 
-function suggestions(group: string, items: string[]): PresetSuggestion[] {
-  return items.map((item, index) => ({
+function suggestions(group: string, items: readonly PresetItemSpec[]): PresetSuggestion[] {
+  return items.map(([item, icon], index) => ({
+    icon,
     id: `${group}-${item}`,
     labelKey: `aiAssistant.options.presets.${group}.${item}`,
     messageKey: `aiAssistant.options.presets.${group}.${item}`,

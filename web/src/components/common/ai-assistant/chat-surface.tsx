@@ -1,10 +1,11 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { AISuggestionSet } from './suggestions'
 import type { AIUIAction } from '@/api'
-import { Bug, LoaderCircle, Maximize2, Minimize2, PanelLeft, Plus, X } from 'lucide-react'
+import { Bug, ChevronDown, LoaderCircle, Maximize2, Minimize2, PanelLeft, Plus, X } from 'lucide-react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { AIAssistantMark } from './assistant-mark'
 import { AIAssistantComposer } from './composer'
@@ -17,10 +18,13 @@ import { useWorkspaceContextDisplay } from './workspace-context-display'
 export interface AIAssistantChatSurfaceProps {
   closeLabel?: string
   conversationButtonRef?: RefObject<HTMLButtonElement | null>
+  /** 提供时，左上角直接展示“会话标题/新建会话 + 下拉列表”选择器，不再使用独立侧边栏按钮。 */
+  conversationDropdown?: (closePopover: () => void) => ReactNode
   conversationsOpen: boolean
   onClose?: () => void
   /** 全页切回桌面浮窗；仅在当前设备可以使用浮窗时提供。 */
   onCollapse?: () => void
+  onConversationsOpenChange?: (open: boolean) => void
   /** 桌面浮窗展开为全页。 */
   onExpand?: () => void
   onToggleConversations: () => void
@@ -31,9 +35,11 @@ export interface AIAssistantChatSurfaceProps {
 export function AIAssistantChatSurface({
   closeLabel,
   conversationButtonRef,
+  conversationDropdown,
   conversationsOpen,
   onClose,
   onCollapse,
+  onConversationsOpenChange,
   onExpand,
   onToggleConversations,
   showSuggestions = true,
@@ -59,25 +65,67 @@ export function AIAssistantChatSurface({
           : 'h-12 px-2.5',
       )}
       >
-        <Button
-          ref={conversationButtonRef}
-          aria-expanded={conversationsOpen}
-          aria-label={t('aiAssistant.conversations.title')}
-          aria-pressed={conversationsOpen}
-          className={cn(headerButtonClassName, conversationsOpen && 'bg-muted text-foreground')}
-          size="icon"
-          title={t('aiAssistant.conversations.title')}
-          variant="ghost"
-          onClick={onToggleConversations}
-        >
-          <PanelLeft />
-        </Button>
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-          {!conversationTitle && <AIAssistantMark className="max-[359px]:hidden" />}
-          <Title className="min-w-0 truncate text-sm font-medium leading-5" title={conversationTitle || undefined}>
-            {conversationTitle || t('aiAssistant.title')}
-          </Title>
-        </div>
+        {conversationDropdown
+          ? (
+              <>
+                <Popover
+                  open={conversationsOpen}
+                  onOpenChange={open => onConversationsOpenChange ? onConversationsOpenChange(open) : onToggleConversations()}
+                >
+                  <PopoverTrigger asChild>
+                    <Button
+                      ref={conversationButtonRef}
+                      aria-expanded={conversationsOpen}
+                      aria-label={t('aiAssistant.conversations.title')}
+                      className={cn(
+                        'max-w-[min(17rem,62%)] min-w-0 justify-start gap-1.5 rounded-lg px-2.5 text-sm font-medium text-foreground hover:bg-muted data-[state=open]:bg-muted',
+                        page ? 'h-10 pointer-fine:h-8' : 'h-8',
+                      )}
+                      title={conversationTitle || t('aiAssistant.conversations.new')}
+                      variant="ghost"
+                    >
+                      <span className="truncate">{conversationTitle || t('aiAssistant.conversations.new')}</span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', conversationsOpen && 'rotate-180')}
+                      />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className="flex max-h-[min(29rem,calc(100dvh-4.5rem))] w-[min(22.5rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl p-2.5"
+                    sideOffset={8}
+                  >
+                    {conversationDropdown(() => (onConversationsOpenChange ? onConversationsOpenChange(false) : onToggleConversations()))}
+                  </PopoverContent>
+                </Popover>
+                <Title className="sr-only">{conversationTitle || t('aiAssistant.title')}</Title>
+                <div className="flex-1" />
+              </>
+            )
+          : (
+              <>
+                <Button
+                  ref={conversationButtonRef}
+                  aria-expanded={conversationsOpen}
+                  aria-label={t('aiAssistant.conversations.title')}
+                  aria-pressed={conversationsOpen}
+                  className={cn(headerButtonClassName, conversationsOpen && 'bg-muted text-foreground')}
+                  size="icon"
+                  title={t('aiAssistant.conversations.title')}
+                  variant="ghost"
+                  onClick={onToggleConversations}
+                >
+                  <PanelLeft />
+                </Button>
+                <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
+                  {!conversationTitle && <AIAssistantMark className="max-[359px]:hidden" />}
+                  <Title className="min-w-0 truncate text-sm font-medium leading-5" title={conversationTitle || undefined}>
+                    {conversationTitle || t('aiAssistant.title')}
+                  </Title>
+                </div>
+              </>
+            )}
         {runtime.canDebugInternalTools && (
           <Button
             aria-label={t(runtime.toolDebugMode.enabled ? 'aiAssistant.toolDebug.disable' : 'aiAssistant.toolDebug.enable')}
@@ -150,8 +198,9 @@ function AIAssistantWelcome({ suggestions, surface, onAction }: {
   onAction: (action: AIUIAction) => Promise<boolean>
 }) {
   const { t } = useTranslation()
+  const page = surface === 'page'
   return (
-    <div className="mx-auto grid min-h-full w-full max-w-3xl content-center gap-6 py-6" data-ai-welcome>
+    <div className={cn('mx-auto grid min-h-full w-full content-center gap-6 py-6', page ? 'max-w-md' : 'max-w-[23.5rem]')} data-ai-welcome>
       <div className="grid justify-items-center gap-3 text-center">
         <AIAssistantMark size="lg" />
         <div className="grid gap-1.5">
