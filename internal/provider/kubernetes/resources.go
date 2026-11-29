@@ -29,6 +29,9 @@ type ResourceEventListPage struct {
 }
 
 type ResourceSnapshot struct {
+	CreatedAt          time.Time         `json:"createdAt"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
+	Labels             map[string]string `json:"labels"`
 	ID                 string            `json:"id"`
 	Kind               string            `json:"kind"`
 	Name               string            `json:"name"`
@@ -40,20 +43,17 @@ type ResourceSnapshot struct {
 	DeploymentTargetID string            `json:"deploymentTargetId"`
 	ReleaseID          string            `json:"releaseId"`
 	RouteID            string            `json:"routeId"`
-	Labels             map[string]string `json:"labels"`
-	CreatedAt          time.Time         `json:"createdAt"`
-	UpdatedAt          time.Time         `json:"updatedAt"`
 }
 
 type ResourceEventSnapshot struct {
+	FirstSeen time.Time `json:"firstSeen"`
+	LastSeen  time.Time `json:"lastSeen"`
 	ID        string    `json:"id"`
 	Type      string    `json:"type"`
 	Reason    string    `json:"reason"`
 	Message   string    `json:"message"`
 	Source    string    `json:"source"`
 	Count     int32     `json:"count"`
-	FirstSeen time.Time `json:"firstSeen"`
-	LastSeen  time.Time `json:"lastSeen"`
 }
 
 // RuntimePodSelection 定位部署配置下的一个运行副本及其容器。
@@ -64,9 +64,9 @@ type RuntimePodSelection struct {
 	Pod string
 	// PreferredReleaseID 在未指定 Pod 时优先选择属于该发布的副本。
 	PreferredReleaseID string
+	Container          string
 	// PreferAbnormal 在未指定 Pod 时优先选择处于异常/重启中的副本用于排障。
 	PreferAbnormal bool
-	Container      string
 }
 
 type RuntimePodLogsOptions struct {
@@ -79,13 +79,13 @@ type RuntimePodLogsOptions struct {
 type RuntimePodLogsResult struct {
 	Pod       string `json:"pod"`
 	Container string `json:"container"`
-	Previous  bool   `json:"previous"`
 	Content   string `json:"content"`
+	Previous  bool   `json:"previous"`
 }
 
 type RuntimeExecOptions struct {
-	RuntimePodSelection
 	Command string
+	RuntimePodSelection
 }
 
 type RuntimeExecResult struct {
@@ -99,22 +99,18 @@ type RuntimeExecResult struct {
 }
 
 type RuntimeTerminalOptions struct {
-	RuntimePodSelection
 	Stdin     io.Reader
 	Stdout    io.Writer
 	SizeQueue remotecommand.TerminalSizeQueue
+	RuntimePodSelection
 }
 
 // RuntimePodSnapshot 是部署配置运行副本的实时观测，只用于响应，不落库。
 type RuntimePodSnapshot struct {
+	CreatedAt         time.Time                        `json:"createdAt"`
 	Name              string                           `json:"name"`
 	Phase             string                           `json:"phase"`
 	Status            string                           `json:"status"`
-	Ready             bool                             `json:"ready"`
-	ReadyContainers   int32                            `json:"readyContainers"`
-	TotalContainers   int32                            `json:"totalContainers"`
-	Terminating       bool                             `json:"terminating"`
-	RestartCount      int32                            `json:"restartCount"`
 	ReleaseID         string                           `json:"releaseId"`
 	NodeName          string                           `json:"nodeName,omitempty"`
 	Reason            string                           `json:"reason,omitempty"`
@@ -123,7 +119,11 @@ type RuntimePodSnapshot struct {
 	InitContainers    []string                         `json:"initContainers"`
 	ContainerStatuses []RuntimeContainerStatusSnapshot `json:"containerStatuses"`
 	Conditions        []RuntimePodConditionSnapshot    `json:"conditions"`
-	CreatedAt         time.Time                        `json:"createdAt"`
+	ReadyContainers   int32                            `json:"readyContainers"`
+	TotalContainers   int32                            `json:"totalContainers"`
+	RestartCount      int32                            `json:"restartCount"`
+	Ready             bool                             `json:"ready"`
+	Terminating       bool                             `json:"terminating"`
 }
 
 type RuntimeTerminalResult struct {
@@ -131,12 +131,12 @@ type RuntimeTerminalResult struct {
 }
 
 type PodTerminalOptions struct {
-	Namespace string
-	PodName   string
-	Container string
 	Stdin     io.Reader
 	Stdout    io.Writer
 	SizeQueue remotecommand.TerminalSizeQueue
+	Namespace string
+	PodName   string
+	Container string
 }
 
 type RuntimeMetricsOptions struct {
@@ -153,20 +153,20 @@ type RuntimePodMetricsSnapshot struct {
 }
 
 type RuntimeMetricsSnapshot struct {
-	Available         bool                        `json:"available"`
-	Reason            string                      `json:"reason,omitempty"`
-	DesiredReplicas   int32                       `json:"desiredReplicas"`
-	UpdatedReplicas   int32                       `json:"updatedReplicas"`
-	ReadyReplicas     int32                       `json:"readyReplicas"`
-	AvailableReplicas int32                       `json:"availableReplicas"`
-	PodCount          int                         `json:"podCount"`
-	ContainerCount    int                         `json:"containerCount"`
-	CPUUsageMilli     int64                       `json:"cpuUsageMilli"`
-	MemoryUsageBytes  int64                       `json:"memoryUsageBytes"`
-	Pods              []RuntimePodMetricsSnapshot `json:"pods,omitempty"`
+	UpdatedAt time.Time                   `json:"updatedAt"`
+	Reason    string                      `json:"reason,omitempty"`
+	Pods      []RuntimePodMetricsSnapshot `json:"pods,omitempty"`
 	// Resources is the per-replica Pod template envelope from the same workload observation.
-	Resources PodTemplateResources `json:"-"`
-	UpdatedAt time.Time            `json:"updatedAt"`
+	Resources         PodTemplateResources `json:"-"`
+	PodCount          int                  `json:"podCount"`
+	ContainerCount    int                  `json:"containerCount"`
+	CPUUsageMilli     int64                `json:"cpuUsageMilli"`
+	MemoryUsageBytes  int64                `json:"memoryUsageBytes"`
+	DesiredReplicas   int32                `json:"desiredReplicas"`
+	UpdatedReplicas   int32                `json:"updatedReplicas"`
+	ReadyReplicas     int32                `json:"readyReplicas"`
+	AvailableReplicas int32                `json:"availableReplicas"`
+	Available         bool                 `json:"available"`
 }
 
 func (c *Client) GetManagedResource(ctx context.Context, kind string, namespace string, name string) (ResourceSnapshot, error) {

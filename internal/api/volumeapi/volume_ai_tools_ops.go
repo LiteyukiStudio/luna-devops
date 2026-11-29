@@ -15,7 +15,6 @@ import (
 )
 
 type aiListVolumesInput struct {
-	Project        string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 	Cluster        *string `json:"cluster,omitempty" desc:"运行集群 ID（clu_xxx）或名称（传入时附带查询该集群可用 storageClasses）"`
 	Availability   *string `json:"availability,omitempty" enum:"available|reserved|in_use|unavailable" desc:"按数据卷可用状态过滤"`
 	LifecycleState *string `json:"lifecycleState,omitempty" enum:"provisioning|ready|deleting|error" desc:"按生命周期状态过滤"`
@@ -27,19 +26,16 @@ type aiListVolumesInput struct {
 	SortOrder      *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page           *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize       *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project        string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 }
 
 type aiGetVolumeInput struct {
-	Project    string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 	Volume     *string `json:"volume,omitempty" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName（与 transferId 至少传其一）"`
 	TransferID *string `json:"transferId,omitempty" desc:"传输任务 ID（vtx_xxx；单独传入时自动反解所属数据卷并一并返回该传输进度）"`
+	Project    string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 }
 
 type aiCreateVolumeInput struct {
-	Project          string  `json:"project" desc:"项目 ID 或唯一 identifier"`
-	DisplayName      string  `json:"displayName" min:"1" desc:"数据卷显示名称"`
-	Cluster          string  `json:"cluster" desc:"目标运行集群 ID（clu_xxx）或唯一名称"`
-	SourceType       string  `json:"sourceType" enum:"blank|volumeSnapshot|existingClaim" desc:"数据卷创建来源"`
 	Capacity         *string `json:"capacity,omitempty" desc:"目标存储容量（如 10Gi；blank / volumeSnapshot 时必填，existingClaim 忽略）"`
 	StorageClassName *string `json:"storageClassName,omitempty" desc:"Kubernetes StorageClass 名称（省略时自动选取集群唯一默认 StorageClass）"`
 	AccessMode       *string `json:"accessMode,omitempty" enum:"ReadWriteOnce|ReadWriteMany|ReadOnlyMany|ReadWriteOncePod" default:"ReadWriteOnce" desc:"PVC 访问模式（默认 ReadWriteOnce）"`
@@ -47,33 +43,37 @@ type aiCreateVolumeInput struct {
 	ClaimName        *string `json:"claimName,omitempty" desc:"已有 PVC Claim 名称（sourceType=existingClaim 时必填）"`
 	OwnershipMode    *string `json:"ownershipMode,omitempty" enum:"managed|referenced" default:"managed" desc:"纳管所有权模式（仅 sourceType=existingClaim 时可选，默认 managed）"`
 	SnapshotName     *string `json:"snapshotName,omitempty" desc:"CSI VolumeSnapshot 名称（sourceType=volumeSnapshot 时必填）"`
+	Project          string  `json:"project" desc:"项目 ID 或唯一 identifier"`
+	DisplayName      string  `json:"displayName" min:"1" desc:"数据卷显示名称"`
+	Cluster          string  `json:"cluster" desc:"目标运行集群 ID（clu_xxx）或唯一名称"`
+	SourceType       string  `json:"sourceType" enum:"blank|volumeSnapshot|existingClaim" desc:"数据卷创建来源"`
 }
 
 type aiUpdateVolumeInput struct {
-	Project          string  `json:"project" desc:"项目 ID 或唯一 identifier"`
-	Volume           string  `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
 	DisplayName      *string `json:"displayName,omitempty" desc:"新数据卷显示名称"`
 	Capacity         *string `json:"capacity,omitempty" desc:"在线扩容目标容量（须大于当前容量，如 20Gi）"`
 	ExpectedRevision *int64  `json:"expectedRevision,omitempty" min:"1" desc:"乐观锁版本号（省略时在审批快照阶段自动锁定当前 revision）"`
+	Project          string  `json:"project" desc:"项目 ID 或唯一 identifier"`
+	Volume           string  `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
 }
 
 type aiRetryVolumeOperationInput struct {
+	ExpectedRevision *int64 `json:"expectedRevision,omitempty" min:"1" desc:"乐观锁版本号（省略时在审批快照阶段自动锁定当前 revision）"`
 	Project          string `json:"project" desc:"项目 ID 或唯一 identifier"`
 	Volume           string `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
-	ExpectedRevision *int64 `json:"expectedRevision,omitempty" min:"1" desc:"乐观锁版本号（省略时在审批快照阶段自动锁定当前 revision）"`
 }
 
 type aiDeleteVolumeInput struct {
+	ExpectedRevision *int64 `json:"expectedRevision,omitempty" min:"1" desc:"乐观锁版本号（省略时在审批快照阶段自动锁定当前 revision）"`
 	Project          string `json:"project" desc:"项目 ID 或唯一 identifier"`
 	Volume           string `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
-	ExpectedRevision *int64 `json:"expectedRevision,omitempty" min:"1" desc:"乐观锁版本号（省略时在审批快照阶段自动锁定当前 revision）"`
 }
 
 type aiCreateVolumeExportInput struct {
-	Project     string  `json:"project" desc:"项目 ID 或唯一 identifier"`
-	Volume      string  `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
 	Format      *string `json:"format,omitempty" enum:"tar_gz|raw_zst" desc:"导出归档格式（省略时按卷模式自动推导：Filesystem->tar_gz，Block->raw_zst）"`
 	Consistency *string `json:"consistency,omitempty" enum:"auto|snapshot|live|unmounted" default:"auto" desc:"导出一致性模式（默认 auto；Block 卷禁止 live）"`
+	Project     string  `json:"project" desc:"项目 ID 或唯一 identifier"`
+	Volume      string  `json:"volume" desc:"数据卷 ID（pvol_xxx）或同项目唯一 displayName"`
 }
 
 type aiCancelVolumeTransferInput struct {
@@ -93,8 +93,8 @@ type aiVolumeRevisionLock struct {
 
 type aiVolumeDeleteLock struct {
 	VolumeID         string `json:"volumeId"`
-	ExpectedRevision int64  `json:"expectedRevision"`
 	DataAction       string `json:"dataAction"`
+	ExpectedRevision int64  `json:"expectedRevision"`
 }
 
 func (h *Handler) registerVolumeAITools(reg *aitool.Registry) {
@@ -509,12 +509,12 @@ func (h *Handler) execGetVolumeAI(tc *aitool.ToolContext, in aiGetVolumeInput) (
 }
 
 type preparedVolumeCreate struct {
-	user            model.User
-	project         model.Project
-	cluster         model.RuntimeCluster
 	createInput     projectVolumeCreateInput
 	resolvedStorage string
 	domainPreview   volume.CreateProjectVolumeInput
+	user            model.User
+	project         model.Project
+	cluster         model.RuntimeCluster
 }
 
 func (h *Handler) prepareCreateVolumeForAI(

@@ -28,51 +28,51 @@ const (
 // CatalogOperation is the authoritative tool metadata exported to luna-agent
 // via GET /internal/v1/ai/provider-config.
 type CatalogOperation struct {
+	InputSchema       map[string]any          `json:"inputSchema"`
+	OutputSchema      map[string]any          `json:"outputSchema"`
+	Purpose           LocalizedText           `json:"purpose"`
+	AvoidWhen         LocalizedText           `json:"avoidWhen"`
+	SuccessEvidence   LocalizedText           `json:"successEvidence"`
 	OperationID       string                  `json:"operationId"`
 	Domain            string                  `json:"domain"`
 	Name              string                  `json:"name"`
 	Summary           string                  `json:"summary"`
 	Category          string                  `json:"category"`
-	Tags              []string                `json:"tags"`
+	ApprovalTier      string                  `json:"approvalTier"`
+	Effect            string                  `json:"effect"`
 	Aliases           OperationAliases        `json:"aliases"`
-	Purpose           LocalizedText           `json:"purpose"`
-	AvoidWhen         LocalizedText           `json:"avoidWhen"`
 	Preconditions     LocalizedList           `json:"preconditions"`
-	SuccessEvidence   LocalizedText           `json:"successEvidence"`
+	Tags              []string                `json:"tags"`
+	RequiredScopes    []string                `json:"requiredScopes"`
+	SensitivePaths    []string                `json:"sensitivePaths,omitempty"`
+	Verification      []OperationVerification `json:"verification,omitempty"`
 	AdminOnly         bool                    `json:"adminOnly"`
 	GlobalSessionOnly bool                    `json:"globalSessionOnly,omitempty"`
-	ApprovalTier      string                  `json:"approvalTier"`
 	RequiresApproval  bool                    `json:"requiresApproval"`
 	AutoModeExempt    bool                    `json:"autoModeExempt"`
 	Idempotent        bool                    `json:"idempotent"`
-	RequiredScopes    []string                `json:"requiredScopes"`
-	InputSchema       map[string]any          `json:"inputSchema"`
-	OutputSchema      map[string]any          `json:"outputSchema"`
-	SensitivePaths    []string                `json:"sensitivePaths,omitempty"`
-	Effect            string                  `json:"effect"`
-	Verification      []OperationVerification `json:"verification,omitempty"`
 	RetryOnUnknown    bool                    `json:"retryOnUnknown,omitempty"`
 	VerificationOnly  bool                    `json:"verificationOnly,omitempty"`
 }
 
 type OperationVerification struct {
+	WhenArgumentEquals map[string]any `json:"whenArgumentEquals,omitempty"`
+	WhenResultEquals   map[string]any `json:"whenResultEquals,omitempty"`
+	StaticArguments    map[string]any `json:"staticArguments,omitempty"`
 	OperationID        string         `json:"operationId"`
 	Family             string         `json:"family"`
 	Expect             string         `json:"expect,omitempty"`
 	WhenResultHas      string         `json:"whenResultHas,omitempty"`
-	WhenArgumentEquals map[string]any `json:"whenArgumentEquals,omitempty"`
-	WhenResultEquals   map[string]any `json:"whenResultEquals,omitempty"`
 	IDFrom             string         `json:"idFrom,omitempty"`
 	ReadIDArgument     string         `json:"readIdArgument,omitempty"`
-	Singleton          bool           `json:"singleton,omitempty"`
-	Collection         bool           `json:"collection,omitempty"`
 	CollectionPath     string         `json:"collectionPath,omitempty"`
-	StaticArguments    map[string]any `json:"staticArguments,omitempty"`
 	TargetField        string         `json:"targetField,omitempty"`
 	StatusField        string         `json:"statusField,omitempty"`
 	PendingStatuses    []string       `json:"pendingStatuses,omitempty"`
 	SuccessStatuses    []string       `json:"successStatuses,omitempty"`
 	FailureStatuses    []string       `json:"failureStatuses,omitempty"`
+	Singleton          bool           `json:"singleton,omitempty"`
+	Collection         bool           `json:"collection,omitempty"`
 }
 
 type OperationAliases struct {
@@ -133,8 +133,8 @@ type ApprovalPreview struct {
 // LockedPayload that will be HMAC-signed into X-Luna-AI-Preview-Lock and verified
 // before Execute runs.
 type PreviewResult struct {
-	Preview       ApprovalPreview
 	LockedPayload any
+	Preview       ApprovalPreview
 }
 
 // AmbiguousCandidate identifies one matching resource when a name locator is ambiguous.
@@ -148,14 +148,14 @@ type AmbiguousCandidate struct {
 // ToolError represents a structured HTTP/domain error returned to luna-agent for
 // model self-repair (R11) or terminal rejection.
 type ToolError struct {
-	Status     int                  `json:"-"`
+	Retryable  *bool                `json:"retryable,omitempty"`
+	Details    map[string]any       `json:"details,omitempty"`
 	Code       string               `json:"code"`
 	Message    string               `json:"message"`
 	Hint       string               `json:"hint,omitempty"`
-	Retryable  *bool                `json:"retryable,omitempty"`
 	Candidates []AmbiguousCandidate `json:"candidates,omitempty"`
-	Details    map[string]any       `json:"details,omitempty"`
 	RawBody    json.RawMessage      `json:"-"`
+	Status     int                  `json:"-"`
 }
 
 func (e *ToolError) Error() string {

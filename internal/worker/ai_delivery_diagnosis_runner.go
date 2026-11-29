@@ -36,10 +36,10 @@ type aiDeliveryDiagnosisEnqueuer interface {
 }
 
 type deliveryDiagnosisLLMOutput struct {
+	ProposedAction   *model.AIProposedAction `json:"proposedAction"`
 	RootCauseSummary string                  `json:"rootCauseSummary"`
 	Confidence       string                  `json:"confidence"`
 	Suggestions      []string                `json:"suggestions"`
-	ProposedAction   *model.AIProposedAction `json:"proposedAction"`
 }
 
 func isDiagnosableBuildFailure(status, failureCode string) bool {

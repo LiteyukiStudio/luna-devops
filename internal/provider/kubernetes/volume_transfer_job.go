@@ -71,6 +71,7 @@ type VolumeTransferProvider interface {
 }
 
 type VolumeTransferSpec struct {
+	ExportedAt      time.Time
 	TransferID      string
 	ProjectID       string
 	ProjectVolumeID string
@@ -81,13 +82,12 @@ type VolumeTransferSpec struct {
 	VolumeMode      string
 	ConsistencyMode string
 	Image           string
+	ExpectedSHA256  string
+	ImagePullPolicy corev1.PullPolicy
 	CapacityBytes   int64
 	MaxArchiveBytes int64
 	ExpectedBytes   int64
-	ExpectedSHA256  string
-	ExportedAt      time.Time
 	MaxArchiveFiles int
-	ImagePullPolicy corev1.PullPolicy
 }
 
 type VolumeTransferReference struct {
@@ -105,19 +105,19 @@ type VolumeTransferStreamTarget struct {
 }
 
 type VolumeTransferObservation struct {
+	StartedAt  *time.Time
+	FinishedAt *time.Time
 	State      string
 	Reason     string
 	PodName    string
-	StartedAt  *time.Time
-	FinishedAt *time.Time
 }
 
 type VolumeTransferStreamResult struct {
+	SHA256           string
+	DataSHA256       string
 	TransferredBytes int64
 	ProcessedFiles   int64
-	SHA256           string
 	LogicalBytes     int64
-	DataSHA256       string
 }
 
 type VolumeTransferStreamError struct{ Code string }
@@ -135,11 +135,11 @@ func (streamErr *VolumeTransferStreamError) TransferErrorCode() string { return 
 // returns the helper's authoritative summary only after stdout reaches EOF.
 type VolumeTransferExportStream struct {
 	Reader io.ReadCloser
+	err    error
 	cancel context.CancelFunc
 	done   <-chan volumeTransferStreamOutcome
-	once   sync.Once
 	result VolumeTransferStreamResult
-	err    error
+	once   sync.Once
 }
 
 func (stream *VolumeTransferExportStream) Wait() (VolumeTransferStreamResult, error) {
@@ -167,8 +167,8 @@ func (stream *VolumeTransferExportStream) Close() error {
 }
 
 type volumeTransferStreamOutcome struct {
-	result VolumeTransferStreamResult
 	err    error
+	result VolumeTransferStreamResult
 }
 
 func (c *Client) PrepareVolumeTransfer(ctx context.Context, spec VolumeTransferSpec) (reference VolumeTransferReference, err error) {
@@ -680,8 +680,8 @@ func (c *Client) deleteVolumeTransferPolicy(ctx context.Context, reference Volum
 }
 
 type volumeTransferControlRecord struct {
-	Result    transferjob.Result `json:"result"`
 	ErrorCode string             `json:"errorCode,omitempty"`
+	Result    transferjob.Result `json:"result"`
 }
 
 func parseVolumeTransferControl(content []byte) (VolumeTransferStreamResult, error) {

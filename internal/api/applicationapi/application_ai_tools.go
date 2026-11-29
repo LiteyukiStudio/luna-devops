@@ -196,13 +196,13 @@ func validateAIApplicationIcon(raw *string, defaultOnEmpty bool) (string, bool, 
 // --- DTOs & Input Structs for Application Tools ---
 
 type deliveryListApplicationsInput struct {
-	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 	Search         *string `json:"search,omitempty" desc:"按名称或标识模糊搜索"`
 	IncludeRuntime *bool   `json:"includeRuntime,omitempty" default:"true" desc:"是否返回各环境实时健康度、observationCode 与主访问 URL"`
 	SortBy         *string `json:"sortBy,omitempty" enum:"createdAt|name|identifier" default:"createdAt" desc:"排序字段"`
 	SortOrder      *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page           *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize       *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type deliveryGetApplicationInput struct {
@@ -211,6 +211,7 @@ type deliveryGetApplicationInput struct {
 }
 
 type aiApplicationTargetDetail struct {
+	CurrentRelease     *applicationCurrentRelease `json:"currentRelease,omitempty"`
 	ID                 string                     `json:"id"`
 	Name               string                     `json:"name"`
 	Stage              string                     `json:"stage"`
@@ -219,16 +220,15 @@ type aiApplicationTargetDetail struct {
 	ClusterName        string                     `json:"clusterName"`
 	WorkloadType       string                     `json:"workloadType"`
 	SourceType         string                     `json:"sourceType"`
-	Enabled            bool                       `json:"enabled"`
-	RequireApproval    bool                       `json:"requireApproval"`
 	DeleteStatus       string                     `json:"deleteStatus"`
 	DeleteCode         string                     `json:"deleteCode,omitempty"`
-	Deployed           bool                       `json:"deployed"`
-	DesiredReplicas    int32                      `json:"desiredReplicas"`
-	ReadyReplicas      int32                      `json:"readyReplicas"`
 	Status             string                     `json:"status"`
 	ObservationCode    string                     `json:"observationCode,omitempty"`
-	CurrentRelease     *applicationCurrentRelease `json:"currentRelease,omitempty"`
+	DesiredReplicas    int32                      `json:"desiredReplicas"`
+	ReadyReplicas      int32                      `json:"readyReplicas"`
+	Enabled            bool                       `json:"enabled"`
+	RequireApproval    bool                       `json:"requireApproval"`
+	Deployed           bool                       `json:"deployed"`
 }
 
 type aiApplicationBoundVolume struct {
@@ -245,18 +245,18 @@ type aiApplicationBoundVolume struct {
 }
 
 type deliveryCreateApplicationInput struct {
+	Icon       *string `json:"icon,omitempty" desc:"内置 32 种图标枚举名（如 box、server、database、globe）或合法 http(s):// / 站内图标路径"`
 	Project    string  `json:"project" desc:"项目 ID 或 identifier"`
 	Identifier string  `json:"identifier" desc:"应用唯一英文标识（DNS/slug 规范，创建后不可修改）"`
 	Name       string  `json:"name" desc:"应用显示名称"`
-	Icon       *string `json:"icon,omitempty" desc:"内置 32 种图标枚举名（如 box、server、database、globe）或合法 http(s):// / 站内图标路径"`
 }
 
 type deliveryUpdateApplicationInput struct {
-	Project     string  `json:"project" desc:"项目 ID 或 identifier"`
-	Application string  `json:"application" desc:"应用 ID、唯一 identifier 或唯一名称"`
 	Name        *string `json:"name,omitempty" desc:"新应用显示名称"`
 	Icon        *string `json:"icon,omitempty" desc:"新图标（传空串不修改；重置默认图标请传 resetIcon=true）"`
 	ResetIcon   *bool   `json:"resetIcon,omitempty" desc:"是否重置为默认图标 box"`
+	Project     string  `json:"project" desc:"项目 ID 或 identifier"`
+	Application string  `json:"application" desc:"应用 ID、唯一 identifier 或唯一名称"`
 }
 
 type deliveryDeleteApplicationInput struct {

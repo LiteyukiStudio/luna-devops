@@ -33,13 +33,13 @@ type ExtractLimits struct {
 }
 
 type ExtractResult struct {
+	Manifest     *ArchiveManifest
+	DataSHA256   string
 	LogicalBytes int64
 	Entries      int
 	Files        int
 	Directories  int
 	Links        int
-	DataSHA256   string
-	Manifest     *ArchiveManifest
 }
 
 // ExtractTarGzip extracts a filesystem volume archive beneath destination.

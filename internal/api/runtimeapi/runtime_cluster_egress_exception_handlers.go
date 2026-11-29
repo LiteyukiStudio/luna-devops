@@ -47,6 +47,8 @@ type egressExceptionGrantResponse struct {
 }
 
 type egressExceptionResponse struct {
+	CreatedAt        time.Time                      `json:"createdAt"`
+	UpdatedAt        time.Time                      `json:"updatedAt"`
 	ID               string                         `json:"id"`
 	RuntimeClusterID string                         `json:"runtimeClusterId"`
 	Name             string                         `json:"name"`
@@ -54,10 +56,8 @@ type egressExceptionResponse struct {
 	Ports            string                         `json:"ports"`
 	Protocol         string                         `json:"protocol"`
 	Reason           string                         `json:"reason"`
-	Grants           []egressExceptionGrantResponse `json:"grants"`
 	CreatedBy        string                         `json:"createdBy"`
-	CreatedAt        time.Time                      `json:"createdAt"`
-	UpdatedAt        time.Time                      `json:"updatedAt"`
+	Grants           []egressExceptionGrantResponse `json:"grants"`
 }
 
 var egressExceptionSortFields = map[string]string{"name": "name", "createdAt": "created_at"}

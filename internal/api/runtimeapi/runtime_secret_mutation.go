@@ -21,16 +21,16 @@ import (
 )
 
 type runtimeSecretGeneration struct {
-	Length   int    `json:"length"`
 	Encoding string `json:"encoding"`
+	Length   int    `json:"length"`
 }
 
 type runtimeSecretMutationRequestItem struct {
+	Generation *runtimeSecretGeneration `json:"generation"`
 	Key        string                   `json:"key"`
 	ValueMode  string                   `json:"valueMode"`
 	Operation  string                   `json:"operation"`
 	Value      string                   `json:"value"`
-	Generation *runtimeSecretGeneration `json:"generation"`
 }
 
 type runtimeSecretMutationRequest struct {
@@ -51,14 +51,14 @@ type runtimeSecretMutationResponse struct {
 }
 
 type runtimeSecretMutationOwner struct {
+	LoadRefs func(tx *gorm.DB) (string, error)
+	// LoadEnvVars 读取同一所有者当前（含本事务已写入）的普通配置，用于名称唯一性校验。
+	LoadEnvVars    func(tx *gorm.DB) (string, error)
+	SaveRefs       func(tx *gorm.DB, encoded string) error
+	EncodeRefs     func(refs map[string]string) string
 	ResourceID     string
 	ResourcePrefix string
 	AuditAction    string
-	LoadRefs       func(tx *gorm.DB) (string, error)
-	// LoadEnvVars 读取同一所有者当前（含本事务已写入）的普通配置，用于名称唯一性校验。
-	LoadEnvVars func(tx *gorm.DB) (string, error)
-	SaveRefs    func(tx *gorm.DB, encoded string) error
-	EncodeRefs  func(refs map[string]string) string
 }
 
 type preparedRuntimeSecretMutation struct {

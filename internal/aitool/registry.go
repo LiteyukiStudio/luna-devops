@@ -13,44 +13,43 @@ import (
 
 // Spec defines a strongly-typed Code-First AI Domain Facade Tool.
 type Spec[In, Out any] struct {
+	// Preview is mandatory for all L2 tools and optional for L1 tools.
+	Preview func(tc *ToolContext, in In) (*PreviewResult, error)
+	// Execute performs the actual domain read or mutation.
+	Execute           func(tc *ToolContext, in In) (Out, error)
+	Purpose           LocalizedText
+	AvoidWhen         LocalizedText
+	SuccessEvidence   LocalizedText
 	Name              string
 	Domain            string
 	Title             string
 	Summary           string
 	Category          string
+	ApprovalTier      string
+	Effect            string
+	Preconditions     LocalizedList
 	Tags              []string
 	AliasesZH         []string
 	AliasesEN         []string
-	Purpose           LocalizedText
-	AvoidWhen         LocalizedText
-	Preconditions     LocalizedList
-	SuccessEvidence   LocalizedText
+	RequiredScopes    []string
+	SensitivePaths    []string
+	Verification      []OperationVerification
 	AdminOnly         bool
 	GlobalSessionOnly bool
 	// AllowPersonalProjectOmit allows omitting `project` in a project-bound session
 	// without auto-injecting conversationProjectId (for personal wallet queries).
 	AllowPersonalProjectOmit bool
-	ApprovalTier             string
 	Idempotent               bool
-	RequiredScopes           []string
-	SensitivePaths           []string
-	Effect                   string
-	Verification             []OperationVerification
 	RetryOnUnknown           bool
 	VerificationOnly         bool
-
-	// Preview is mandatory for all L2 tools and optional for L1 tools.
-	Preview func(tc *ToolContext, in In) (*PreviewResult, error)
-	// Execute performs the actual domain read or mutation.
-	Execute func(tc *ToolContext, in In) (Out, error)
 }
 
 type RegisteredTool struct {
+	previewFn                func(tc *ToolContext, rawArgs json.RawMessage) (*PreviewResult, error)
+	executeFn                func(tc *ToolContext, rawArgs json.RawMessage) (any, error)
 	Catalog                  CatalogOperation
 	AllowPersonalProjectOmit bool
 	HasPreview               bool
-	previewFn                func(tc *ToolContext, rawArgs json.RawMessage) (*PreviewResult, error)
-	executeFn                func(tc *ToolContext, rawArgs json.RawMessage) (any, error)
 }
 
 func (t *RegisteredTool) Preview(tc *ToolContext, rawArgs json.RawMessage) (*PreviewResult, error) {
@@ -68,8 +67,8 @@ func (t *RegisteredTool) Execute(tc *ToolContext, rawArgs json.RawMessage) (any,
 }
 
 type Registry struct {
-	mu    sync.RWMutex
 	tools map[string]*RegisteredTool
+	mu    sync.RWMutex
 }
 
 func NewRegistry() *Registry {

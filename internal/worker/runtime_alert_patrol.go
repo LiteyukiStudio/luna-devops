@@ -40,38 +40,38 @@ type runtimeWorkloadObserver interface {
 }
 
 type runtimeDetectedAnomaly struct {
+	ExitCode         *int32 `json:"exitCode,omitempty"`
 	EventType        string `json:"eventType"`
 	Severity         string `json:"severity"`
 	Fingerprint      string `json:"fingerprint"`
 	PodName          string `json:"podName,omitempty"`
 	ContainerName    string `json:"containerName,omitempty"`
 	Reason           string `json:"reason,omitempty"`
-	ExitCode         *int32 `json:"exitCode,omitempty"`
-	RestartCount     int32  `json:"restartCount,omitempty"`
-	OOMKilled        bool   `json:"oomKilled,omitempty"`
-	ReadyReplicas    int32  `json:"readyReplicas"`
-	DesiredReplicas  int32  `json:"desiredReplicas"`
 	Summary          string `json:"summary"`
 	DiagnosticDetail string `json:"diagnosticDetail,omitempty"`
 	ConfirmAfter     int    `json:"confirmAfter"`
+	RestartCount     int32  `json:"restartCount,omitempty"`
+	ReadyReplicas    int32  `json:"readyReplicas"`
+	DesiredReplicas  int32  `json:"desiredReplicas"`
+	OOMKilled        bool   `json:"oomKilled,omitempty"`
 }
 
 type ruleAlertNotificationState struct {
-	NotifiedCount  int       `json:"notifiedCount"`
 	LastNotifiedAt time.Time `json:"lastNotifiedAt"`
+	NotifiedCount  int       `json:"notifiedCount"`
 }
 
 type runtimeAlertDecision struct {
-	Incident                     model.RuntimeAlertIncident
-	PreEmitRuleNotificationsJSON string
-	PreEmitNotificationCount     int
 	PreEmitLastNotifiedAt        *time.Time
+	PreEmitRuleNotificationsJSON string
+	EligibleRuleIDs              []string
+	Incident                     model.RuntimeAlertIncident
+	PreEmitNotificationCount     int
+	ReminderCount                int
 	ShouldEmitAlert              bool
 	ShouldUpdateInbox            bool
 	MarkInboxUnread              bool
 	IsReminder                   bool
-	ReminderCount                int
-	EligibleRuleIDs              []string
 	IncludePersonalOwner         bool
 }
 

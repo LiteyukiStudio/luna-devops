@@ -26,8 +26,8 @@ type aiProgressStep struct {
 }
 
 type aiProgressValue struct {
-	Mode  string   `json:"mode"`
 	Value *float64 `json:"value,omitempty"`
+	Mode  string   `json:"mode"`
 }
 
 type aiProgressError struct {
@@ -37,20 +37,23 @@ type aiProgressError struct {
 }
 
 type aiProgressSnapshot struct {
+	UpdatedAt     time.Time        `json:"updatedAt"`
+	StartedAt     *time.Time       `json:"startedAt,omitempty"`
+	FinishedAt    *time.Time       `json:"finishedAt,omitempty"`
+	Error         *aiProgressError `json:"error,omitempty"`
+	Progress      aiProgressValue  `json:"progress"`
 	OperationID   string           `json:"operationId"`
 	OperationType string           `json:"operationType"`
 	Revision      string           `json:"revision"`
 	State         string           `json:"state"`
 	StageCode     string           `json:"stageCode"`
-	Progress      aiProgressValue  `json:"progress"`
 	Steps         []aiProgressStep `json:"steps"`
-	StartedAt     *time.Time       `json:"startedAt,omitempty"`
-	UpdatedAt     time.Time        `json:"updatedAt"`
-	FinishedAt    *time.Time       `json:"finishedAt,omitempty"`
-	Error         *aiProgressError `json:"error,omitempty"`
 }
 
 type aiTaskStatusInternal struct {
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	StartedAt          *time.Time `json:"startedAt,omitempty"`
+	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 	TaskType           string     `json:"taskType"`
 	TaskID             string     `json:"taskId"`
 	ProjectID          string     `json:"projectId"`
@@ -58,7 +61,6 @@ type aiTaskStatusInternal struct {
 	DeploymentTargetID string     `json:"deploymentTargetId,omitempty"`
 	RawStatus          string     `json:"rawStatus"`
 	TaskStatus         string     `json:"taskStatus"`
-	Terminal           bool       `json:"terminal"`
 	FailureCode        string     `json:"failureCode,omitempty"`
 	ImageRef           string     `json:"imageRef,omitempty"`
 	ImageDigest        string     `json:"imageDigest,omitempty"`
@@ -66,11 +68,9 @@ type aiTaskStatusInternal struct {
 	SourceTag          string     `json:"sourceTag,omitempty"`
 	SourceCommit       string     `json:"sourceCommit,omitempty"`
 	BuildRunID         string     `json:"buildRunId,omitempty"`
-	Revision           int        `json:"revision,omitempty"`
 	ReleaseType        string     `json:"releaseType,omitempty"`
-	StartedAt          *time.Time `json:"startedAt,omitempty"`
-	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
+	Revision           int        `json:"revision,omitempty"`
+	Terminal           bool       `json:"terminal"`
 }
 
 type aiRunTaskBinding struct {

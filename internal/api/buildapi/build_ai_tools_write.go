@@ -30,9 +30,9 @@ type buildEnvVarItem struct {
 }
 
 type buildSecretActionItem struct {
-	Key       string  `json:"key" desc:"必填，加密密钥键名（^[A-Za-z_][A-Za-z0-9_]*$，禁止 LITEYUKI_* 保留前缀）"`
 	Operation *string `json:"operation,omitempty" enum:"set|clear" default:"set" desc:"操作类型：set（默认，写入非空密钥）或 clear（删除该加密密钥）"`
 	Value     *string `json:"value,omitempty" sensitive:"true" desc:"密钥明文值（operation=set 时必填非空）"`
+	Key       string  `json:"key" desc:"必填，加密密钥键名（^[A-Za-z_][A-Za-z0-9_]*$，禁止 LITEYUKI_* 保留前缀）"`
 }
 
 type buildSaveVariableSetInput struct {
@@ -68,14 +68,14 @@ type adminConfigureGlobalBuildEnvInput struct {
 }
 
 type buildTriggerRunInput struct {
-	Project           string            `json:"project" desc:"必填，项目 ID 或 identifier"`
-	Application       string            `json:"application" desc:"必填，应用 ID、identifier 或唯一名称"`
 	Target            *string           `json:"target,omitempty" desc:"可选，支持 targetId、stage 或名称；省略时仅当应用下存在唯一 1 个活跃代码源部署目标时自动选中"`
 	SourceBranch      *string           `json:"sourceBranch,omitempty" desc:"可选，构建分支（禁止以 - 开头；与 sourceTag 互斥，均省略时取绑定仓库默认分支）"`
 	SourceTag         *string           `json:"sourceTag,omitempty" desc:"可选，构建 Git Tag（禁止以 - 开头；与 sourceBranch 互斥）"`
 	SourceCommit      *string           `json:"sourceCommit,omitempty" pattern:"^[0-9a-fA-F]{7,64}$" desc:"可选，精确十六进制 Commit SHA（7-64 位）"`
 	TargetTag         *string           `json:"targetTag,omitempty" desc:"可选，覆盖本次构建产物镜像 Tag"`
 	OverrideBuildArgs map[string]string `json:"overrideBuildArgs,omitempty" desc:"可选，仅对本次构建在目标 buildArgs 基础上逐键合并覆盖的 Docker --build-arg（禁 LITEYUKI_* 前缀）"`
+	Project           string            `json:"project" desc:"必填，项目 ID 或 identifier"`
+	Application       string            `json:"application" desc:"必填，应用 ID、identifier 或唯一名称"`
 }
 
 type buildRetryRunInput struct {
@@ -512,10 +512,10 @@ func (h *Handler) aiResolveManageableVariableSet(tc *aitool.ToolContext, ref str
 // --- 25. build_save_variable_set ---
 
 type preparedVariableSetSave struct {
-	isCreate bool
+	patch    envPatchPlan
 	existing model.BuildVariableSet
 	target   model.BuildVariableSet
-	patch    envPatchPlan
+	isCreate bool
 }
 
 func (h *Handler) prepareSaveVariableSet(tc *aitool.ToolContext, in buildSaveVariableSetInput) (preparedVariableSetSave, error) {

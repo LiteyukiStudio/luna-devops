@@ -10,12 +10,12 @@ import (
 // reasoning fields remain nil when any included usage omitted or invalidated
 // the corresponding breakdown.
 type TokenUsage struct {
-	InputTokens           int64    `json:"inputTokens"`
-	OutputTokens          int64    `json:"outputTokens"`
 	CacheReadInputTokens  *int64   `json:"cacheReadInputTokens"`
 	CacheWriteInputTokens *int64   `json:"cacheWriteInputTokens"`
 	ReasoningOutputTokens *int64   `json:"reasoningOutputTokens"`
 	CacheHitRate          *float64 `json:"cacheHitRate"`
+	InputTokens           int64    `json:"inputTokens"`
+	OutputTokens          int64    `json:"outputTokens"`
 }
 
 func cacheHitRate(inputTokens int64, cacheReadInputTokens *int64) *float64 {

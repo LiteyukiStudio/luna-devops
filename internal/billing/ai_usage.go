@@ -34,6 +34,8 @@ type AIModelPricingSnapshot struct {
 }
 
 type AIModelUsageInput struct {
+	OccurredAt                time.Time
+	Pricing                   AIModelPricingSnapshot
 	EventID                   string
 	RunID                     string
 	UserID                    string
@@ -45,26 +47,24 @@ type AIModelUsageInput struct {
 	CachedPromptTokens        int64
 	CacheWritePromptTokens    int64
 	ReasoningCompletionTokens int64
-	Pricing                   AIModelPricingSnapshot
-	OccurredAt                time.Time
 }
 
 type pendingAIModelUsage struct {
+	OccurredAt                   time.Time       `gorm:"column:occurred_at"`
 	ID                           string          `gorm:"column:id"`
 	RunID                        string          `gorm:"column:run_id"`
 	UserID                       string          `gorm:"column:owner_user_id"`
 	ModelID                      string          `gorm:"column:model_id"`
 	ModelName                    string          `gorm:"column:model_name"`
+	InputCreditsPerMillion       decimal.Decimal `gorm:"column:input_credits_per_million"`
+	OutputCreditsPerMillion      decimal.Decimal `gorm:"column:output_credits_per_million"`
+	CachedInputCreditsPerMillion decimal.Decimal `gorm:"column:cached_input_credits_per_million"`
 	PromptTokens                 int64           `gorm:"column:prompt_tokens"`
 	CompletionTokens             int64           `gorm:"column:completion_tokens"`
 	TotalTokens                  int64           `gorm:"column:total_tokens"`
 	CachedPromptTokens           int64           `gorm:"column:cached_prompt_tokens"`
 	CacheWritePromptTokens       int64           `gorm:"column:cache_write_prompt_tokens"`
 	ReasoningCompletionTokens    int64           `gorm:"column:reasoning_completion_tokens"`
-	InputCreditsPerMillion       decimal.Decimal `gorm:"column:input_credits_per_million"`
-	OutputCreditsPerMillion      decimal.Decimal `gorm:"column:output_credits_per_million"`
-	CachedInputCreditsPerMillion decimal.Decimal `gorm:"column:cached_input_credits_per_million"`
-	OccurredAt                   time.Time       `gorm:"column:occurred_at"`
 }
 
 func (s Service) SettleAIModelUsage(input AIModelUsageInput) error {

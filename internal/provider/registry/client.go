@@ -20,10 +20,10 @@ type Credential struct {
 }
 
 type PingResult struct {
-	Success    bool
-	StatusCode int
 	Message    string
 	Endpoint   string
+	StatusCode int
+	Success    bool
 }
 
 func Ping(parent context.Context, endpointText string, policy security.EgressPolicy, credential Credential) PingResult {

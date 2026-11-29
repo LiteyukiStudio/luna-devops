@@ -41,16 +41,22 @@ type InboxSelfHealProposalView struct {
 }
 
 type InboxActionRequestResponse struct {
+	ExpiresAt        *time.Time                 `json:"expiresAt"`
+	Proposal         *InboxSelfHealProposalView `json:"proposal,omitempty"`
 	ID               string                     `json:"id"`
 	Type             string                     `json:"type"`
 	Status           string                     `json:"status"`
-	RowVersion       int64                      `json:"rowVersion"`
-	ExpiresAt        *time.Time                 `json:"expiresAt"`
 	AllowedDecisions []string                   `json:"allowedDecisions"`
-	Proposal         *InboxSelfHealProposalView `json:"proposal,omitempty"`
+	RowVersion       int64                      `json:"rowVersion"`
 }
 
 type InboxMessageResponse struct {
+	CreatedAt       time.Time                   `json:"createdAt"`
+	UpdatedAt       time.Time                   `json:"updatedAt"`
+	Params          map[string]any              `json:"params"`
+	ReadAt          *time.Time                  `json:"readAt"`
+	ExpiresAt       *time.Time                  `json:"expiresAt"`
+	ActionRequest   *InboxActionRequestResponse `json:"actionRequest,omitempty"`
 	ID              string                      `json:"id"`
 	Type            string                      `json:"type"`
 	Category        string                      `json:"category"`
@@ -61,21 +67,15 @@ type InboxMessageResponse struct {
 	ResourceID      string                      `json:"resourceId"`
 	TitleKey        string                      `json:"titleKey"`
 	ContentKey      string                      `json:"contentKey"`
-	Params          map[string]any              `json:"params"`
 	ActionRequestID string                      `json:"actionRequestId"`
 	DeepLink        string                      `json:"deepLink"`
 	GroupKey        string                      `json:"groupKey"`
-	ReadAt          *time.Time                  `json:"readAt"`
-	ExpiresAt       *time.Time                  `json:"expiresAt"`
-	CreatedAt       time.Time                   `json:"createdAt"`
-	UpdatedAt       time.Time                   `json:"updatedAt"`
-	ActionRequest   *InboxActionRequestResponse `json:"actionRequest,omitempty"`
 }
 
 type inboxDecisionInput struct {
 	Decision        string `json:"decision"`
-	ExpectedVersion int64  `json:"expectedVersion"`
 	PreviewLock     string `json:"previewLock,omitempty"`
+	ExpectedVersion int64  `json:"expectedVersion"`
 }
 
 func (h *Handler) ListInboxMessages(ctx *gin.Context) {

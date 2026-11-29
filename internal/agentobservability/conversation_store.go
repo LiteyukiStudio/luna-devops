@@ -21,86 +21,86 @@ type ConversationUser struct {
 }
 
 type ConversationSummary struct {
-	ID         string           `json:"id"`
-	Title      string           `json:"title"`
-	User       ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
-	TurnCount  int64            `json:"turnCount"`
-	TraceCount int64            `json:"traceCount"`
 	CreatedAt  time.Time        `json:"createdAt"`
 	UpdatedAt  time.Time        `json:"updatedAt"`
+	User       ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
+	ID         string           `json:"id"`
+	Title      string           `json:"title"`
+	TurnCount  int64            `json:"turnCount"`
+	TraceCount int64            `json:"traceCount"`
 }
 
 type ConversationTurn struct {
+	CreatedAt             time.Time          `json:"createdAt"`
+	CacheReadInputTokens  *int64             `json:"cacheReadInputTokens"`
+	CacheWriteInputTokens *int64             `json:"cacheWriteInputTokens"`
+	ReasoningOutputTokens *int64             `json:"reasoningOutputTokens"`
 	ID                    string             `json:"id"`
-	TurnIndex             int                `json:"turnIndex"`
 	Status                string             `json:"status"`
 	UserMessage           string             `json:"userMessage"`
 	AssistantMessage      string             `json:"assistantMessage"`
 	RunID                 string             `json:"runId"`
 	TraceID               string             `json:"traceId"`
+	Loops                 []ConversationLoop `json:"loops"`
+	TurnIndex             int                `json:"turnIndex"`
 	InputTokens           int64              `json:"inputTokens"`
 	OutputTokens          int64              `json:"outputTokens"`
-	CacheReadInputTokens  *int64             `json:"cacheReadInputTokens"`
-	CacheWriteInputTokens *int64             `json:"cacheWriteInputTokens"`
-	ReasoningOutputTokens *int64             `json:"reasoningOutputTokens"`
 	DurationMs            float64            `json:"durationMs"`
-	CreatedAt             time.Time          `json:"createdAt"`
-	Loops                 []ConversationLoop `json:"loops"`
 }
 
 type ConversationLoop struct {
-	LoopIndex int                   `json:"loopIndex"`
 	Items     []ConversationRunItem `json:"items"`
+	LoopIndex int                   `json:"loopIndex"`
 }
 
 type ConversationRunItem struct {
+	CreatedAt     time.Time             `json:"createdAt"`
+	ToolCall      *ConversationToolCall `json:"toolCall,omitempty"`
 	ID            string                `json:"id"`
-	TimelineIndex int                   `json:"timelineIndex"`
 	Type          string                `json:"type"`
 	Status        string                `json:"status"`
 	Text          string                `json:"text"`
-	ToolCall      *ConversationToolCall `json:"toolCall,omitempty"`
-	CreatedAt     time.Time             `json:"createdAt"`
+	TimelineIndex int                   `json:"timelineIndex"`
 }
 
 type ConversationToolCall struct {
+	Result      any            `json:"result,omitempty"`
+	Arguments   map[string]any `json:"arguments"`
 	ID          string         `json:"id"`
 	OperationID string         `json:"operationId"`
 	Status      string         `json:"status"`
-	Arguments   map[string]any `json:"arguments"`
-	Result      any            `json:"result,omitempty"`
 	ErrorCode   string         `json:"errorCode,omitempty"`
-	DurationMs  float64        `json:"durationMs,omitempty"`
 	TraceID     string         `json:"traceId,omitempty"`
+	DurationMs  float64        `json:"durationMs,omitempty"`
 }
 
 type ConversationDetail struct {
+	Turns []ConversationTurn `json:"turns"`
 	ConversationSummary
-	Turns          []ConversationTurn `json:"turns"`
-	TurnPage       int                `json:"turnPage"`
-	TurnPageSize   int                `json:"turnPageSize"`
-	TotalTurnPages int                `json:"totalTurnPages"`
+	TurnPage       int `json:"turnPage"`
+	TurnPageSize   int `json:"turnPageSize"`
+	TotalTurnPages int `json:"totalTurnPages"`
 }
 
 type TurnSummary struct {
+	CreatedAt             time.Time        `json:"createdAt"`
+	CacheReadInputTokens  *int64           `json:"cacheReadInputTokens"`
+	CacheWriteInputTokens *int64           `json:"cacheWriteInputTokens"`
+	ReasoningOutputTokens *int64           `json:"reasoningOutputTokens"`
+	User                  ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
 	ID                    string           `json:"id"`
 	ConversationID        string           `json:"conversationId"`
 	ConversationTitle     string           `json:"conversationTitle"`
-	User                  ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
-	TurnIndex             int              `json:"turnIndex"`
 	Status                string           `json:"status"`
 	UserMessage           string           `json:"userMessage"`
 	AssistantMessage      string           `json:"assistantMessage"`
 	RunID                 string           `json:"runId"`
 	TraceID               string           `json:"traceId"`
+	TurnIndex             int              `json:"turnIndex"`
 	InputTokens           int64            `json:"inputTokens"`
 	OutputTokens          int64            `json:"outputTokens"`
-	CacheReadInputTokens  *int64           `json:"cacheReadInputTokens"`
-	CacheWriteInputTokens *int64           `json:"cacheWriteInputTokens"`
-	ReasoningOutputTokens *int64           `json:"reasoningOutputTokens"`
 	ToolCallCount         int64            `json:"toolCallCount"`
 	DurationMs            float64          `json:"durationMs"`
-	CreatedAt             time.Time        `json:"createdAt"`
 }
 
 type TurnPeriodSummary struct {
@@ -116,41 +116,41 @@ type ToolPeriodSummary struct {
 }
 
 type RunPeriodSummary struct {
-	InputTokens           int64
-	OutputTokens          int64
 	CacheReadInputTokens  *int64
 	CacheWriteInputTokens *int64
 	ReasoningOutputTokens *int64
 	CacheHitRate          *float64
+	InputTokens           int64
+	OutputTokens          int64
 	DurationP95Seconds    float64
 }
 
 type ToolSummary struct {
+	LastCalledAt   time.Time `json:"lastCalledAt"`
 	OperationID    string    `json:"operationId"`
 	TotalCalls     int64     `json:"totalCalls"`
 	SucceededCalls int64     `json:"succeededCalls"`
 	FailedCalls    int64     `json:"failedCalls"`
 	OtherCalls     int64     `json:"otherCalls"`
 	SuccessRate    float64   `json:"successRate"`
-	LastCalledAt   time.Time `json:"lastCalledAt"`
 }
 
 type ToolCall struct {
+	CreatedAt         time.Time        `json:"createdAt"`
+	Result            any              `json:"result,omitempty"`
+	Arguments         map[string]any   `json:"arguments"`
+	User              ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
 	ID                string           `json:"id"`
 	OperationID       string           `json:"operationId"`
 	Status            string           `json:"status"`
-	Arguments         map[string]any   `json:"arguments"`
-	Result            any              `json:"result,omitempty"`
 	ErrorCode         string           `json:"errorCode,omitempty"`
-	DurationMs        float64          `json:"durationMs"`
 	TraceID           string           `json:"traceId,omitempty"`
 	RunID             string           `json:"runId"`
 	TurnID            string           `json:"turnId"`
-	TurnIndex         int              `json:"turnIndex"`
 	ConversationID    string           `json:"conversationId"`
 	ConversationTitle string           `json:"conversationTitle"`
-	User              ConversationUser `gorm:"embedded;embeddedPrefix:user_" json:"user"`
-	CreatedAt         time.Time        `json:"createdAt"`
+	DurationMs        float64          `json:"durationMs"`
+	TurnIndex         int              `json:"turnIndex"`
 }
 
 type TraceContext struct {
@@ -161,67 +161,67 @@ type TraceContext struct {
 type ConversationListOptions struct {
 	Start     time.Time
 	Search    string
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
+	Page      int
+	PageSize  int
 }
 
 type ConversationListResult struct {
+	SortBy     string
+	SortOrder  string
 	Items      []ConversationSummary
 	Total      int64
 	Page       int
 	PageSize   int
-	SortBy     string
-	SortOrder  string
 	TotalPages int
 }
 
 type TurnListResult struct {
+	SortBy     string
+	SortOrder  string
 	Items      []TurnSummary
 	Total      int64
 	Page       int
 	PageSize   int
-	SortBy     string
-	SortOrder  string
 	TotalPages int
 }
 
 type ToolSummaryListOptions struct {
 	Start     time.Time
 	Search    string
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
+	Page      int
+	PageSize  int
 }
 
 type ToolSummaryListResult struct {
+	SortBy     string
+	SortOrder  string
 	Items      []ToolSummary
 	Total      int64
 	Page       int
 	PageSize   int
-	SortBy     string
-	SortOrder  string
 	TotalPages int
 }
 
 type ToolCallListOptions struct {
 	Start       time.Time
 	OperationID string
-	Page        int
-	PageSize    int
 	SortBy      string
 	SortOrder   string
+	Page        int
+	PageSize    int
 }
 
 type ToolCallListResult struct {
+	SortBy     string
+	SortOrder  string
 	Items      []ToolCall
 	Total      int64
 	Page       int
 	PageSize   int
-	SortBy     string
-	SortOrder  string
 	TotalPages int
 }
 
@@ -374,25 +374,25 @@ func (s *ConversationStore) ListToolCalls(ctx context.Context, options ToolCallL
 	}
 	options.Page = pageWithinTotal(options.Page, options.PageSize, total)
 	type toolCallRow struct {
+		CreatedAt         time.Time
 		ID                string
 		OperationID       string
 		Status            string
-		Arguments         []byte
-		Result            []byte
 		ErrorCode         string
-		DurationMs        float64
 		ItemTraceID       string
-		TraceContext      []byte
 		RunID             string
 		TurnID            string
-		TurnIndex         int
 		ConversationID    string
 		ConversationTitle string
 		UserID            string
 		UserName          string
 		UserEmail         string
 		UserAvatarURL     string
-		CreatedAt         time.Time
+		Arguments         []byte
+		Result            []byte
+		TraceContext      []byte
+		DurationMs        float64
+		TurnIndex         int
 	}
 	var rows []toolCallRow
 	selectSQL := `COALESCE(NULLIF(item.content->>'toolCallId', ''), item.id) AS id,
@@ -440,25 +440,25 @@ func (s *ConversationStore) FindTraceContext(ctx context.Context, traceID string
 		return nil, ErrConversationNotFound
 	}
 	type traceRow struct {
-		ConversationID        string
-		ConversationTitle     string
 		ConversationCreatedAt time.Time
 		ConversationUpdatedAt time.Time
+		TurnCreatedAt         time.Time
+		StartedAt             *time.Time
+		CompletedAt           *time.Time
+		ConversationID        string
+		ConversationTitle     string
 		UserID                string
 		UserName              string
 		UserEmail             string
 		UserAvatarURL         string
-		TurnCount             int64
-		TraceCount            int64
 		TurnID                string
-		TurnIndex             int
 		TurnStatus            string
 		TurnInput             string
-		TurnCreatedAt         time.Time
 		RunID                 string
 		TraceContext          []byte
-		StartedAt             *time.Time
-		CompletedAt           *time.Time
+		TurnCount             int64
+		TraceCount            int64
+		TurnIndex             int
 	}
 	var row traceRow
 	result := s.db.WithContext(ctx).Raw(`
@@ -571,6 +571,9 @@ func (s *ConversationStore) ListTurns(ctx context.Context, options ConversationL
 	}
 	options.Page = pageWithinTotal(options.Page, options.PageSize, total)
 	type turnSummaryRow struct {
+		CreatedAt         time.Time
+		StartedAt         *time.Time
+		CompletedAt       *time.Time
 		ID                string
 		ConversationID    string
 		ConversationTitle string
@@ -578,14 +581,11 @@ func (s *ConversationStore) ListTurns(ctx context.Context, options ConversationL
 		UserName          string
 		UserEmail         string
 		UserAvatarURL     string
-		TurnIndex         int
 		Status            string
 		UserMessage       string
 		RunID             string
 		TraceContext      []byte
-		StartedAt         *time.Time
-		CompletedAt       *time.Time
-		CreatedAt         time.Time
+		TurnIndex         int
 	}
 	var rows []turnSummaryRow
 	selectSQL := `t.id, t.conversation_id, c.title AS conversation_title,
@@ -637,11 +637,11 @@ func (s *ConversationStore) ListTurns(ctx context.Context, options ConversationL
 }
 
 type runStats struct {
-	InputTokens           int64
-	OutputTokens          int64
 	CacheReadInputTokens  *int64
 	CacheWriteInputTokens *int64
 	ReasoningOutputTokens *int64
+	InputTokens           int64
+	OutputTokens          int64
 	ToolCallCount         int64
 }
 
@@ -742,15 +742,15 @@ func (s *ConversationStore) Get(ctx context.Context, conversationID string, turn
 	turnPage = pageWithinTotal(turnPage, turnPageSize, summary.TurnCount)
 
 	type turnRow struct {
+		CreatedAt    time.Time
+		StartedAt    *time.Time
+		CompletedAt  *time.Time
 		ID           string
-		TurnIndex    int
 		Status       string
 		Input        string
 		RunID        string
 		TraceContext []byte
-		StartedAt    *time.Time
-		CompletedAt  *time.Time
-		CreatedAt    time.Time
+		TurnIndex    int
 	}
 	var rows []turnRow
 	if err := s.db.WithContext(ctx).Raw(`
@@ -805,13 +805,13 @@ func (s *ConversationStore) loadRunItems(ctx context.Context, runIDs []string) (
 		return items, nil
 	}
 	type itemRow struct {
+		CreatedAt     time.Time
 		ID            string
 		RunID         string
-		TimelineIndex int
 		Type          string
 		Status        string
 		Content       []byte
-		CreatedAt     time.Time
+		TimelineIndex int
 	}
 	var rows []itemRow
 	if err := s.db.WithContext(ctx).Table("ai.items").Select("id, run_id, timeline_index, type, status, content, created_at").

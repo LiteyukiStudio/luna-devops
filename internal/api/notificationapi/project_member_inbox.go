@@ -42,11 +42,11 @@ func PublishProjectMemberInbox(ctx context.Context, tx *gorm.DB, input ProjectMe
 type ProjectMemberInboxInput struct {
 	Type            string
 	Priority        string
-	Project         model.Project
-	Actor           model.User
 	RecipientUserID string
 	MemberID        string
 	Role            string
 	PreviousRole    string
 	DedupKey        string
+	Actor           model.User
+	Project         model.Project
 }

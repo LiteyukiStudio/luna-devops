@@ -18,12 +18,12 @@ const (
 )
 
 type runtimeEnvironmentVariableInput struct {
-	Key       string `json:"key"`
-	ValueMode string `json:"valueMode"`
-	Value     string `json:"value"`
+	Generation *runtimeSecretGeneration `json:"generation,omitempty"`
+	Key        string                   `json:"key"`
+	ValueMode  string                   `json:"valueMode"`
+	Value      string                   `json:"value"`
 	// SecretOperation 仅用于 secret 项：set、generate 或 clear。未出现在列表中的已有密钥保持不变。
-	SecretOperation string                   `json:"secretOperation,omitempty"`
-	Generation      *runtimeSecretGeneration `json:"generation,omitempty"`
+	SecretOperation string `json:"secretOperation,omitempty"`
 }
 
 type runtimeEnvironmentVariableResponse struct {

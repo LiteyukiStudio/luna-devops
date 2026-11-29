@@ -18,18 +18,18 @@ import (
 )
 
 type deliveryGetTargetInput struct {
+	IncludeImageCandidates *bool  `json:"includeImageCandidates,omitempty" default:"false" desc:"是否按需拉取最近成功构建及关联镜像仓候选 Tag（上限 30 条）"`
 	Project                string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application            string `json:"application" required:"true" desc:"应用 ID（app_xxx）、唯一标识（identifier）或唯一显示名称"`
 	Target                 string `json:"target" required:"true" desc:"部署目标 ID（dplt_xxx）、环境阶段（dev|test|staging|prod）或同应用唯一名称"`
-	IncludeImageCandidates *bool  `json:"includeImageCandidates,omitempty" default:"false" desc:"是否按需拉取最近成功构建及关联镜像仓候选 Tag（上限 30 条）"`
 }
 
 type aiTargetAutoScalingView struct {
-	Enabled           bool `json:"enabled"`
 	MinReplicas       int  `json:"minReplicas"`
 	MaxReplicas       int  `json:"maxReplicas"`
 	CPUPercent        int  `json:"cpuPercent"`
 	MemoryPercent     int  `json:"memoryPercent"`
+	Enabled           bool `json:"enabled"`
 	HasCustomBehavior bool `json:"hasCustomBehavior"`
 }
 
@@ -40,72 +40,77 @@ type aiTargetProbesView struct {
 }
 
 type aiTargetSecuritySchedulingView struct {
+	NodeSelector           map[string]string `json:"nodeSelector"`
 	RunAsUser              string            `json:"runAsUser,omitempty"`
 	RunAsGroup             string            `json:"runAsGroup,omitempty"`
 	FSGroup                string            `json:"fsGroup,omitempty"`
 	FSGroupChangePolicy    string            `json:"fsGroupChangePolicy,omitempty"`
 	ReadOnlyRootFilesystem bool              `json:"readOnlyRootFilesystem"`
-	NodeSelector           map[string]string `json:"nodeSelector"`
 }
 
 type aiTargetGovernanceView struct {
-	Enabled                    bool   `json:"enabled"`
 	WebConsolePolicy           string `json:"webConsolePolicy"`
+	Enabled                    bool   `json:"enabled"`
 	EffectiveWebConsoleEnabled bool   `json:"effectiveWebConsoleEnabled"`
 	RequireApproval            bool   `json:"requireApproval"`
 }
 
 type aiTargetAdvancedK8sSummaryView struct {
-	HasLifecycle                 bool   `json:"hasLifecycle"`
+	PriorityClassName            string `json:"priorityClassName,omitempty"`
+	ServiceSessionAffinity       string `json:"serviceSessionAffinity,omitempty"`
 	InitContainerCount           int    `json:"initContainerCount"`
 	SidecarContainerCount        int    `json:"sidecarContainerCount"`
+	HasLifecycle                 bool   `json:"hasLifecycle"`
 	HasTolerations               bool   `json:"hasTolerations"`
 	HasAffinity                  bool   `json:"hasAffinity"`
 	HasTopologySpreadConstraints bool   `json:"hasTopologySpreadConstraints"`
-	PriorityClassName            string `json:"priorityClassName,omitempty"`
-	ServiceSessionAffinity       string `json:"serviceSessionAffinity,omitempty"`
 	HasServiceAnnotations        bool   `json:"hasServiceAnnotations"`
 }
 
 type aiTargetConfigSetRefView struct {
+	SnapshotCapturedAt *time.Time `json:"snapshotCapturedAt,omitempty"`
 	SetID              string     `json:"setId"`
 	Name               string     `json:"name,omitempty"`
 	Mode               string     `json:"mode"`
-	SnapshotCapturedAt *time.Time `json:"snapshotCapturedAt,omitempty"`
 }
 
 type aiTargetBuildPipelineView struct {
+	BuildTemplateValues        map[string]string                   `json:"buildTemplateValues"`
+	BuildArgs                  map[string]string                   `json:"buildArgs"`
+	BuildVariables             map[string]string                   `json:"buildVariables,omitempty"`
 	SourceType                 string                              `json:"sourceType"`
 	RepositoryBindingID        string                              `json:"repositoryBindingId,omitempty"`
 	BuildDefinitionMode        string                              `json:"buildDefinitionMode"`
 	BuildTemplateID            string                              `json:"buildTemplateId,omitempty"`
 	BuildTemplateVersion       string                              `json:"buildTemplateVersion,omitempty"`
-	BuildTemplateValues        map[string]string                   `json:"buildTemplateValues"`
 	DockerfilePath             string                              `json:"dockerfilePath,omitempty"`
 	BuildContext               string                              `json:"buildContext,omitempty"`
 	BuildDirectory             string                              `json:"buildDirectory,omitempty"`
-	BuildArgs                  map[string]string                   `json:"buildArgs"`
 	BuildCPURequest            string                              `json:"buildCpuRequest"`
 	BuildMemoryRequest         string                              `json:"buildMemoryRequest"`
-	BuildTimeoutSeconds        int                                 `json:"buildTimeoutSeconds"`
 	TargetRegistryID           string                              `json:"targetRegistryId,omitempty"`
 	TargetRepository           string                              `json:"targetRepository,omitempty"`
 	TargetTag                  string                              `json:"targetTag,omitempty"`
 	BuildEnvironmentID         string                              `json:"buildEnvironmentId,omitempty"`
-	BuildVariableSetIDs        []string                            `json:"buildVariableSetIds"`
-	AutoDeploy                 bool                                `json:"autoDeploy"`
-	RequireApproval            bool                                `json:"requireApproval"`
 	BuildConcurrencyPolicy     string                              `json:"buildConcurrencyPolicy"`
 	BranchPattern              string                              `json:"branchPattern,omitempty"`
 	TagPattern                 string                              `json:"tagPattern,omitempty"`
-	BuildHooksEnabled          bool                                `json:"buildHooksEnabled"`
+	BuildVariableSetIDs        []string                            `json:"buildVariableSetIds"`
 	BuildHookBindings          []model.DeploymentTargetHookBinding `json:"buildHookBindings"`
-	CanInspectBuildEnvironment bool                                `json:"canInspectBuildEnvironment"`
-	BuildVariables             map[string]string                   `json:"buildVariables,omitempty"`
 	BuildSecretKeys            []string                            `json:"buildSecretKeys,omitempty"`
+	BuildTimeoutSeconds        int                                 `json:"buildTimeoutSeconds"`
+	AutoDeploy                 bool                                `json:"autoDeploy"`
+	RequireApproval            bool                                `json:"requireApproval"`
+	BuildHooksEnabled          bool                                `json:"buildHooksEnabled"`
+	CanInspectBuildEnvironment bool                                `json:"canInspectBuildEnvironment"`
 }
 
 type deliveryGetTargetOutput struct {
+	Probes                    aiTargetProbesView                   `json:"probes"`
+	CreatedAt                 time.Time                            `json:"createdAt"`
+	PublicEnv                 map[string]string                    `json:"publicEnv"`
+	LastCheckedAt             *time.Time                           `json:"lastCheckedAt,omitempty"`
+	ImageCandidates           *releaseImageCandidatesOutput        `json:"imageCandidates,omitempty"`
 	ID                        string                               `json:"id"`
 	DeploymentTargetID        string                               `json:"deploymentTargetId"`
 	ProjectID                 string                               `json:"projectId"`
@@ -116,62 +121,60 @@ type deliveryGetTargetOutput struct {
 	ClusterID                 string                               `json:"clusterId"`
 	EffectiveClusterID        string                               `json:"effectiveClusterId"`
 	WorkloadType              string                               `json:"workloadType"`
-	Replicas                  int                                  `json:"replicas"`
 	CPURequest                string                               `json:"cpuRequest"`
 	MemoryRequest             string                               `json:"memoryRequest"`
 	ResourceLimitNote         string                               `json:"resourceLimitNote"`
 	ImageRef                  string                               `json:"imageRef"`
 	ImagePullPolicy           string                               `json:"imagePullPolicy,omitempty"`
-	AutoScaling               aiTargetAutoScalingView              `json:"autoScaling"`
+	Status                    string                               `json:"status"`
+	ObservationCode           string                               `json:"observationCode,omitempty"`
+	DeleteStatus              string                               `json:"deleteStatus"`
+	DeleteCode                string                               `json:"deleteCode,omitempty"`
+	DeleteMessage             string                               `json:"deleteMessage,omitempty"`
+	CreatedBy                 string                               `json:"createdBy"`
+	SecurityAndScheduling     aiTargetSecuritySchedulingView       `json:"securityAndScheduling"`
 	ServicePorts              []model.DeploymentServicePort        `json:"servicePorts"`
 	Command                   []string                             `json:"command"`
 	Args                      []string                             `json:"args"`
-	Probes                    aiTargetProbesView                   `json:"probes"`
-	SecurityAndScheduling     aiTargetSecuritySchedulingView       `json:"securityAndScheduling"`
-	InternalOnly              bool                                 `json:"internalOnly"`
 	Governance                aiTargetGovernanceView               `json:"governance"`
-	AdvancedKubernetesSummary aiTargetAdvancedK8sSummaryView       `json:"advancedKubernetesSummary"`
-	PublicEnv                 map[string]string                    `json:"publicEnv"`
 	SecretKeys                []string                             `json:"secretKeys"`
 	ConfigFiles               []runtimeConfigFileInput             `json:"configFiles"`
 	SecretFilePaths           []string                             `json:"secretFilePaths"`
 	ConfigSets                []aiTargetConfigSetRefView           `json:"configSets"`
 	Volumes                   []deploymentTargetDataVolumeResponse `json:"volumes"`
 	BuildPipeline             aiTargetBuildPipelineView            `json:"buildPipeline"`
-	Status                    string                               `json:"status"`
-	ObservationCode           string                               `json:"observationCode,omitempty"`
-	LastCheckedAt             *time.Time                           `json:"lastCheckedAt,omitempty"`
+	AdvancedKubernetesSummary aiTargetAdvancedK8sSummaryView       `json:"advancedKubernetesSummary"`
+	AutoScaling               aiTargetAutoScalingView              `json:"autoScaling"`
+	Replicas                  int                                  `json:"replicas"`
 	DesiredReplicas           int32                                `json:"desiredReplicas"`
 	UpdatedReplicas           int32                                `json:"updatedReplicas"`
 	ReadyReplicas             int32                                `json:"readyReplicas"`
 	AvailableReplicas         int32                                `json:"availableReplicas"`
-	DeleteStatus              string                               `json:"deleteStatus"`
-	DeleteCode                string                               `json:"deleteCode,omitempty"`
-	DeleteMessage             string                               `json:"deleteMessage,omitempty"`
-	CreatedBy                 string                               `json:"createdBy"`
-	CreatedAt                 time.Time                            `json:"createdAt"`
-	ImageCandidates           *releaseImageCandidatesOutput        `json:"imageCandidates,omitempty"`
+	InternalOnly              bool                                 `json:"internalOnly"`
 }
 
 type deliveryListReleasesInput struct {
+	Page        *int   `json:"page,omitempty" min:"1" default:"1" desc:"页码（从 1 开始）"`
+	PageSize    *int   `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（默认 20，最大 50）"`
 	Project     string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application string `json:"application,omitempty" desc:"可选应用 ID、唯一标识或唯一名称"`
 	Target      string `json:"target,omitempty" desc:"可选部署目标（传入 application 时支持 targetId|stage|name；省略 application 时支持 targetId 或公开 stage）"`
 	Status      string `json:"status,omitempty" enum:"pending|running|succeeded|failed|canceled" desc:"可选按发布状态过滤"`
 	SortBy      string `json:"sortBy,omitempty" enum:"createdAt|revision|status" default:"createdAt" desc:"排序字段"`
 	SortOrder   string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
-	Page        *int   `json:"page,omitempty" min:"1" default:"1" desc:"页码（从 1 开始）"`
-	PageSize    *int   `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（默认 20，最大 50）"`
 }
 
 type deliveryGetReleaseInput struct {
-	Project      string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
-	ReleaseID    string `json:"releaseId" required:"true" desc:"发布记录 ID（rel_xxx）"`
 	IncludeLogs  *bool  `json:"includeLogs,omitempty" default:"true" desc:"是否读取权威发布日志（含 pre/post Hook 与 K8s Rollout 进展）"`
 	LogTailBytes *int   `json:"logTailBytes,omitempty" min:"256" max:"32768" default:"8192" desc:"日志尾部最大字节数（默认 8192，上限 32768，按 UTF-8 字符边界截断）"`
+	Project      string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
+	ReleaseID    string `json:"releaseId" required:"true" desc:"发布记录 ID（rel_xxx）"`
 }
 
 type deliveryGetReleaseOutput struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	StartedAt          *time.Time `json:"startedAt,omitempty"`
+	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 	ID                 string     `json:"id"`
 	ReleaseID          string     `json:"releaseId"`
 	ProjectID          string     `json:"projectId"`
@@ -179,20 +182,17 @@ type deliveryGetReleaseOutput struct {
 	DeploymentTargetID string     `json:"deploymentTargetId"`
 	BuildRunID         string     `json:"buildRunId,omitempty"`
 	ImageRef           string     `json:"imageRef"`
-	ForceImagePull     bool       `json:"forceImagePull"`
 	Type               string     `json:"type"`
 	Status             string     `json:"status"`
 	FailureCode        string     `json:"failureCode,omitempty"`
-	Revision           int        `json:"revision"`
 	RollbackFromID     string     `json:"rollbackFromId,omitempty"`
 	Message            string     `json:"message,omitempty"`
-	StartedAt          *time.Time `json:"startedAt,omitempty"`
-	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 	CreatedBy          string     `json:"createdBy"`
-	CreatedAt          time.Time  `json:"createdAt"`
 	Logs               string     `json:"logs,omitempty"`
-	LogTruncated       bool       `json:"logTruncated,omitempty"`
+	Revision           int        `json:"revision"`
 	LogTruncatedBytes  int        `json:"logTruncatedBytes,omitempty"`
+	ForceImagePull     bool       `json:"forceImagePull"`
+	LogTruncated       bool       `json:"logTruncated,omitempty"`
 }
 
 func (h *Handler) registerDeliveryReadAITools(reg *aitool.Registry) {

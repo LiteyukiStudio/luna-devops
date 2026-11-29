@@ -106,33 +106,33 @@ type buildkitRawProgress struct {
 }
 
 type buildkitRawVertex struct {
-	Digest    string `json:"digest"`
-	Name      string `json:"name"`
-	Cached    bool   `json:"cached"`
-	Error     string `json:"error"`
 	Started   any    `json:"started"`
 	Completed any    `json:"completed"`
+	Digest    string `json:"digest"`
+	Name      string `json:"name"`
+	Error     string `json:"error"`
+	Cached    bool   `json:"cached"`
 }
 
 type buildkitRawStatus struct {
+	Started   any    `json:"started"`
+	Completed any    `json:"completed"`
 	ID        string `json:"id"`
 	Vertex    string `json:"vertex"`
 	Name      string `json:"name"`
-	Started   any    `json:"started"`
-	Completed any    `json:"completed"`
 }
 
 type buildkitRawLog struct {
 	Vertex string `json:"vertex"`
-	Stream int    `json:"stream"`
 	Data   string `json:"data"`
+	Stream int    `json:"stream"`
 }
 
 type buildkitRawWarning struct {
 	Vertex string   `json:"vertex"`
 	Short  string   `json:"short"`
-	Detail []string `json:"detail"`
 	URL    string   `json:"url"`
+	Detail []string `json:"detail"`
 }
 
 func buildkitProgressFromRawJSONLine(line string) Progress {

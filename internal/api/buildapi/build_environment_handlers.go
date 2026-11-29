@@ -19,10 +19,10 @@ type buildEnvironmentConfigInput struct {
 }
 
 type buildEnvironmentConfigResponse struct {
-	Scope     string            `json:"scope"`
-	ScopeRef  string            `json:"scopeRef"`
 	Variables map[string]string `json:"variables"`
 	Secrets   map[string]bool   `json:"secrets"`
+	Scope     string            `json:"scope"`
+	ScopeRef  string            `json:"scopeRef"`
 }
 
 type DeploymentBuildEnvironmentInput struct {

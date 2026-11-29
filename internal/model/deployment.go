@@ -9,39 +9,33 @@ import (
 )
 
 type RuntimeCluster struct {
+	CreatedAt                     time.Time      `json:"createdAt"`
+	UpdatedAt                     time.Time      `json:"updatedAt"`
+	NetworkPolicyProbedAt         *time.Time     `json:"networkPolicyProbedAt,omitempty"`
+	DeleteStartedAt               *time.Time     `json:"deleteStartedAt,omitempty"`
+	DeleteFinishedAt              *time.Time     `json:"deleteFinishedAt,omitempty"`
+	LastCheckedAt                 *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
+	DeletedAt                     gorm.DeletedAt `gorm:"index" json:"-"`
 	ID                            string         `gorm:"primaryKey" json:"id"`
 	Name                          string         `gorm:"not null" json:"name"`
 	Endpoint                      string         `json:"endpoint"`
 	Scope                         string         `gorm:"index;not null;default:global" json:"scope"`
 	OwnerRef                      string         `gorm:"index" json:"ownerRef"`
-	ProjectIDs                    []string       `gorm:"-" json:"projectIds"`
 	KubeconfigRef                 string         `json:"-"`
-	KubeconfigSet                 bool           `gorm:"-" json:"kubeconfigSet"`
 	Kubeconfig                    string         `gorm:"-" json:"kubeconfig,omitempty"`
-	IsDefault                     bool           `gorm:"not null;default:false" json:"isDefault"`
-	MaxConcurrentBuilds           int            `gorm:"not null;default:4" json:"maxConcurrentBuilds"`
-	CPURequestPercent             int            `gorm:"not null" json:"cpuRequestPercent"`
-	MemoryRequestPercent          int            `gorm:"not null" json:"memoryRequestPercent"`
-	CPULimitPercent               int            `gorm:"not null" json:"cpuLimitPercent"`
-	MemoryLimitPercent            int            `gorm:"not null" json:"memoryLimitPercent"`
 	GatewayDomainSuffixesRaw      string         `gorm:"column:gateway_domain_suffixes;type:text;not null;default:''" json:"-"`
-	GatewayDomainSuffixes         []string       `gorm:"-" json:"gatewayDomainSuffixes"`
 	GatewayPublicScheme           string         `gorm:"not null;default:http" json:"gatewayPublicScheme"`
-	GatewayPublicPort             int            `gorm:"not null;default:80" json:"gatewayPublicPort"`
 	GatewayControllerType         string         `gorm:"not null;default:traefik" json:"gatewayControllerType"`
 	GatewayClassName              string         `gorm:"not null;default:traefik" json:"gatewayClassName"`
 	GatewayName                   string         `gorm:"not null;default:luna-gateway" json:"gatewayName"`
 	GatewayNamespace              string         `gorm:"not null;default:kube-system" json:"gatewayNamespace"`
 	GatewayHTTPListenerName       string         `gorm:"not null;default:web" json:"gatewayHttpListenerName"`
-	GatewayHTTPListenerPort       int            `gorm:"not null;default:8080" json:"gatewayHttpListenerPort"`
 	GatewayHTTPSListenerName      string         `gorm:"column:gateway_https_listener_name;not null;default:websecure" json:"gatewayHttpsListenerName"`
-	GatewayHTTPSListenerPort      int            `gorm:"column:gateway_https_listener_port;not null;default:8443" json:"gatewayHttpsListenerPort"`
 	GatewayTLSSecretName          string         `gorm:"not null;default:''" json:"gatewayTlsSecretName"`
 	GatewayTLSSecretNamespace     string         `gorm:"not null;default:''" json:"gatewayTlsSecretNamespace"`
 	GatewayCertIssuerKind         string         `gorm:"not null;default:ClusterIssuer" json:"gatewayCertIssuerKind"`
 	GatewayCertIssuerName         string         `gorm:"not null;default:''" json:"gatewayCertIssuerName"`
 	GatewayCertificateNamespace   string         `gorm:"not null;default:''" json:"gatewayCertificateNamespace"`
-	GatewayWildcardCertEnabled    bool           `gorm:"not null;default:false" json:"gatewayWildcardCertEnabled"`
 	GatewayWildcardCertDomain     string         `gorm:"not null;default:''" json:"gatewayWildcardCertDomain"`
 	GatewayWildcardCertSecretName string         `gorm:"not null;default:''" json:"gatewayWildcardCertSecretName"`
 	GatewayExternalTLSMode        string         `gorm:"not null;default:none" json:"gatewayExternalTLSMode"`
@@ -56,44 +50,50 @@ type RuntimeCluster struct {
 	BuildPrivateEgressPorts       string         `gorm:"type:text;not null;default:'443'" json:"buildPrivateEgressPorts"`
 	NetworkPolicyEnforcement      string         `gorm:"not null;default:unknown" json:"networkPolicyEnforcement"`
 	NetworkPolicyProbeCode        string         `gorm:"not null;default:''" json:"networkPolicyProbeCode,omitempty"`
-	NetworkPolicyProbedAt         *time.Time     `json:"networkPolicyProbedAt,omitempty"`
 	DeleteStatus                  string         `gorm:"index;not null;default:active" json:"deleteStatus"`
 	DeleteMessage                 string         `gorm:"type:text;not null;default:''" json:"-"`
-	DeleteStartedAt               *time.Time     `json:"deleteStartedAt,omitempty"`
-	DeleteFinishedAt              *time.Time     `json:"deleteFinishedAt,omitempty"`
 	DeleteObservationCode         string         `gorm:"-" json:"deleteObservationCode,omitempty"`
 	Status                        string         `gorm:"-" json:"status"`
 	ObservationCode               string         `gorm:"-" json:"observationCode,omitempty"`
-	LastCheckedAt                 *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
 	CreatedBy                     string         `gorm:"index" json:"createdBy"`
-	CreatedAt                     time.Time      `json:"createdAt"`
-	UpdatedAt                     time.Time      `json:"updatedAt"`
-	DeletedAt                     gorm.DeletedAt `gorm:"index" json:"-"`
+	ProjectIDs                    []string       `gorm:"-" json:"projectIds"`
+	GatewayDomainSuffixes         []string       `gorm:"-" json:"gatewayDomainSuffixes"`
+	MaxConcurrentBuilds           int            `gorm:"not null;default:4" json:"maxConcurrentBuilds"`
+	CPURequestPercent             int            `gorm:"not null" json:"cpuRequestPercent"`
+	MemoryRequestPercent          int            `gorm:"not null" json:"memoryRequestPercent"`
+	CPULimitPercent               int            `gorm:"not null" json:"cpuLimitPercent"`
+	MemoryLimitPercent            int            `gorm:"not null" json:"memoryLimitPercent"`
+	GatewayPublicPort             int            `gorm:"not null;default:80" json:"gatewayPublicPort"`
+	GatewayHTTPListenerPort       int            `gorm:"not null;default:8080" json:"gatewayHttpListenerPort"`
+	GatewayHTTPSListenerPort      int            `gorm:"column:gateway_https_listener_port;not null;default:8443" json:"gatewayHttpsListenerPort"`
+	KubeconfigSet                 bool           `gorm:"-" json:"kubeconfigSet"`
+	IsDefault                     bool           `gorm:"not null;default:false" json:"isDefault"`
+	GatewayWildcardCertEnabled    bool           `gorm:"not null;default:false" json:"gatewayWildcardCertEnabled"`
 }
 
 type Release struct {
+	CreatedAt              time.Time                `json:"createdAt"`
+	UpdatedAt              time.Time                `json:"updatedAt"`
+	StartedAt              *time.Time               `json:"startedAt"`
+	FinishedAt             *time.Time               `json:"finishedAt"`
+	AIDiagnosis            *AIDeliveryDiagnosisView `gorm:"-" json:"aiDiagnosis,omitempty"`
+	DeletedAt              gorm.DeletedAt           `gorm:"index" json:"-"`
 	ID                     string                   `gorm:"primaryKey" json:"id"`
 	ProjectID              string                   `gorm:"index;not null" json:"projectId"`
 	ApplicationID          string                   `gorm:"index;not null" json:"applicationId"`
 	DeploymentTargetID     string                   `gorm:"index;not null;default:''" json:"deploymentTargetId"`
 	BuildRunID             string                   `gorm:"index" json:"buildRunId"`
 	ImageRef               string                   `gorm:"not null" json:"imageRef"`
-	ForceImagePull         bool                     `gorm:"not null;default:false" json:"forceImagePull"`
 	Type                   string                   `gorm:"not null;default:deploy" json:"type"`
 	Status                 string                   `gorm:"index;not null;default:pending" json:"status"`
 	FailureCode            string                   `gorm:"not null;default:''" json:"failureCode"`
-	Revision               int                      `gorm:"not null;default:1" json:"revision"`
 	RollbackFromID         string                   `gorm:"index" json:"rollbackFromId"`
 	Message                string                   `json:"message"`
-	StartedAt              *time.Time               `json:"startedAt"`
-	FinishedAt             *time.Time               `json:"finishedAt"`
 	CreatedBy              string                   `gorm:"index" json:"createdBy"`
 	IdempotencyKey         string                   `gorm:"not null;default:''" json:"-"`
 	IdempotencyRequestHash string                   `gorm:"not null;default:''" json:"-"`
-	AIDiagnosis            *AIDeliveryDiagnosisView `gorm:"-" json:"aiDiagnosis,omitempty"`
-	CreatedAt              time.Time                `json:"createdAt"`
-	UpdatedAt              time.Time                `json:"updatedAt"`
-	DeletedAt              gorm.DeletedAt           `gorm:"index" json:"-"`
+	Revision               int                      `gorm:"not null;default:1" json:"revision"`
+	ForceImagePull         bool                     `gorm:"not null;default:false" json:"forceImagePull"`
 }
 
 // 同一部署配置有多个构建同时待执行时的处理方式。
@@ -107,116 +107,116 @@ const (
 )
 
 type DeploymentTarget struct {
-	ID                           string                        `gorm:"primaryKey" json:"id"`
-	ProjectID                    string                        `gorm:"index;not null" json:"projectId"`
-	ApplicationID                string                        `gorm:"index;uniqueIndex:idx_deployment_targets_application_stage_active,where:deleted_at IS NULL;not null" json:"applicationId"`
-	Name                         string                        `gorm:"not null" json:"name"`
-	Stage                        string                        `gorm:"uniqueIndex:idx_deployment_targets_application_stage_active,where:deleted_at IS NULL;not null" json:"stage"`
-	KubernetesName               string                        `gorm:"not null;default:''" json:"kubernetesName"`
-	ClusterID                    string                        `gorm:"index;not null;default:''" json:"clusterId"`
-	InternalOnly                 bool                          `gorm:"not null;default:false" json:"internalOnly"`
-	WorkloadType                 string                        `gorm:"not null;default:Deployment" json:"workloadType"`
-	Replicas                     int                           `gorm:"not null;default:1" json:"replicas"`
-	CPURequest                   string                        `gorm:"not null;default:'1'" json:"cpuRequest"`
-	MemoryRequest                string                        `gorm:"not null;default:'1Gi'" json:"memoryRequest"`
-	CPULimit                     string                        `gorm:"not null;default:''" json:"cpuLimit"`
-	MemoryLimit                  string                        `gorm:"not null;default:''" json:"memoryLimit"`
-	ImagePullPolicy              string                        `gorm:"not null;default:''" json:"imagePullPolicy"`
-	ContainerCommand             string                        `gorm:"type:text;not null;default:''" json:"containerCommand"`
-	ContainerArgs                string                        `gorm:"type:text;not null;default:''" json:"containerArgs"`
-	Lifecycle                    string                        `gorm:"type:text;not null;default:''" json:"lifecycle"`
-	InitContainers               string                        `gorm:"type:text;not null;default:''" json:"initContainers"`
-	SidecarContainers            string                        `gorm:"type:text;not null;default:''" json:"sidecarContainers"`
-	ReadinessProbe               string                        `gorm:"type:text;not null;default:''" json:"readinessProbe"`
-	LivenessProbe                string                        `gorm:"type:text;not null;default:''" json:"livenessProbe"`
-	StartupProbe                 string                        `gorm:"type:text;not null;default:''" json:"startupProbe"`
-	RunAsUser                    string                        `gorm:"not null;default:''" json:"runAsUser"`
-	RunAsGroup                   string                        `gorm:"not null;default:''" json:"runAsGroup"`
-	FSGroup                      string                        `gorm:"not null;default:''" json:"fsGroup"`
-	FSGroupChangePolicy          string                        `gorm:"not null;default:''" json:"fsGroupChangePolicy"`
-	ReadOnlyRootFilesystem       bool                          `gorm:"not null;default:false" json:"readOnlyRootFilesystem"`
-	AllowPrivilegeEscalation     string                        `gorm:"not null;default:''" json:"allowPrivilegeEscalation"`
-	CapabilityAdd                string                        `gorm:"type:text;not null;default:''" json:"capabilityAdd"`
-	CapabilityDrop               string                        `gorm:"type:text;not null;default:''" json:"capabilityDrop"`
-	NodeSelector                 string                        `gorm:"type:text;not null;default:''" json:"nodeSelector"`
-	Tolerations                  string                        `gorm:"type:text;not null;default:''" json:"tolerations"`
-	Affinity                     string                        `gorm:"type:text;not null;default:''" json:"affinity"`
-	TopologySpreadConstraints    string                        `gorm:"type:text;not null;default:''" json:"topologySpreadConstraints"`
-	PriorityClassName            string                        `gorm:"not null;default:''" json:"priorityClassName"`
-	ServiceAccountName           string                        `gorm:"not null;default:''" json:"serviceAccountName,omitempty"`
-	AutomountServiceAccountToken string                        `gorm:"not null;default:''" json:"automountServiceAccountToken,omitempty"`
-	ServiceType                  string                        `gorm:"not null;default:''" json:"serviceType"`
-	ServiceAnnotations           string                        `gorm:"type:text;not null;default:''" json:"serviceAnnotations"`
-	ServiceExternalTrafficPolicy string                        `gorm:"not null;default:''" json:"serviceExternalTrafficPolicy"`
-	ServiceSessionAffinity       string                        `gorm:"not null;default:''" json:"serviceSessionAffinity"`
-	AutoScalingEnabled           bool                          `gorm:"not null;default:false" json:"autoScalingEnabled"`
-	AutoScalingMinReplicas       int                           `gorm:"not null;default:1" json:"autoScalingMinReplicas"`
-	AutoScalingMaxReplicas       int                           `gorm:"not null;default:1" json:"autoScalingMaxReplicas"`
-	AutoScalingCPUPercent        int                           `gorm:"not null;default:0" json:"autoScalingCpuPercent"`
-	AutoScalingMemoryPercent     int                           `gorm:"not null;default:0" json:"autoScalingMemoryPercent"`
-	AutoScalingBehavior          string                        `gorm:"type:text;not null;default:''" json:"autoScalingBehavior"`
-	ServicePorts                 string                        `gorm:"type:text;not null;default:''" json:"servicePorts"`
-	DeleteStatus                 string                        `gorm:"index;not null;default:active" json:"deleteStatus"`
-	DeleteMessage                string                        `gorm:"type:text;not null;default:''" json:"deleteMessage"`
-	DeleteCode                   string                        `gorm:"type:text;not null;default:''" json:"deleteCode"`
-	DeleteStartedAt              *time.Time                    `json:"deleteStartedAt"`
-	DeleteFinishedAt             *time.Time                    `json:"deleteFinishedAt"`
-	SourceType                   string                        `gorm:"not null;default:repository" json:"sourceType"`
-	RepositoryBindingID          string                        `gorm:"index" json:"repositoryBindingId"`
-	BuildDefinitionMode          string                        `gorm:"not null;default:repository_dockerfile" json:"buildDefinitionMode"`
-	BuildTemplateID              string                        `gorm:"index;not null;default:''" json:"buildTemplateId"`
-	BuildTemplateVersion         string                        `gorm:"not null;default:''" json:"buildTemplateVersion"`
-	BuildTemplateValues          string                        `gorm:"type:text;not null;default:'{}'" json:"buildTemplateValues"`
-	DockerfilePath               string                        `gorm:"not null;default:Dockerfile" json:"dockerfilePath"`
-	BuildContext                 string                        `gorm:"not null;default:." json:"buildContext"`
-	BuildDirectory               string                        `json:"buildDirectory"`
-	BuildArgs                    string                        `gorm:"type:text;not null;default:''" json:"buildArgs"`
-	BuildEnvironmentID           string                        `gorm:"index;not null;default:''" json:"buildEnvironmentId"`
-	BuildCPURequest              string                        `gorm:"not null;default:'2'" json:"buildCpuRequest"`
-	BuildMemoryRequest           string                        `gorm:"not null;default:'4Gi'" json:"buildMemoryRequest"`
-	BuildTimeoutSeconds          int                           `gorm:"not null;default:1800" json:"buildTimeoutSeconds"`
-	TargetRegistryID             string                        `gorm:"index" json:"targetRegistryId"`
-	TargetRepository             string                        `json:"targetRepository"`
-	TargetTag                    string                        `json:"targetTag"`
-	ImageRef                     string                        `json:"imageRef"`
-	BuildVariableSetIDs          string                        `gorm:"type:text" json:"buildVariableSetIds"`
-	BuildHooksEnabled            bool                          `gorm:"not null;default:true" json:"buildHooksEnabled"`
-	BuildHookBindings            []DeploymentTargetHookBinding `gorm:"-" json:"buildHookBindings"`
-	AutoDeploy                   bool                          `gorm:"not null;default:false" json:"autoDeploy"`
-	BuildConcurrencyPolicy       string                        `gorm:"not null;default:queue" json:"buildConcurrencyPolicy"`
-	BranchPattern                string                        `json:"branchPattern"`
-	TagPattern                   string                        `json:"tagPattern"`
-	RuntimeConfigRefs            string                        `gorm:"type:text;not null;default:''" json:"runtimeConfigRefs"`
-	EnvVars                      string                        `gorm:"type:text;not null;default:''" json:"envVars"`
-	SecretRefs                   string                        `gorm:"type:text;not null;default:''" json:"-"`
-	ConfigFiles                  string                        `gorm:"type:text;not null;default:''" json:"configFiles"`
-	SecretFiles                  string                        `gorm:"type:text;not null;default:''" json:"-"`
-	// Legacy deployment storage columns are retained only for the explicit
-	// backfill command. Request and worker paths use DeploymentVolumeMount.
-	DataRetentionEnabled bool   `gorm:"not null;default:false" json:"-"`
-	DataCapacity         string `gorm:"not null;default:''" json:"-"`
-	DataMountPath        string `gorm:"not null;default:'/data'" json:"-"`
-	DataVolumes          string `gorm:"type:text;not null;default:''" json:"-"`
-	DataStorageClassName string `gorm:"not null;default:''" json:"-"`
-	DataAccessMode       string `gorm:"not null;default:''" json:"-"`
-	DataVolumeMode       string `gorm:"not null;default:''" json:"-"`
-	RequireApproval      bool   `gorm:"not null;default:false" json:"requireApproval"`
-	WebConsoleEnabled    *bool  `json:"webConsoleEnabled"`
-	Enabled              bool   `gorm:"not null;default:true" json:"enabled"`
+	CreatedAt                    time.Time      `json:"createdAt"`
+	UpdatedAt                    time.Time      `json:"updatedAt"`
+	DeleteStartedAt              *time.Time     `json:"deleteStartedAt"`
+	DeleteFinishedAt             *time.Time     `json:"deleteFinishedAt"`
+	WebConsoleEnabled            *bool          `json:"webConsoleEnabled"`
+	LastCheckedAt                *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
+	DeletedAt                    gorm.DeletedAt `gorm:"index" json:"-"`
+	ID                           string         `gorm:"primaryKey" json:"id"`
+	ProjectID                    string         `gorm:"index;not null" json:"projectId"`
+	ApplicationID                string         `gorm:"index;uniqueIndex:idx_deployment_targets_application_stage_active,where:deleted_at IS NULL;not null" json:"applicationId"`
+	Name                         string         `gorm:"not null" json:"name"`
+	Stage                        string         `gorm:"uniqueIndex:idx_deployment_targets_application_stage_active,where:deleted_at IS NULL;not null" json:"stage"`
+	KubernetesName               string         `gorm:"not null;default:''" json:"kubernetesName"`
+	ClusterID                    string         `gorm:"index;not null;default:''" json:"clusterId"`
+	WorkloadType                 string         `gorm:"not null;default:Deployment" json:"workloadType"`
+	CPURequest                   string         `gorm:"not null;default:'1'" json:"cpuRequest"`
+	MemoryRequest                string         `gorm:"not null;default:'1Gi'" json:"memoryRequest"`
+	CPULimit                     string         `gorm:"not null;default:''" json:"cpuLimit"`
+	MemoryLimit                  string         `gorm:"not null;default:''" json:"memoryLimit"`
+	ImagePullPolicy              string         `gorm:"not null;default:''" json:"imagePullPolicy"`
+	ContainerCommand             string         `gorm:"type:text;not null;default:''" json:"containerCommand"`
+	ContainerArgs                string         `gorm:"type:text;not null;default:''" json:"containerArgs"`
+	Lifecycle                    string         `gorm:"type:text;not null;default:''" json:"lifecycle"`
+	InitContainers               string         `gorm:"type:text;not null;default:''" json:"initContainers"`
+	SidecarContainers            string         `gorm:"type:text;not null;default:''" json:"sidecarContainers"`
+	ReadinessProbe               string         `gorm:"type:text;not null;default:''" json:"readinessProbe"`
+	LivenessProbe                string         `gorm:"type:text;not null;default:''" json:"livenessProbe"`
+	StartupProbe                 string         `gorm:"type:text;not null;default:''" json:"startupProbe"`
+	RunAsUser                    string         `gorm:"not null;default:''" json:"runAsUser"`
+	RunAsGroup                   string         `gorm:"not null;default:''" json:"runAsGroup"`
+	FSGroup                      string         `gorm:"not null;default:''" json:"fsGroup"`
+	FSGroupChangePolicy          string         `gorm:"not null;default:''" json:"fsGroupChangePolicy"`
+	AllowPrivilegeEscalation     string         `gorm:"not null;default:''" json:"allowPrivilegeEscalation"`
+	CapabilityAdd                string         `gorm:"type:text;not null;default:''" json:"capabilityAdd"`
+	CapabilityDrop               string         `gorm:"type:text;not null;default:''" json:"capabilityDrop"`
+	NodeSelector                 string         `gorm:"type:text;not null;default:''" json:"nodeSelector"`
+	Tolerations                  string         `gorm:"type:text;not null;default:''" json:"tolerations"`
+	Affinity                     string         `gorm:"type:text;not null;default:''" json:"affinity"`
+	TopologySpreadConstraints    string         `gorm:"type:text;not null;default:''" json:"topologySpreadConstraints"`
+	PriorityClassName            string         `gorm:"not null;default:''" json:"priorityClassName"`
+	ServiceAccountName           string         `gorm:"not null;default:''" json:"serviceAccountName,omitempty"`
+	AutomountServiceAccountToken string         `gorm:"not null;default:''" json:"automountServiceAccountToken,omitempty"`
+	ServiceType                  string         `gorm:"not null;default:''" json:"serviceType"`
+	ServiceAnnotations           string         `gorm:"type:text;not null;default:''" json:"serviceAnnotations"`
+	ServiceExternalTrafficPolicy string         `gorm:"not null;default:''" json:"serviceExternalTrafficPolicy"`
+	ServiceSessionAffinity       string         `gorm:"not null;default:''" json:"serviceSessionAffinity"`
+	AutoScalingBehavior          string         `gorm:"type:text;not null;default:''" json:"autoScalingBehavior"`
+	ServicePorts                 string         `gorm:"type:text;not null;default:''" json:"servicePorts"`
+	DeleteStatus                 string         `gorm:"index;not null;default:active" json:"deleteStatus"`
+	DeleteMessage                string         `gorm:"type:text;not null;default:''" json:"deleteMessage"`
+	DeleteCode                   string         `gorm:"type:text;not null;default:''" json:"deleteCode"`
+	SourceType                   string         `gorm:"not null;default:repository" json:"sourceType"`
+	RepositoryBindingID          string         `gorm:"index" json:"repositoryBindingId"`
+	BuildDefinitionMode          string         `gorm:"not null;default:repository_dockerfile" json:"buildDefinitionMode"`
+	BuildTemplateID              string         `gorm:"index;not null;default:''" json:"buildTemplateId"`
+	BuildTemplateVersion         string         `gorm:"not null;default:''" json:"buildTemplateVersion"`
+	BuildTemplateValues          string         `gorm:"type:text;not null;default:'{}'" json:"buildTemplateValues"`
+	DockerfilePath               string         `gorm:"not null;default:Dockerfile" json:"dockerfilePath"`
+	BuildContext                 string         `gorm:"not null;default:." json:"buildContext"`
+	BuildDirectory               string         `json:"buildDirectory"`
+	BuildArgs                    string         `gorm:"type:text;not null;default:''" json:"buildArgs"`
+	BuildEnvironmentID           string         `gorm:"index;not null;default:''" json:"buildEnvironmentId"`
+	BuildCPURequest              string         `gorm:"not null;default:'2'" json:"buildCpuRequest"`
+	BuildMemoryRequest           string         `gorm:"not null;default:'4Gi'" json:"buildMemoryRequest"`
+	TargetRegistryID             string         `gorm:"index" json:"targetRegistryId"`
+	TargetRepository             string         `json:"targetRepository"`
+	TargetTag                    string         `json:"targetTag"`
+	ImageRef                     string         `json:"imageRef"`
+	BuildVariableSetIDs          string         `gorm:"type:text" json:"buildVariableSetIds"`
+	BuildConcurrencyPolicy       string         `gorm:"not null;default:queue" json:"buildConcurrencyPolicy"`
+	BranchPattern                string         `json:"branchPattern"`
+	TagPattern                   string         `json:"tagPattern"`
+	RuntimeConfigRefs            string         `gorm:"type:text;not null;default:''" json:"runtimeConfigRefs"`
+	EnvVars                      string         `gorm:"type:text;not null;default:''" json:"envVars"`
+	SecretRefs                   string         `gorm:"type:text;not null;default:''" json:"-"`
+	ConfigFiles                  string         `gorm:"type:text;not null;default:''" json:"configFiles"`
+	SecretFiles                  string         `gorm:"type:text;not null;default:''" json:"-"`
+	DataCapacity                 string         `gorm:"not null;default:''" json:"-"`
+	DataMountPath                string         `gorm:"not null;default:'/data'" json:"-"`
+	DataVolumes                  string         `gorm:"type:text;not null;default:''" json:"-"`
+	DataStorageClassName         string         `gorm:"not null;default:''" json:"-"`
+	DataAccessMode               string         `gorm:"not null;default:''" json:"-"`
+	DataVolumeMode               string         `gorm:"not null;default:''" json:"-"`
 	// EffectiveClusterID is the cluster runtimecluster.ResolveForTarget resolved
 	// for this request; empty when no active cluster applies.
-	EffectiveClusterID string         `gorm:"-" json:"effectiveClusterId"`
-	Status             string         `gorm:"-" json:"status"`
-	ObservationCode    string         `gorm:"-" json:"observationCode,omitempty"`
-	LastCheckedAt      *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
-	DesiredReplicas    int32          `gorm:"-" json:"desiredReplicas"`
-	UpdatedReplicas    int32          `gorm:"-" json:"updatedReplicas"`
-	ReadyReplicas      int32          `gorm:"-" json:"readyReplicas"`
-	AvailableReplicas  int32          `gorm:"-" json:"availableReplicas"`
-	CreatedBy          string         `gorm:"index" json:"createdBy"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	UpdatedAt          time.Time      `json:"updatedAt"`
-	DeletedAt          gorm.DeletedAt `gorm:"index" json:"-"`
+	EffectiveClusterID       string                        `gorm:"-" json:"effectiveClusterId"`
+	Status                   string                        `gorm:"-" json:"status"`
+	ObservationCode          string                        `gorm:"-" json:"observationCode,omitempty"`
+	CreatedBy                string                        `gorm:"index" json:"createdBy"`
+	BuildHookBindings        []DeploymentTargetHookBinding `gorm:"-" json:"buildHookBindings"`
+	Replicas                 int                           `gorm:"not null;default:1" json:"replicas"`
+	AutoScalingMinReplicas   int                           `gorm:"not null;default:1" json:"autoScalingMinReplicas"`
+	AutoScalingMaxReplicas   int                           `gorm:"not null;default:1" json:"autoScalingMaxReplicas"`
+	AutoScalingCPUPercent    int                           `gorm:"not null;default:0" json:"autoScalingCpuPercent"`
+	AutoScalingMemoryPercent int                           `gorm:"not null;default:0" json:"autoScalingMemoryPercent"`
+	BuildTimeoutSeconds      int                           `gorm:"not null;default:1800" json:"buildTimeoutSeconds"`
+	DesiredReplicas          int32                         `gorm:"-" json:"desiredReplicas"`
+	UpdatedReplicas          int32                         `gorm:"-" json:"updatedReplicas"`
+	ReadyReplicas            int32                         `gorm:"-" json:"readyReplicas"`
+	AvailableReplicas        int32                         `gorm:"-" json:"availableReplicas"`
+	InternalOnly             bool                          `gorm:"not null;default:false" json:"internalOnly"`
+	ReadOnlyRootFilesystem   bool                          `gorm:"not null;default:false" json:"readOnlyRootFilesystem"`
+	AutoScalingEnabled       bool                          `gorm:"not null;default:false" json:"autoScalingEnabled"`
+	BuildHooksEnabled        bool                          `gorm:"not null;default:true" json:"buildHooksEnabled"`
+	AutoDeploy               bool                          `gorm:"not null;default:false" json:"autoDeploy"`
+	// Legacy deployment storage columns are retained only for the explicit
+	// backfill command. Request and worker paths use DeploymentVolumeMount.
+	DataRetentionEnabled bool `gorm:"not null;default:false" json:"-"`
+	RequireApproval      bool `gorm:"not null;default:false" json:"requireApproval"`
+	Enabled              bool `gorm:"not null;default:true" json:"enabled"`
 }
 
 const (
@@ -225,19 +225,19 @@ const (
 )
 
 type DeploymentRuntimeConfigRef struct {
+	Snapshot *DeploymentRuntimeConfigSnapshot `json:"snapshot,omitempty"`
 	SetID    string                           `json:"setId"`
 	Mode     string                           `json:"mode"`
-	Snapshot *DeploymentRuntimeConfigSnapshot `json:"snapshot,omitempty"`
 }
 
 type DeploymentRuntimeConfigSnapshot struct {
+	CapturedAt  time.Time `json:"capturedAt"`
 	Name        string    `json:"name"`
 	EnvVars     string    `json:"envVars"`
 	ConfigFiles string    `json:"configFiles"`
 	SecretRefs  string    `json:"secretRefs"`
 	SecretFiles string    `json:"secretFiles"`
 	Enabled     bool      `json:"enabled"`
-	CapturedAt  time.Time `json:"capturedAt"`
 }
 
 func RuntimeConfigRefMode(value string) string {
@@ -317,8 +317,8 @@ func ProjectRuntimeConfigSetSnapshot(set ProjectRuntimeConfigSet, capturedAt tim
 
 type DeploymentServicePort struct {
 	Name        string `json:"name"`
-	Port        int    `json:"port"`
 	AppProtocol string `json:"appProtocol,omitempty"`
+	Port        int    `json:"port"`
 }
 
 func DeploymentTargetServicePorts(target DeploymentTarget) []DeploymentServicePort {
@@ -364,6 +364,11 @@ func NormalizeDeploymentServicePorts(ports []DeploymentServicePort, fallbackPort
 }
 
 type ProjectRuntimeConfigSet struct {
+	CreatedAt        time.Time      `json:"createdAt"`
+	UpdatedAt        time.Time      `json:"updatedAt"`
+	DeleteStartedAt  *time.Time     `json:"deleteStartedAt"`
+	DeleteFinishedAt *time.Time     `json:"deleteFinishedAt"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 	ID               string         `gorm:"primaryKey" json:"id"`
 	ProjectID        string         `gorm:"index;not null" json:"projectId"`
 	Name             string         `gorm:"not null" json:"name"`
@@ -371,22 +376,17 @@ type ProjectRuntimeConfigSet struct {
 	ConfigFiles      string         `gorm:"type:text;not null;default:''" json:"configFiles"`
 	SecretRefs       string         `gorm:"type:text;not null;default:''" json:"-"`
 	SecretFiles      string         `gorm:"type:text;not null;default:''" json:"-"`
-	Enabled          bool           `gorm:"not null;default:true" json:"enabled"`
 	DeleteStatus     string         `gorm:"index;not null;default:active" json:"deleteStatus"`
 	DeleteMessage    string         `gorm:"type:text;not null;default:''" json:"deleteMessage"`
-	DeleteStartedAt  *time.Time     `json:"deleteStartedAt"`
-	DeleteFinishedAt *time.Time     `json:"deleteFinishedAt"`
 	CreatedBy        string         `gorm:"index" json:"createdBy"`
-	CreatedAt        time.Time      `json:"createdAt"`
-	UpdatedAt        time.Time      `json:"updatedAt"`
-	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+	Enabled          bool           `gorm:"not null;default:true" json:"enabled"`
 }
 
 type ReleaseLog struct {
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 	ID        string    `gorm:"primaryKey" json:"id"`
 	ReleaseID string    `gorm:"uniqueIndex;not null" json:"releaseId"`
 	ProjectID string    `gorm:"index;not null" json:"projectId"`
 	Content   string    `gorm:"type:text" json:"content"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
 }

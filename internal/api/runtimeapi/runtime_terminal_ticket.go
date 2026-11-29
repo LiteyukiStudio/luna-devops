@@ -17,16 +17,16 @@ const (
 )
 
 type runtimeTerminalTicketResponse struct {
-	Ticket    string    `json:"ticket"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	Ticket    string    `json:"ticket"`
 }
 
 type runtimeTerminalTicketValue struct {
-	UserID              string                              `json:"userId"`
+	ExpiresAt           time.Time                           `json:"expiresAt"`
 	Authorization       runtimeTerminalAuthorizationBinding `json:"authorization"`
+	UserID              string                              `json:"userId"`
 	ResourceKind        string                              `json:"resourceKind"`
 	ResourceFingerprint string                              `json:"resourceFingerprint"`
-	ExpiresAt           time.Time                           `json:"expiresAt"`
 }
 
 var runtimeTerminalMemoryTickets sync.Map

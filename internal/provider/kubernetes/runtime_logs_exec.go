@@ -23,10 +23,10 @@ import (
 )
 
 type runtimeExecOutput struct {
-	mu        sync.Mutex
 	stdout    bytes.Buffer
 	stderr    bytes.Buffer
 	remaining int
+	mu        sync.Mutex
 	truncated bool
 }
 

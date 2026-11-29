@@ -18,8 +18,8 @@ const (
 )
 
 type DomainError struct {
-	Code string
 	Err  error
+	Code string
 }
 
 func (err *DomainError) Error() string {

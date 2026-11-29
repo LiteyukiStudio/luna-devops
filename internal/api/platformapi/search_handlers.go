@@ -135,6 +135,7 @@ var resourceIDPrefixToSearchType = []struct {
 }
 
 type SearchResultItem struct {
+	UpdatedAt         time.Time `json:"updatedAt"`
 	Type              string    `json:"type"`
 	ID                string    `json:"id"`
 	Title             string    `json:"title"`
@@ -142,13 +143,12 @@ type SearchResultItem struct {
 	Identifier        string    `json:"identifier,omitempty"`
 	Scope             string    `json:"scope,omitempty"`
 	Status            string    `json:"status,omitempty"`
-	Related           bool      `json:"related"`
 	ProjectID         string    `json:"projectId,omitempty"`
 	ProjectName       string    `json:"projectName,omitempty"`
 	ProjectIdentifier string    `json:"projectIdentifier,omitempty"`
 	ApplicationID     string    `json:"applicationId,omitempty"`
 	ApplicationName   string    `json:"applicationName,omitempty"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	Related           bool      `json:"related"`
 }
 
 type SearchResponse struct {
@@ -163,20 +163,20 @@ type parsedSearchQuery struct {
 	lowerTerm     string
 	escapedLower  string
 	urlHostLower  string
-	inlineTypes   []string
 	idMatchedType string
+	inlineTypes   []string
 	commitSHA     bool
 	emptyTerm     bool
 }
 
 type searchExecutionScope struct {
-	user                   model.User
-	platformAdmin          bool
-	allProjects            bool
 	conversationProjectID  string
+	user                   model.User
 	relatedProjectIDs      []string
 	notificationProjectIDs []string
 	limitPerType           int
+	platformAdmin          bool
+	allProjects            bool
 }
 
 type searchSQLBranch struct {
@@ -185,6 +185,7 @@ type searchSQLBranch struct {
 }
 
 type searchSQLRow struct {
+	UpdatedAt         time.Time `gorm:"column:updated_at"`
 	ItemType          string    `gorm:"column:item_type"`
 	ID                string    `gorm:"column:id"`
 	Title             string    `gorm:"column:title"`
@@ -192,15 +193,14 @@ type searchSQLRow struct {
 	Identifier        string    `gorm:"column:identifier"`
 	Scope             string    `gorm:"column:scope"`
 	Status            string    `gorm:"column:status"`
-	IsRelated         bool      `gorm:"column:is_related"`
 	ProjectID         string    `gorm:"column:project_id"`
 	ProjectName       string    `gorm:"column:project_name"`
 	ProjectIdentifier string    `gorm:"column:project_identifier"`
 	ApplicationID     string    `gorm:"column:application_id"`
 	ApplicationName   string    `gorm:"column:application_name"`
-	UpdatedAt         time.Time `gorm:"column:updated_at"`
 	MatchRank         int       `gorm:"column:match_rank"`
 	KindOrder         int       `gorm:"column:kind_order"`
+	IsRelated         bool      `gorm:"column:is_related"`
 }
 
 func (h *Handlers) SearchGlobal(ctx *gin.Context) {

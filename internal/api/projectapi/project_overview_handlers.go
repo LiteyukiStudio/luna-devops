@@ -19,21 +19,21 @@ const projectOverviewFailedReleaseWindowDays = 7
 var projectOverviewExcludedApplicationDeleteStatuses = []string{"deleting", "deleted"}
 
 type projectOverviewResponse struct {
+	AccessRoutes            projectOverviewAccessRoutes `json:"accessRoutes"`
 	Applications            int64                       `json:"applications"`
 	ActiveReleases          int64                       `json:"activeReleases"`
 	FailedReleases          int64                       `json:"failedReleases"`
 	FailedReleaseWindowDays int                         `json:"failedReleaseWindowDays"`
-	AccessRoutes            projectOverviewAccessRoutes `json:"accessRoutes"`
 }
 
 // projectOverviewAccessRoutes 是项目空间启用访问入口的实时就绪汇总。Ready 只在全部入口都被观察到时返回；
 // 任一入口无法观察时整体为 unavailable，不以部分结果冒充当前事实。
 type projectOverviewAccessRoutes struct {
-	Status          string    `json:"status"`
-	Ready           *int64    `json:"ready,omitempty"`
-	Total           int64     `json:"total"`
-	ObservationCode string    `json:"observationCode,omitempty"`
 	ObservedAt      time.Time `json:"observedAt"`
+	Ready           *int64    `json:"ready,omitempty"`
+	Status          string    `json:"status"`
+	ObservationCode string    `json:"observationCode,omitempty"`
+	Total           int64     `json:"total"`
 }
 
 // GetProjectOverview returns project-level counts computed by the database so

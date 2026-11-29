@@ -26,16 +26,16 @@ type workspaceListProjectsInput struct {
 }
 
 type workspaceProjectListItem struct {
-	model.Project
-	ProjectID string     `json:"projectId"`
-	Pinned    bool       `json:"pinned"`
 	PinnedAt  *time.Time `json:"pinnedAt,omitempty"`
+	ProjectID string     `json:"projectId"`
+	model.Project
+	Pinned bool `json:"pinned"`
 }
 
 type workspaceGetProjectInput struct {
-	Project            string `json:"project" desc:"项目 ID 或 identifier"`
 	IncludeOverview    *bool  `json:"includeOverview,omitempty" default:"true" desc:"附带应用数、发布数、访问入口状态、部署目标数、成员数与仓库绑定数概览"`
 	IncludeDiagnostics *bool  `json:"includeDiagnostics,omitempty" default:"false" desc:"附带近 7 天构建、发布与异常网关入口诊断摘要"`
+	Project            string `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type workspaceOverviewExtended struct {
@@ -46,15 +46,14 @@ type workspaceOverviewExtended struct {
 }
 
 type workspacePendingBillingTransfer struct {
+	CreatedAt       time.Time  `json:"createdAt"`
+	ExpiresAt       *time.Time `json:"expiresAt,omitempty"`
 	RequestID       string     `json:"requestId"`
 	RecipientUserID string     `json:"recipientUserId"`
 	Status          string     `json:"status"`
-	ExpiresAt       *time.Time `json:"expiresAt,omitempty"`
-	CreatedAt       time.Time  `json:"createdAt"`
 }
 
 type workspaceListMembersInput struct {
-	Project         string  `json:"project" desc:"项目 ID 或 identifier"`
 	Member          *string `json:"member,omitempty" desc:"按成员记录 ID、用户 ID 或邮箱精确过滤单条成员"`
 	Search          *string `json:"search,omitempty" desc:"按成员姓名、邮箱或角色搜索"`
 	CandidateSearch *string `json:"candidateSearch,omitempty" desc:"搜索尚未加入本项目的平台活跃用户候选列表（需项目 owner/admin 权限）"`
@@ -62,6 +61,7 @@ type workspaceListMembersInput struct {
 	SortOrder       *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"asc" desc:"排序方向"`
 	Page            *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize        *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project         string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type workspaceGetNetworkPolicyInput struct {
@@ -74,11 +74,11 @@ type workspaceAllowlistEntryView struct {
 }
 
 type workspaceListNetworkSharesInput struct {
-	Project   string  `json:"project" desc:"项目 ID 或 identifier"`
-	Direction string  `json:"direction" enum:"provided|consumed" desc:"共享方向：provided（本项目提供）或 consumed（外部授权给本项目）"`
 	ShareID   *string `json:"shareId,omitempty" desc:"按跨项目共享记录 ID 精确过滤"`
 	Page      *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize  *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project   string  `json:"project" desc:"项目 ID 或 identifier"`
+	Direction string  `json:"direction" enum:"provided|consumed" desc:"共享方向：provided（本项目提供）或 consumed（外部授权给本项目）"`
 }
 
 func (h *Handler) registerWorkspaceReadAITools(reg *aitool.Registry) {

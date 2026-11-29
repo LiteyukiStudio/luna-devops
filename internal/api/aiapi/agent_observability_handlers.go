@@ -36,19 +36,19 @@ type observabilityTestInput struct {
 
 type agentObservabilityOverview struct {
 	GeneratedAt     time.Time                            `json:"generatedAt"`
-	Range           string                               `json:"range"`
-	Summary         agentObservabilitySummary            `json:"summary"`
 	SourceStatus    map[agentobservability.Source]string `json:"sourceStatus"`
+	Range           string                               `json:"range"`
 	ObservationCode string                               `json:"observationCode"`
+	Summary         agentObservabilitySummary            `json:"summary"`
 }
 
 type agentObservabilitySummary struct {
-	InputTokens           int64    `json:"inputTokens"`
-	OutputTokens          int64    `json:"outputTokens"`
 	CacheReadInputTokens  *int64   `json:"cacheReadInputTokens"`
 	CacheWriteInputTokens *int64   `json:"cacheWriteInputTokens"`
 	ReasoningOutputTokens *int64   `json:"reasoningOutputTokens"`
 	CacheHitRate          *float64 `json:"cacheHitRate"`
+	InputTokens           int64    `json:"inputTokens"`
+	OutputTokens          int64    `json:"outputTokens"`
 	ToolCalls             float64  `json:"toolCalls"`
 	ToolSuccessRate       float64  `json:"toolSuccessRate"`
 	TurnCount             int64    `json:"turnCount"`

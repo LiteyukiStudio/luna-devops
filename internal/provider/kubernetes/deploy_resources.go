@@ -11,6 +11,8 @@ import (
 )
 
 type ApplicationResourcesSpec struct {
+	ConfigData                   map[string]string
+	SecretData                   map[string]string
 	Name                         string
 	Namespace                    string
 	WorkloadType                 string
@@ -22,9 +24,6 @@ type ApplicationResourcesSpec struct {
 	ImageDigest                  string
 	ServiceBindingsDigest        string
 	Image                        string
-	Replicas                     int32
-	ServicePort                  int32
-	ServicePorts                 []ApplicationServicePort
 	CPURequest                   string
 	MemoryRequest                string
 	CPULimit                     string
@@ -43,7 +42,6 @@ type ApplicationResourcesSpec struct {
 	RunAsGroup                   string
 	FSGroup                      string
 	FSGroupChangePolicy          string
-	ReadOnlyRootFilesystem       bool
 	AllowPrivilegeEscalation     string
 	CapabilityAdd                string
 	CapabilityDrop               string
@@ -54,30 +52,32 @@ type ApplicationResourcesSpec struct {
 	PriorityClassName            string
 	ServiceAccountName           string
 	AutomountServiceAccountToken string
-	TrustedServiceAccounts       []string
 	ServiceType                  string
 	ServiceAnnotations           string
 	ServiceExternalTrafficPolicy string
 	ServiceSessionAffinity       string
-	AutoScalingEnabled           bool
+	AutoScalingBehavior          string
+	ServicePorts                 []ApplicationServicePort
+	TrustedServiceAccounts       []string
+	ConfigFiles                  []ApplicationConfigFile
+	SecretFiles                  []ApplicationConfigFile
+	DataVolumes                  []ApplicationDataVolume
+	Replicas                     int32
+	ServicePort                  int32
 	AutoScalingMinReplicas       int32
 	AutoScalingMaxReplicas       int32
 	AutoScalingCPUPercent        int32
 	AutoScalingMemoryPercent     int32
-	AutoScalingBehavior          string
 	RolloutTimeoutSeconds        int32
-	ConfigData                   map[string]string
-	SecretData                   map[string]string
-	ConfigFiles                  []ApplicationConfigFile
-	SecretFiles                  []ApplicationConfigFile
-	DataVolumes                  []ApplicationDataVolume
+	ReadOnlyRootFilesystem       bool
+	AutoScalingEnabled           bool
 	ForceImagePull               bool
 }
 
 type ApplicationServicePort struct {
 	Name        string
-	Port        int32
 	AppProtocol string
+	Port        int32
 }
 
 type ApplicationConfigFile struct {
@@ -92,11 +92,11 @@ type ApplicationDataVolume struct {
 	DevicePath        string
 	SourceType        string
 	ProjectVolumeID   string
-	ReadOnly          bool
 	ClaimName         string
-	ReferencedClaim   bool
 	EmptyDirMedium    string
 	EmptyDirSizeLimit string
+	ReadOnly          bool
+	ReferencedClaim   bool
 }
 
 type HookJobSpec struct {
@@ -120,16 +120,16 @@ type HookJobSpec struct {
 	GitShortSHA        string
 	Shell              string
 	Script             string
-	TimeoutSeconds     int32
 	ConfigMapName      string
 	SecretName         string
+	TimeoutSeconds     int32
 }
 
 type HookJobResult struct {
-	Succeeded bool
-	ExitCode  int32
 	Message   string
 	Logs      string
+	ExitCode  int32
+	Succeeded bool
 }
 
 const (

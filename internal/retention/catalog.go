@@ -20,8 +20,8 @@ const (
 // Dataset describes one retention-controlled data class.
 type Dataset struct {
 	Key         string `json:"key"`
-	DefaultDays int    `json:"defaultDays"`
 	ConfigKey   string `json:"configKey"`
+	DefaultDays int    `json:"defaultDays"`
 }
 
 var catalog = []Dataset{

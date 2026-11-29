@@ -42,8 +42,8 @@ type applicationDeletionVolumePreview struct {
 }
 
 type applicationDeletionPreview struct {
-	HasPersistentData bool                               `json:"hasPersistentData"`
 	Targets           []applicationDeletionTargetPreview `json:"targets"`
+	HasPersistentData bool                               `json:"hasPersistentData"`
 }
 
 func (h *Handlers) ListApplications(ctx *gin.Context) {

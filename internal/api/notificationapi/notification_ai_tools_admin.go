@@ -20,7 +20,6 @@ import (
 )
 
 type adminListPlatformNotificationsInput struct {
-	Section      string  `json:"section" enum:"channels|templates|rules|deliveries|presets" desc:"查询子视图"`
 	ChannelScope *string `json:"channelScope,omitempty" enum:"global|project|all" default:"global" desc:"仅 section=channels 有效，过滤渠道作用域"`
 	Search       *string `json:"search,omitempty" desc:"channels/templates/rules 按名称或关键字模糊搜索"`
 	AdapterKind  *string `json:"adapterKind,omitempty" enum:"webhook|smtp" desc:"channels/templates 按适配器类型过滤"`
@@ -32,6 +31,7 @@ type adminListPlatformNotificationsInput struct {
 	Project      *string `json:"project,omitempty" desc:"deliveries 按事件发生项目过滤，或 section=channels&channelScope!=global 时按绑定项目过滤"`
 	Page         *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize     *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Section      string  `json:"section" enum:"channels|templates|rules|deliveries|presets" desc:"查询子视图"`
 }
 
 type adminConfigurePlatformMailInput struct {
@@ -55,10 +55,10 @@ type adminSaveGlobalNotificationChannelInput struct {
 	PresetID         *string           `json:"presetId,omitempty" enum:"feishu-bot|lark-bot|wecom-bot|gotify|dingtalk-bot|slack-webhook|discord-webhook" desc:"7 类 Webhook 预设之一（自定义 Webhook/SMTP 省略）"`
 	AdapterKind      *string           `json:"adapterKind,omitempty" enum:"webhook|smtp" desc:"适配器类型（默认 webhook）"`
 	UpsertConfig     map[string]any    `json:"upsertConfig,omitempty" desc:"增量合并非敏感渠道配置（禁止明文密码或敏感鉴权头字面量）"`
-	RemoveConfigKeys []string          `json:"removeConfigKeys,omitempty" desc:"移除指定可选配置键"`
 	UpsertSecrets    map[string]string `json:"upsertSecrets,omitempty" sensitive:"true" desc:"增量写入签名密钥、Token 或 SMTP password"`
-	ClearSecretKeys  []string          `json:"clearSecretKeys,omitempty" desc:"显式清除指定密钥键"`
 	Enabled          *bool             `json:"enabled,omitempty" desc:"是否启用（新建默认 true）"`
+	RemoveConfigKeys []string          `json:"removeConfigKeys,omitempty" desc:"移除指定可选配置键"`
+	ClearSecretKeys  []string          `json:"clearSecretKeys,omitempty" desc:"显式清除指定密钥键"`
 }
 
 type adminSaveNotificationTemplateInput struct {
@@ -78,28 +78,22 @@ type adminSaveNotificationTemplateInput struct {
 
 type globalRuleFilterPatchInput struct {
 	Scope              *string  `json:"scope,omitempty" enum:"all|projects" desc:"全局规则匹配范围：all（全平台）或 projects（指定项目集）"`
+	ClearApplications  *bool    `json:"clearApplications,omitempty" desc:"清空应用过滤条件"`
+	ClearTargets       *bool    `json:"clearTargets,omitempty" desc:"清空部署目标过滤条件"`
+	ClearSeverities    *bool    `json:"clearSeverities,omitempty" desc:"清空严重级别过滤条件"`
+	ClearFilter        *bool    `json:"clearFilter,omitempty" desc:"重置为全平台 {scope: \"all\"} 过滤"`
 	AddProjects        []string `json:"addProjects,omitempty" desc:"scope=projects 时增量添加项目 ID 或 identifier"`
 	RemoveProjects     []string `json:"removeProjects,omitempty" desc:"增量移除项目"`
 	AddApplications    []string `json:"addApplications,omitempty" desc:"增量添加应用过滤"`
 	RemoveApplications []string `json:"removeApplications,omitempty" desc:"增量移除应用过滤"`
-	ClearApplications  *bool    `json:"clearApplications,omitempty" desc:"清空应用过滤条件"`
 	AddTargets         []string `json:"addTargets,omitempty" desc:"增量添加部署目标过滤"`
 	RemoveTargets      []string `json:"removeTargets,omitempty" desc:"增量移除部署目标过滤"`
-	ClearTargets       *bool    `json:"clearTargets,omitempty" desc:"清空部署目标过滤条件"`
 	SetSeverities      []string `json:"setSeverities,omitempty" enum:"info|warning|error" desc:"设置事件严重级别过滤"`
-	ClearSeverities    *bool    `json:"clearSeverities,omitempty" desc:"清空严重级别过滤条件"`
-	ClearFilter        *bool    `json:"clearFilter,omitempty" desc:"重置为全平台 {scope: \"all\"} 过滤"`
 }
 
 type adminSaveGlobalNotificationRuleInput struct {
 	Rule                  *string                       `json:"rule,omitempty" desc:"省略为新建；传入全局规则 ID 或唯一名称为增量更新"`
 	Name                  *string                       `json:"name,omitempty" desc:"规则名称（新建必填）"`
-	AddEventTypes         []string                      `json:"addEventTypes,omitempty" desc:"增量添加事件类型"`
-	RemoveEventTypes      []string                      `json:"removeEventTypes,omitempty" desc:"增量移除事件类型"`
-	AddChannels           []string                      `json:"addChannels,omitempty" desc:"增量添加全局通知渠道 ID 或名称"`
-	RemoveChannels        []string                      `json:"removeChannels,omitempty" desc:"增量移除全局通知渠道"`
-	UpsertChannelTargets  []ruleChannelTargetPatchInput `json:"upsertChannelTargets,omitempty" desc:"配置 SMTP 渠道收件人覆盖"`
-	RemoveChannelTargets  []string                      `json:"removeChannelTargets,omitempty" desc:"按渠道移除收件人覆盖"`
 	Template              *string                       `json:"template,omitempty" desc:"绑定自定义通知消息模板 ID 或名称"`
 	ClearTemplate         *bool                         `json:"clearTemplate,omitempty" desc:"解绑自定义通知消息模板"`
 	Filter                *globalRuleFilterPatchInput   `json:"filter,omitempty" desc:"纯增量全局规则过滤条件"`
@@ -109,6 +103,12 @@ type adminSaveGlobalNotificationRuleInput struct {
 	MaxReminders          *int                          `json:"maxReminders,omitempty" min:"0" max:"100" desc:"最大提醒次数（0..100）"`
 	NotifyOnRecovery      *bool                         `json:"notifyOnRecovery,omitempty" desc:"恢复时是否发送通知"`
 	Enabled               *bool                         `json:"enabled,omitempty" desc:"是否启用"`
+	AddEventTypes         []string                      `json:"addEventTypes,omitempty" desc:"增量添加事件类型"`
+	RemoveEventTypes      []string                      `json:"removeEventTypes,omitempty" desc:"增量移除事件类型"`
+	AddChannels           []string                      `json:"addChannels,omitempty" desc:"增量添加全局通知渠道 ID 或名称"`
+	RemoveChannels        []string                      `json:"removeChannels,omitempty" desc:"增量移除全局通知渠道"`
+	UpsertChannelTargets  []ruleChannelTargetPatchInput `json:"upsertChannelTargets,omitempty" desc:"配置 SMTP 渠道收件人覆盖"`
+	RemoveChannelTargets  []string                      `json:"removeChannelTargets,omitempty" desc:"按渠道移除收件人覆盖"`
 }
 
 type adminTestOrRetryGlobalNotificationInput struct {

@@ -65,18 +65,18 @@ type adminConfigureAuthPolicyInput struct {
 	AllowOIDCLogin                *bool    `json:"allowOidcLogin,omitempty" desc:"是否允许 OIDC 单点登录"`
 	RequireVerifiedOIDCEmail      *bool    `json:"requireVerifiedOidcEmail,omitempty" desc:"OIDC 登录是否强制要求已验证邮箱"`
 	DefaultRole                   *string  `json:"defaultRole,omitempty" enum:"user|platform_admin" desc:"新自动创建用户的默认平台角色"`
-	AddAllowedEmailDomains        []string `json:"addAllowedEmailDomains,omitempty" desc:"增量添加准入邮箱域名"`
-	RemoveAllowedEmailDomains     []string `json:"removeAllowedEmailDomains,omitempty" desc:"增量移除准入邮箱域名"`
 	ClearAllowedEmailDomains      *bool    `json:"clearAllowedEmailDomains,omitempty" desc:"显式清空准入邮箱域名白名单"`
-	AddAllowedOIDCGroups          []string `json:"addAllowedOidcGroups,omitempty" desc:"增量添加准入 OIDC 用户组"`
-	RemoveAllowedOIDCGroups       []string `json:"removeAllowedOidcGroups,omitempty" desc:"增量移除准入 OIDC 用户组"`
 	ClearAllowedOIDCGroups        *bool    `json:"clearAllowedOidcGroups,omitempty" desc:"显式清空准入 OIDC 用户组白名单"`
-	AddInvitedEmails              []string `json:"addInvitedEmails,omitempty" desc:"增量添加受邀邮箱白名单"`
-	RemoveInvitedEmails           []string `json:"removeInvitedEmails,omitempty" desc:"增量移除受邀邮箱白名单"`
 	ClearInvitedEmails            *bool    `json:"clearInvitedEmails,omitempty" desc:"显式清空受邀邮箱白名单"`
 	AllowEmailRegistration        *bool    `json:"allowEmailRegistration,omitempty" desc:"是否开启邮箱验证码自助注册（需先配置平台 SMTP）"`
 	AllowOIDCRegistration         *bool    `json:"allowOidcRegistration,omitempty" desc:"是否开启 OIDC 首次登录自动注册"`
 	AllowExternalIdentityPassword *bool    `json:"allowExternalIdentityPassword,omitempty" desc:"是否允许外部身份用户自助设置本地密码"`
+	AddAllowedEmailDomains        []string `json:"addAllowedEmailDomains,omitempty" desc:"增量添加准入邮箱域名"`
+	RemoveAllowedEmailDomains     []string `json:"removeAllowedEmailDomains,omitempty" desc:"增量移除准入邮箱域名"`
+	AddAllowedOIDCGroups          []string `json:"addAllowedOidcGroups,omitempty" desc:"增量添加准入 OIDC 用户组"`
+	RemoveAllowedOIDCGroups       []string `json:"removeAllowedOidcGroups,omitempty" desc:"增量移除准入 OIDC 用户组"`
+	AddInvitedEmails              []string `json:"addInvitedEmails,omitempty" desc:"增量添加受邀邮箱白名单"`
+	RemoveInvitedEmails           []string `json:"removeInvitedEmails,omitempty" desc:"增量移除受邀邮箱白名单"`
 }
 
 type adminSaveOIDCProviderInput struct {
@@ -85,23 +85,23 @@ type adminSaveOIDCProviderInput struct {
 	IssuerURL     *string  `json:"issuerUrl,omitempty" desc:"OIDC Issuer URL（新建必填）"`
 	ClientID      *string  `json:"clientId,omitempty" desc:"OAuth2/OIDC Client ID（新建必填）"`
 	ClientSecret  *string  `json:"clientSecret,omitempty" sensitive:"true" desc:"OIDC Client Secret（新建必填；更新时省略严格保留原密钥）"`
-	AddScopes     []string `json:"addScopes,omitempty" desc:"增量添加 OIDC Scopes（新建未传默认 openid profile email）"`
-	RemoveScopes  []string `json:"removeScopes,omitempty" desc:"增量移除 OIDC Scopes（禁止移除必选 openid）"`
 	EmailClaim    *string  `json:"emailClaim,omitempty" desc:"邮箱 Claim 名（默认 email）"`
 	UsernameClaim *string  `json:"usernameClaim,omitempty" desc:"用户名 Claim 名（默认 preferred_username）"`
 	GroupClaim    *string  `json:"groupClaim,omitempty" desc:"用户组 Claim 名（默认 groups）"`
 	Enabled       *bool    `json:"enabled,omitempty" desc:"是否启用该 OIDC Provider（新建默认 true）"`
 	IsDefault     *bool    `json:"isDefault,omitempty" desc:"是否设为默认 OIDC Provider"`
+	AddScopes     []string `json:"addScopes,omitempty" desc:"增量添加 OIDC Scopes（新建未传默认 openid profile email）"`
+	RemoveScopes  []string `json:"removeScopes,omitempty" desc:"增量移除 OIDC Scopes（禁止移除必选 openid）"`
 }
 
 type accessTokenSummary struct {
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`
 	Scope     string     `json:"scope"`
 	Source    string     `json:"source"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 type identityTargetLock struct {

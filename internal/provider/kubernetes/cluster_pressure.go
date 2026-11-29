@@ -20,6 +20,7 @@ var nodeMetricsResource = schema.GroupVersionResource{Group: "metrics.k8s.io", V
 // ClusterPressureSnapshot is one point-in-time view of scheduler allocation and
 // optional node usage. It is never persisted or cached as current state.
 type ClusterPressureSnapshot struct {
+	ObservedAt             time.Time
 	NodeCount              int
 	PodCount               int
 	CPURequestsMilli       int64
@@ -29,7 +30,6 @@ type ClusterPressureSnapshot struct {
 	MemoryAllocatableBytes int64
 	MemoryUsageBytes       int64
 	MetricsAvailable       bool
-	ObservedAt             time.Time
 }
 
 func (c *Client) ClusterPressure(ctx context.Context) (snapshot ClusterPressureSnapshot, err error) {

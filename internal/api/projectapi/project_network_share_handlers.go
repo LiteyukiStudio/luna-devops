@@ -37,6 +37,9 @@ type networkShareInput struct {
 
 // NetworkServiceShareResponse 是跨项目共享的展示视图；Address 是使用方在集群内访问提供方服务的地址。
 type NetworkServiceShareResponse struct {
+	CreatedAt            time.Time  `json:"createdAt"`
+	AcceptedAt           *time.Time `json:"acceptedAt"`
+	ApprovedAt           *time.Time `json:"approvedAt"`
 	ID                   string     `json:"id"`
 	ProviderProjectID    string     `json:"providerProjectId"`
 	ProviderProjectName  string     `json:"providerProjectName"`
@@ -50,9 +53,6 @@ type NetworkServiceShareResponse struct {
 	Address              string     `json:"address"`
 	Status               string     `json:"status"`
 	ApprovalRequired     bool       `json:"approvalRequired"`
-	AcceptedAt           *time.Time `json:"acceptedAt"`
-	ApprovedAt           *time.Time `json:"approvedAt"`
-	CreatedAt            time.Time  `json:"createdAt"`
 }
 
 // networkShareStatus 先看使用方是否确认，再看部署配置当前所在集群是否仍需批准。
@@ -180,9 +180,9 @@ func (h *Handler) ListProjectNetworkShares(ctx *gin.Context) {
 
 // networkShareRejection 是创建共享时的业务拒绝，携带稳定错误码。
 type networkShareRejection struct {
-	status int
 	code   string
 	detail string
+	status int
 }
 
 func (r networkShareRejection) Error() string { return r.detail }
@@ -211,23 +211,23 @@ func (h *Handler) CreateProjectNetworkShare(ctx *gin.Context) {
 		var target model.DeploymentTarget
 		if err := locked().Select("id", "project_id", "cluster_id", "delete_status").
 			Where("id = ? and project_id = ?", strings.TrimSpace(input.DeploymentTargetID), project.ID).Take(&target).Error; err != nil || !model.DeleteStatusActive(target.DeleteStatus) {
-			return networkShareRejection{http.StatusBadRequest, "network_share.target_invalid", "deployment target must be an active target of this project"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.target_invalid", detail: "deployment target must be an active target of this project"}
 		}
 		cluster, err := runtimecluster.ResolveForTarget(tx, target.ClusterID)
 		if err != nil {
-			return networkShareRejection{http.StatusBadRequest, "network_share.target_invalid", "deployment target has no available runtime cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.target_invalid", detail: "deployment target has no available runtime cluster"}
 		}
 		// 不存在、已删除、提供方自身与无法使用该集群统一返回同一错误。
 		var consumer model.Project
 		if err := tx.Select("id", "delete_status").Where("identifier = ?", strings.TrimSpace(input.ConsumerProjectIdentifier)).Take(&consumer).Error; err != nil || consumer.ID == project.ID {
-			return networkShareRejection{http.StatusBadRequest, "network_share.consumer_invalid", "consumer must be another active project space that can use the cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.consumer_invalid", detail: "consumer must be another active project space that can use the cluster"}
 		}
 		usable, err := runtimecluster.ProjectCanDeployToCluster(tx, cluster, consumer.ID)
 		if err != nil {
 			return err
 		}
 		if !usable {
-			return networkShareRejection{http.StatusBadRequest, "network_share.consumer_invalid", "consumer must be another active project space that can use the cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.consumer_invalid", detail: "consumer must be another active project space that can use the cluster"}
 		}
 		var perTarget, pending int64
 		if err := tx.Model(&model.NetworkServiceShare{}).Where("deployment_target_id = ?", target.ID).Count(&perTarget).Error; err != nil {
@@ -237,8 +237,11 @@ func (h *Handler) CreateProjectNetworkShare(ctx *gin.Context) {
 			return err
 		}
 		if perTarget >= maxNetworkShareConsumers || pending >= maxPendingNetworkShares {
-			return networkShareRejection{http.StatusBadRequest, "network_share.limit_exceeded",
-				fmt.Sprintf("at most %d project spaces per deployment target and %d unaccepted shares per project space", maxNetworkShareConsumers, maxPendingNetworkShares)}
+			return networkShareRejection{
+				status: http.StatusBadRequest,
+				code:   "network_share.limit_exceeded",
+				detail: fmt.Sprintf("at most %d project spaces per deployment target and %d unaccepted shares per project space", maxNetworkShareConsumers, maxPendingNetworkShares),
+			}
 		}
 		now := time.Now().UTC()
 		share = model.NetworkServiceShare{
@@ -250,7 +253,7 @@ func (h *Handler) CreateProjectNetworkShare(ctx *gin.Context) {
 			return result.Error
 		}
 		if result.RowsAffected == 0 {
-			return networkShareRejection{http.StatusConflict, "network_share.duplicate", "the deployment target is already shared with this project space"}
+			return networkShareRejection{status: http.StatusConflict, code: "network_share.duplicate", detail: "the deployment target is already shared with this project space"}
 		}
 		return nil
 	})

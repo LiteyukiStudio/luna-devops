@@ -29,9 +29,9 @@ type releaseImageCandidateOutput struct {
 }
 
 type releaseImageCandidatesOutput struct {
+	RegistryError     string                        `json:"registryError"`
 	Items             []releaseImageCandidateOutput `json:"items"`
 	RegistryAvailable bool                          `json:"registryAvailable"`
-	RegistryError     string                        `json:"registryError"`
 	FallbackUsed      bool                          `json:"fallbackUsed"`
 }
 

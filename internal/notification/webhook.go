@@ -21,17 +21,17 @@ import (
 type WebhookAdapter struct{}
 
 type WebhookConfig struct {
+	Headers              map[string]string `json:"headers"`
 	Method               string            `json:"method"`
 	URL                  string            `json:"url"`
-	Headers              map[string]string `json:"headers"`
-	Timeout              int               `json:"timeoutSeconds"`
 	SigningMode          string            `json:"signingMode,omitempty"`
 	TestJSONBodyTemplate string            `json:"testJsonBodyTemplate"`
+	Timeout              int               `json:"timeoutSeconds"`
 }
 
 type WebhookBusinessError struct {
-	Code    int64
 	Message string
+	Code    int64
 }
 
 func (e *WebhookBusinessError) Error() string {

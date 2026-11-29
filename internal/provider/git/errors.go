@@ -7,10 +7,10 @@ import (
 )
 
 type UpstreamError struct {
-	StatusCode       int
 	Message          string
 	DocumentationURL string
 	Details          []UpstreamErrorDetail
+	StatusCode       int
 }
 
 type UpstreamErrorDetail struct {

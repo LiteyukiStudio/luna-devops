@@ -28,21 +28,21 @@ type Progress struct {
 	Key       string `json:"key"`
 	Name      string `json:"name,omitempty"`
 	Vertex    string `json:"vertex,omitempty"`
+	Error     string `json:"error,omitempty"`
 	Cached    bool   `json:"cached,omitempty"`
 	Started   bool   `json:"started,omitempty"`
 	Completed bool   `json:"completed,omitempty"`
-	Error     string `json:"error,omitempty"`
 }
 
 type Task struct {
+	Repository         RepositoryPayload `json:"repository"`
+	Registry           RegistryPayload   `json:"registry"`
 	JobID              string            `json:"jobId"`
 	BuildRunID         string            `json:"buildRunId"`
 	ProjectID          string            `json:"projectId"`
 	ApplicationID      string            `json:"applicationId"`
 	DeploymentTargetID string            `json:"deploymentTargetId"`
-	Repository         RepositoryPayload `json:"repository"`
 	Build              BuildPayload      `json:"build"`
-	Registry           RegistryPayload   `json:"registry"`
 }
 
 type RepositoryPayload struct {
@@ -56,16 +56,16 @@ type RepositoryPayload struct {
 }
 
 type BuildPayload struct {
+	BuildArgs          map[string]string `json:"buildArgs"`
+	Env                map[string]string `json:"env"`
 	DefinitionMode     string            `json:"definitionMode"`
 	TemplateDockerfile string            `json:"templateDockerfile"`
 	DockerfilePath     string            `json:"dockerfilePath"`
 	BuildContext       string            `json:"buildContext"`
 	BuildDirectory     string            `json:"buildDirectory"`
-	BuildArgs          map[string]string `json:"buildArgs"`
-	Env                map[string]string `json:"env"`
+	Hooks              []HookPayload     `json:"hooks"`
 	// ContainsSecrets 表示 Env 中含有解析出的构建密钥；此时 Registry 缓存只导出最终镜像已有的层。
-	ContainsSecrets bool          `json:"containsSecrets"`
-	Hooks           []HookPayload `json:"hooks"`
+	ContainsSecrets bool `json:"containsSecrets"`
 }
 
 type HookPayload struct {
@@ -74,14 +74,14 @@ type HookPayload struct {
 	Phase          string `json:"phase"`
 	Script         string `json:"script"`
 	Shell          string `json:"shell"`
-	TimeoutSeconds int    `json:"timeoutSeconds"`
 	FailurePolicy  string `json:"failurePolicy"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
 }
 
 type HookResult struct {
-	Succeeded bool   `json:"succeeded"`
-	ExitCode  int    `json:"exitCode"`
 	Message   string `json:"message"`
+	ExitCode  int    `json:"exitCode"`
+	Succeeded bool   `json:"succeeded"`
 }
 
 type RegistryPayload struct {

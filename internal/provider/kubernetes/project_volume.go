@@ -87,42 +87,42 @@ type ExistingProjectVolumeClaimSpec struct {
 }
 
 type ProjectVolumeClaimObservation struct {
+	CreatedAt         time.Time
+	ObservedAt        time.Time
 	ClaimName         string
-	Exists            bool
 	Phase             string
 	RequestedCapacity string
 	Capacity          string
 	StorageClassName  string
-	AccessModes       []string
 	VolumeMode        string
 	BoundVolumeName   string
-	CreatedAt         time.Time
-	ObservedAt        time.Time
+	AccessModes       []string
+	Exists            bool
 }
 
 type ExistingProjectVolumeClaimInspection struct {
-	Observation         ProjectVolumeClaimObservation
 	ManagedBy           string
 	ProjectID           string
 	ProjectVolumeID     string
+	Observation         ProjectVolumeClaimObservation
 	ActivePodReferences int
 }
 
 type VolumeStorageClass struct {
 	Name                 string
 	Provisioner          string
-	IsDefault            bool
-	AllowVolumeExpansion bool
 	VolumeBindingMode    string
 	ReclaimPolicy        string
-	SnapshotSupported    bool
 	DefaultSnapshotClass string
+	IsDefault            bool
+	AllowVolumeExpansion bool
+	SnapshotSupported    bool
 }
 
 type VolumeSnapshotCapability struct {
-	Supported                bool
-	SnapshotClassNames       []string
 	DefaultSnapshotClassName string
+	SnapshotClassNames       []string
+	Supported                bool
 }
 
 func (c *Client) ListVolumeStorageClasses(ctx context.Context) (items []VolumeStorageClass, err error) {

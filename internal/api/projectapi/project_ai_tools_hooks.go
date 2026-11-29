@@ -23,47 +23,46 @@ const (
 )
 
 type runtimeListHooksInput struct {
-	Project   string  `json:"project" desc:"项目 ID 或 identifier"`
 	Hook      *string `json:"hook,omitempty" desc:"Hook ID（hook_xxx）或同项目唯一名称；传入时返回完整 script 正文"`
 	SortBy    *string `json:"sortBy,omitempty" enum:"createdAt|name" default:"createdAt" desc:"排序字段"`
 	SortOrder *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page      *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize  *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project   string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type runtimeHookSummaryItem struct {
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 	ID              string    `json:"id"`
 	ProjectID       string    `json:"projectId"`
 	Name            string    `json:"name"`
-	ScriptBytes     int       `json:"scriptBytes"`
-	ScriptLines     int       `json:"scriptLines"`
 	ScriptPreview   string    `json:"scriptPreview"`
-	ScriptTruncated bool      `json:"scriptTruncated"`
 	Shell           string    `json:"shell"`
-	TimeoutSeconds  int       `json:"timeoutSeconds"`
 	FailurePolicy   string    `json:"failurePolicy"`
 	CreatedBy       string    `json:"createdBy"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ScriptBytes     int       `json:"scriptBytes"`
+	ScriptLines     int       `json:"scriptLines"`
+	TimeoutSeconds  int       `json:"timeoutSeconds"`
+	ScriptTruncated bool      `json:"scriptTruncated"`
 }
 
 type runtimeHookDetailResponse struct {
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 	ID             string    `json:"id"`
 	ProjectID      string    `json:"projectId"`
 	Name           string    `json:"name"`
 	Script         string    `json:"script"`
-	ScriptBytes    int       `json:"scriptBytes"`
-	ScriptLines    int       `json:"scriptLines"`
 	Shell          string    `json:"shell"`
-	TimeoutSeconds int       `json:"timeoutSeconds"`
 	FailurePolicy  string    `json:"failurePolicy"`
 	CreatedBy      string    `json:"createdBy"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	ScriptBytes    int       `json:"scriptBytes"`
+	ScriptLines    int       `json:"scriptLines"`
+	TimeoutSeconds int       `json:"timeoutSeconds"`
 }
 
 type runtimeListHookRunsInput struct {
-	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
 	BuildRunID   *string `json:"buildRunId,omitempty" desc:"按构建记录 ID 过滤"`
 	ReleaseID    *string `json:"releaseId,omitempty" desc:"按发布记录 ID 过滤"`
 	Phase        *string `json:"phase,omitempty" enum:"prePull|postPull|preBuild|postBuild|prePush|postPush|preDeployment|postDeployment" desc:"按生命周期阶段过滤"`
@@ -72,9 +71,14 @@ type runtimeListHookRunsInput struct {
 	LogTailBytes *int    `json:"logTailBytes,omitempty" min:"1" max:"32768" default:"8192" desc:"单条详情模式下返回的日志尾部字节上限"`
 	Page         *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize     *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type runtimeHookRunListItem struct {
+	CreatedAt           time.Time  `json:"createdAt"`
+	UpdatedAt           time.Time  `json:"updatedAt"`
+	StartedAt           *time.Time `json:"startedAt,omitempty"`
+	FinishedAt          *time.Time `json:"finishedAt,omitempty"`
 	ID                  string     `json:"id"`
 	ProjectID           string     `json:"projectId"`
 	HookConfigID        string     `json:"hookConfigId"`
@@ -86,27 +90,23 @@ type runtimeHookRunListItem struct {
 	Name                string     `json:"name"`
 	Phase               string     `json:"phase"`
 	Status              string     `json:"status"`
-	ScriptSnapshotBytes int        `json:"scriptSnapshotBytes"`
 	Shell               string     `json:"shell"`
 	ImageRef            string     `json:"imageRef,omitempty"`
-	TimeoutSeconds      int        `json:"timeoutSeconds"`
 	FailurePolicy       string     `json:"failurePolicy"`
-	ExitCode            int        `json:"exitCode"`
 	Message             string     `json:"message,omitempty"`
-	StartedAt           *time.Time `json:"startedAt,omitempty"`
-	FinishedAt          *time.Time `json:"finishedAt,omitempty"`
-	CreatedAt           time.Time  `json:"createdAt"`
-	UpdatedAt           time.Time  `json:"updatedAt"`
+	ScriptSnapshotBytes int        `json:"scriptSnapshotBytes"`
+	TimeoutSeconds      int        `json:"timeoutSeconds"`
+	ExitCode            int        `json:"exitCode"`
 }
 
 type runtimeSaveHookInput struct {
-	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 	Hook           *string `json:"hook,omitempty" desc:"省略为新建；传入 Hook ID（hook_xxx）或同项目唯一名称为纯增量更新"`
 	Name           *string `json:"name,omitempty" desc:"脚本名称（新建必填）"`
 	Script         *string `json:"script,omitempty" desc:"脚本内容（新建必填，<= 65536 字节；更新时省略保留原脚本）"`
 	Shell          *string `json:"shell,omitempty" enum:"sh|bash" desc:"执行 Shell（新建默认 sh；更新时省略保留原值）"`
 	TimeoutSeconds *int    `json:"timeoutSeconds,omitempty" min:"1" max:"3600" desc:"超时时间秒数（1..3600，新建默认 300）"`
 	FailurePolicy  *string `json:"failurePolicy,omitempty" enum:"fail|ignore" desc:"失败策略（新建默认 fail；更新时省略保留原值）"`
+	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type runtimeDeleteHookInput struct {

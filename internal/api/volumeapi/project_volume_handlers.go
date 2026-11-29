@@ -90,19 +90,23 @@ type projectVolumeUpdateInput struct {
 }
 
 type projectVolumeObservationResponse struct {
+	ObservedAt      time.Time `json:"observedAt"`
 	Status          string    `json:"status"`
-	Exists          bool      `json:"exists"`
 	Phase           string    `json:"phase"`
 	Capacity        string    `json:"capacity"`
 	StorageClass    string    `json:"storageClassName"`
-	AccessModes     []string  `json:"accessModes"`
 	VolumeMode      string    `json:"volumeMode"`
 	BoundVolumeName string    `json:"boundVolumeName"`
-	ObservedAt      time.Time `json:"observedAt"`
 	ObservationCode string    `json:"observationCode"`
+	AccessModes     []string  `json:"accessModes"`
+	Exists          bool      `json:"exists"`
 }
 
 type projectVolumeResponse struct {
+	CreatedAt                time.Time                         `json:"createdAt"`
+	UpdatedAt                time.Time                         `json:"updatedAt"`
+	SourceApplicationID      *string                           `json:"sourceApplicationId,omitempty"`
+	SourceDeploymentTargetID *string                           `json:"sourceDeploymentTargetId,omitempty"`
 	ID                       string                            `json:"id"`
 	ProjectID                string                            `json:"projectId"`
 	DisplayName              string                            `json:"displayName"`
@@ -116,60 +120,56 @@ type projectVolumeResponse struct {
 	PendingOperation         string                            `json:"pendingOperation,omitempty"`
 	Availability             string                            `json:"availability"`
 	Capacity                 string                            `json:"capacity"`
-	CapacityBytes            int64                             `json:"capacityBytes"`
 	StorageClassName         string                            `json:"storageClassName"`
 	AccessMode               string                            `json:"accessMode"`
 	VolumeMode               string                            `json:"volumeMode"`
-	SourceApplicationID      *string                           `json:"sourceApplicationId,omitempty"`
 	SourceApplicationName    string                            `json:"sourceApplicationName,omitempty"`
-	SourceDeploymentTargetID *string                           `json:"sourceDeploymentTargetId,omitempty"`
-	BindingSummary           model.ProjectVolumeBindingSummary `json:"bindingSummary"`
-	Revision                 int64                             `json:"revision"`
 	LastErrorCode            string                            `json:"lastErrorCode,omitempty"`
 	Observation              projectVolumeObservationResponse  `json:"observation"`
-	CreatedAt                time.Time                         `json:"createdAt"`
-	UpdatedAt                time.Time                         `json:"updatedAt"`
+	BindingSummary           model.ProjectVolumeBindingSummary `json:"bindingSummary"`
+	CapacityBytes            int64                             `json:"capacityBytes"`
+	Revision                 int64                             `json:"revision"`
 }
 
 type projectVolumeBindingResponse struct {
+	CreatedAt          time.Time `json:"createdAt"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+	MountPath          *string   `json:"mountPath,omitempty"`
+	DevicePath         *string   `json:"devicePath,omitempty"`
 	ID                 string    `json:"id"`
 	ApplicationID      string    `json:"applicationId"`
 	DeploymentTargetID string    `json:"deploymentTargetId"`
 	LogicalName        string    `json:"logicalName"`
 	SourceType         string    `json:"sourceType"`
-	MountPath          *string   `json:"mountPath,omitempty"`
-	DevicePath         *string   `json:"devicePath,omitempty"`
-	ReadOnly           bool      `json:"readOnly"`
 	ActivationState    string    `json:"activationState"`
 	LastErrorCode      string    `json:"lastErrorCode,omitempty"`
-	CreatedAt          time.Time `json:"createdAt"`
-	UpdatedAt          time.Time `json:"updatedAt"`
+	ReadOnly           bool      `json:"readOnly"`
 }
 
 type projectVolumeDetailResponse struct {
+	Bindings        []projectVolumeBindingResponse `json:"bindings"`
+	RecentTransfers []volumeTransferResponse       `json:"recentTransfers"`
 	projectVolumeResponse
-	Bindings           []projectVolumeBindingResponse `json:"bindings"`
-	BindingPage        int                            `json:"bindingPage"`
-	BindingPageSize    int                            `json:"bindingPageSize"`
-	BindingTotal       int64                          `json:"bindingTotal"`
-	BindingTotalPages  int                            `json:"bindingTotalPages"`
-	RecentTransfers    []volumeTransferResponse       `json:"recentTransfers"`
-	TransferPage       int                            `json:"transferPage"`
-	TransferPageSize   int                            `json:"transferPageSize"`
-	TransferTotal      int64                          `json:"transferTotal"`
-	TransferTotalPages int                            `json:"transferTotalPages"`
+	BindingPage        int   `json:"bindingPage"`
+	BindingPageSize    int   `json:"bindingPageSize"`
+	BindingTotal       int64 `json:"bindingTotal"`
+	BindingTotalPages  int   `json:"bindingTotalPages"`
+	TransferPage       int   `json:"transferPage"`
+	TransferPageSize   int   `json:"transferPageSize"`
+	TransferTotal      int64 `json:"transferTotal"`
+	TransferTotalPages int   `json:"transferTotalPages"`
 }
 
 type projectVolumeDeletionPreviewResponse struct {
 	VolumeID                  string                           `json:"volumeId"`
 	OwnershipMode             string                           `json:"ownershipMode"`
 	DataAction                string                           `json:"dataAction"`
-	HasActiveBindings         bool                             `json:"hasActiveBindings"`
-	HasRunningTransfers       bool                             `json:"hasRunningTransfers"`
 	Bindings                  []projectVolumeBindingResponse   `json:"bindings"`
 	RunningTransfers          []volumeTransferResponse         `json:"runningTransfers"`
-	UnderlyingClaimWillDelete bool                             `json:"underlyingClaimWillBeDeleted"`
 	Observation               projectVolumeObservationResponse `json:"observation"`
+	HasActiveBindings         bool                             `json:"hasActiveBindings"`
+	HasRunningTransfers       bool                             `json:"hasRunningTransfers"`
+	UnderlyingClaimWillDelete bool                             `json:"underlyingClaimWillBeDeleted"`
 }
 
 func (h *Handlers) ListProjectVolumes(ctx *gin.Context) {

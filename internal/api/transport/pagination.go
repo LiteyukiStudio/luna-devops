@@ -15,18 +15,18 @@ const (
 )
 
 type PaginationParams struct {
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
+	Page      int
+	PageSize  int
 }
 
 type PaginatedResponseBody[T any] struct {
+	SortBy     string `json:"sortBy"`
+	SortOrder  string `json:"sortOrder"`
 	Items      []T    `json:"items"`
 	Page       int    `json:"page"`
 	PageSize   int    `json:"pageSize"`
-	SortBy     string `json:"sortBy"`
-	SortOrder  string `json:"sortOrder"`
 	Total      int64  `json:"total"`
 	TotalPages int    `json:"totalPages"`
 }

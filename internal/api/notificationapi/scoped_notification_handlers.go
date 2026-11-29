@@ -22,13 +22,13 @@ import (
 )
 
 type notificationDraftTestInput struct {
+	Secrets       map[string]string `json:"secrets"`
 	ChannelID     string            `json:"channelId"`
 	Scope         string            `json:"scope"`
 	PresetID      string            `json:"presetId"`
 	AdapterKind   string            `json:"adapterKind"`
-	Config        json.RawMessage   `json:"config"`
-	Secrets       map[string]string `json:"secrets"`
 	TestRecipient string            `json:"testRecipient"`
+	Config        json.RawMessage   `json:"config"`
 }
 
 func (h *Handler) ListScopedNotificationPresets(ctx *gin.Context) {

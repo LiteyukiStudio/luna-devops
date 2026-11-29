@@ -25,16 +25,16 @@ type SMTPAdapter struct{}
 
 type SMTPConfig struct {
 	Host      string   `json:"host"`
-	Port      int      `json:"port"`
 	Security  string   `json:"security"`
 	Username  string   `json:"username"`
 	From      string   `json:"from"`
+	Password  string   `json:"password,omitempty"`
+	SecretRef string   `json:"passwordRef,omitempty"`
 	To        []string `json:"to"`
 	Cc        []string `json:"cc"`
 	Bcc       []string `json:"bcc"`
+	Port      int      `json:"port"`
 	Timeout   int      `json:"timeoutSeconds"`
-	Password  string   `json:"password,omitempty"`
-	SecretRef string   `json:"passwordRef,omitempty"`
 }
 
 func (SMTPAdapter) Kind() string {

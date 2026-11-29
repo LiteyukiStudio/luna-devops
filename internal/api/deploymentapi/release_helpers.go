@@ -147,8 +147,8 @@ type releaseInput struct {
 	DeploymentTargetID string `json:"deploymentTargetId" binding:"required"`
 	BuildRunID         string `json:"buildRunId"`
 	ImageRef           string `json:"imageRef"`
-	ForceImagePull     bool   `json:"forceImagePull"`
 	Type               string `json:"type"`
-	Revision           int    `json:"revision"`
 	Message            string `json:"message"`
+	Revision           int    `json:"revision"`
+	ForceImagePull     bool   `json:"forceImagePull"`
 }

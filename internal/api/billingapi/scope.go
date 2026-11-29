@@ -197,9 +197,9 @@ func (h *Handler) ensureBillingProjectsExist(ctx *gin.Context, projectIDs []stri
 }
 
 type billingScope struct {
+	SelectedUserID   string
 	UserIDs          []string
 	ProjectIDs       []string
 	FilterProjectIDs bool
-	SelectedUserID   string
 	ProjectScoped    bool
 }

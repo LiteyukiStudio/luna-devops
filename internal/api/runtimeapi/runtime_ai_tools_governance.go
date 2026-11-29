@@ -27,8 +27,6 @@ import (
 )
 
 type aiInspectClusterGovernanceInput struct {
-	Cluster          string  `json:"cluster" desc:"运行集群 ID（clu_xxx）或唯一名称"`
-	Section          string  `json:"section" enum:"network_policies|egress_exceptions|pending_network_shares|k8s_resources|k8s_resource_detail" desc:"明确单一治理子视图"`
 	Exception        *string `json:"exception,omitempty" desc:"section=egress_exceptions 时按例外 ID（nex_xxx）或名称精确过滤"`
 	ShareID          *string `json:"shareId,omitempty" desc:"section=pending_network_shares 时按跨项目共享记录 ID 精确过滤"`
 	Project          *string `json:"project,omitempty" desc:"按项目 ID 或 identifier 筛选"`
@@ -40,13 +38,15 @@ type aiInspectClusterGovernanceInput struct {
 	ResourceName     *string `json:"resourceName,omitempty" desc:"section=k8s_resource_detail 时必填资源名称"`
 	Page             *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码（k8s_resource_detail 事件固定首页）"`
 	PageSize         *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Cluster          string  `json:"cluster" desc:"运行集群 ID（clu_xxx）或唯一名称"`
+	Section          string  `json:"section" enum:"network_policies|egress_exceptions|pending_network_shares|k8s_resources|k8s_resource_detail" desc:"明确单一治理子视图"`
 }
 
 type aiEgressExceptionGrantInput struct {
-	Project       string   `json:"project" desc:"授权项目 ID 或 identifier"`
-	Targets       []string `json:"targets,omitempty" desc:"限定生效的部署目标列表（支持 dplt_xxx 或 <appIdentifier>:<stage>；更新既有项目授权时省略将严格保持原范围不变）"`
 	AllTargets    *bool    `json:"allTargets,omitempty" desc:"显式放宽为整项目全部部署目标生效（与 targets 互斥）"`
 	IncludeBuilds *bool    `json:"includeBuilds,omitempty" desc:"是否同时允许该项目构建容器使用此出站例外"`
+	Project       string   `json:"project" desc:"授权项目 ID 或 identifier"`
+	Targets       []string `json:"targets,omitempty" desc:"限定生效的部署目标列表（支持 dplt_xxx 或 <appIdentifier>:<stage>；更新既有项目授权时省略将严格保持原范围不变）"`
 }
 
 type aiSaveClusterEgressExceptionInput struct {
@@ -85,13 +85,13 @@ type aiListSystemComponentsInput struct {
 }
 
 type aiInstallSystemComponentInput struct {
-	Template          string  `json:"template" desc:"系统组件模板 ID 或 slug（如 luna-gateway-traffic-probe）"`
-	Cluster           string  `json:"cluster" desc:"目标运行集群 ID（clu_xxx）或唯一名称"`
-	APIBaseURL        string  `json:"apiBaseUrl" format:"uri" desc:"探针回报数据的平台 API 根地址"`
 	Mode              *string `json:"mode,omitempty" enum:"traefik-metrics" default:"traefik-metrics" desc:"探针采集模式（默认 traefik-metrics）"`
 	TraefikMetricsURL *string `json:"traefikMetricsUrl,omitempty" format:"uri" desc:"集群内 Traefik Metrics 地址"`
 	Image             *string `json:"image,omitempty" desc:"自定义探针镜像覆盖"`
 	ProvisionAccess   *bool   `json:"provisionAccess,omitempty" default:"true" desc:"是否自动配置专用 ServiceAccount 与 RBAC（默认 true）"`
+	Template          string  `json:"template" desc:"系统组件模板 ID 或 slug（如 luna-gateway-traffic-probe）"`
+	Cluster           string  `json:"cluster" desc:"目标运行集群 ID（clu_xxx）或唯一名称"`
+	APIBaseURL        string  `json:"apiBaseUrl" format:"uri" desc:"探针回报数据的平台 API 根地址"`
 }
 
 func (h *Handler) registerClusterGovernanceAITools(reg *aitool.Registry) {
@@ -678,10 +678,10 @@ func resolveEgressGrantTargetID(db *gorm.DB, projectID, rawRef string) (string, 
 }
 
 type preparedEgressExceptionSave struct {
-	isUpdate bool
-	cluster  model.RuntimeCluster
 	existing model.NetworkEgressException
 	next     model.NetworkEgressException
+	cluster  model.RuntimeCluster
+	isUpdate bool
 }
 
 func (h *Handler) prepareSaveEgressExceptionAI(tc *aitool.ToolContext, in aiSaveClusterEgressExceptionInput) (preparedEgressExceptionSave, error) {
@@ -1473,16 +1473,16 @@ func (h *Handler) execListSystemComponentsAI(tc *aitool.ToolContext, in aiListSy
 }
 
 type validatedSystemComponentInstall struct {
-	user              model.User
-	template          appstore.Template
 	componentID       string
-	cluster           model.RuntimeCluster
 	mode              string
 	apiBaseURL        string
 	traefikMetricsURL string
 	imageOverride     string
-	provisionAccess   bool
 	configJSON        string
+	user              model.User
+	template          appstore.Template
+	cluster           model.RuntimeCluster
+	provisionAccess   bool
 }
 
 func (h *Handler) validateInstallSystemComponentAI(tc *aitool.ToolContext, in aiInstallSystemComponentInput) (validatedSystemComponentInstall, error) {

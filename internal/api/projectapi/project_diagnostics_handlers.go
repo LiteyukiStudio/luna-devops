@@ -19,20 +19,22 @@ const (
 )
 
 type projectDiagnosticsResponse struct {
-	WindowDays   int                            `json:"windowDays"`
-	Applications int64                          `json:"applications"`
+	AccessRoutes projectDiagnosticsAccessRoutes `json:"accessRoutes"`
 	Builds       projectDiagnosticsBuilds       `json:"builds"`
 	Releases     projectDiagnosticsReleases     `json:"releases"`
-	AccessRoutes projectDiagnosticsAccessRoutes `json:"accessRoutes"`
+	WindowDays   int                            `json:"windowDays"`
+	Applications int64                          `json:"applications"`
 }
 
 type projectDiagnosticsBuilds struct {
+	RecentIssues []projectDiagnosticBuildItem `json:"recentIssues"`
 	ActiveCount  int64                        `json:"activeCount"`
 	FailedCount  int64                        `json:"failedCount"`
-	RecentIssues []projectDiagnosticBuildItem `json:"recentIssues"`
 }
 
 type projectDiagnosticBuildItem struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 	ID                 string     `json:"id"`
 	ApplicationID      string     `json:"applicationId"`
 	DeploymentTargetID string     `json:"deploymentTargetId"`
@@ -41,17 +43,17 @@ type projectDiagnosticBuildItem struct {
 	TriggerType        string     `json:"triggerType"`
 	SourceBranch       string     `json:"sourceBranch,omitempty"`
 	SourceCommit       string     `json:"sourceCommit,omitempty"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 }
 
 type projectDiagnosticsReleases struct {
+	RecentIssues []projectDiagnosticReleaseItem `json:"recentIssues"`
 	ActiveCount  int64                          `json:"activeCount"`
 	FailedCount  int64                          `json:"failedCount"`
-	RecentIssues []projectDiagnosticReleaseItem `json:"recentIssues"`
 }
 
 type projectDiagnosticReleaseItem struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 	ID                 string     `json:"id"`
 	ApplicationID      string     `json:"applicationId"`
 	DeploymentTargetID string     `json:"deploymentTargetId"`
@@ -60,8 +62,6 @@ type projectDiagnosticReleaseItem struct {
 	Status             string     `json:"status"`
 	FailureCode        string     `json:"failureCode,omitempty"`
 	Message            string     `json:"message,omitempty"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	FinishedAt         *time.Time `json:"finishedAt,omitempty"`
 }
 
 type projectDiagnosticsAccessRoutes struct {

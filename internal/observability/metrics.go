@@ -22,20 +22,20 @@ import (
 )
 
 type MetricsConfig struct {
-	Enabled bool
 	Addr    string
 	Path    string
 	Service string
+	Enabled bool
 }
 
 type DependencyCheck func(context.Context) error
 
 type BusinessRunMetric struct {
-	Status     string
-	Type       string
+	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
-	CreatedAt  time.Time
+	Status     string
+	Type       string
 }
 
 type DeploymentRuntimeMetric struct {

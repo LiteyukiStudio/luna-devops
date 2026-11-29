@@ -36,14 +36,14 @@ type DocTreeItem struct {
 }
 
 type DocReadResult struct {
+	NextOffset *int          `json:"nextOffset,omitempty"`
 	Path       string        `json:"path,omitempty"`
 	Title      string        `json:"title,omitempty"`
 	URL        string        `json:"url,omitempty"`
 	Content    string        `json:"content,omitempty"`
-	Offset     int           `json:"offset,omitempty"`
-	NextOffset *int          `json:"nextOffset,omitempty"`
-	TotalChars int           `json:"totalChars,omitempty"`
 	Directory  []DocTreeItem `json:"directory,omitempty"`
+	Offset     int           `json:"offset,omitempty"`
+	TotalChars int           `json:"totalChars,omitempty"`
 }
 
 type indexedDoc struct {

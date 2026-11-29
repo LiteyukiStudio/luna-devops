@@ -7,6 +7,9 @@ import (
 const SystemComponentGatewayTrafficProbe = "gateway-traffic-probe"
 
 type SystemComponentInstallation struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	ObservedAt         *time.Time `gorm:"-" json:"observedAt,omitempty"`
 	ID                 string     `gorm:"primaryKey" json:"id"`
 	ComponentID        string     `gorm:"uniqueIndex:idx_system_component_cluster;index;not null" json:"componentId"`
 	ComponentVersion   string     `gorm:"not null;default:''" json:"componentVersion"`
@@ -24,9 +27,6 @@ type SystemComponentInstallation struct {
 	ReportTokenHash    string     `gorm:"not null;default:''" json:"-"`
 	LastError          string     `gorm:"type:text;not null;default:''" json:"lastError"`
 	InstalledBy        string     `gorm:"index;not null;default:''" json:"installedBy"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
 	RuntimeStatus      string     `gorm:"-" json:"runtimeStatus"`
 	ObservationCode    string     `gorm:"-" json:"observationCode,omitempty"`
-	ObservedAt         *time.Time `gorm:"-" json:"observedAt,omitempty"`
 }

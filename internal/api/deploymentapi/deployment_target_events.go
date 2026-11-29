@@ -23,8 +23,8 @@ var deploymentTargetEventSortFields = map[string]string{
 }
 
 type deploymentTargetEventsResponse struct {
-	transportapi.PaginatedResponseBody[kubeprovider.DeploymentTargetEventSnapshot]
 	observation.Result
+	transportapi.PaginatedResponseBody[kubeprovider.DeploymentTargetEventSnapshot]
 }
 
 func (h *Handlers) ListDeploymentTargetEvents(ctx *gin.Context) {

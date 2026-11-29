@@ -24,12 +24,12 @@ const (
 )
 
 type EgressPolicy struct {
-	AllowPrivateNetwork  bool
 	DomainAllowList      []string
 	DomainBlockList      []string
 	IPAllowList          []string
 	IPBlockList          []string
 	AllowedPorts         []int
+	AllowPrivateNetwork  bool
 	ApplyIPFilterToNames bool
 }
 

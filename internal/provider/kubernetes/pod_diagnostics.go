@@ -34,60 +34,60 @@ const (
 )
 
 type RuntimeContainerStateSnapshot struct {
-	State      string     `json:"state"`
-	Reason     string     `json:"reason,omitempty"`
-	Message    string     `json:"message,omitempty"`
 	ExitCode   *int32     `json:"exitCode,omitempty"`
 	Signal     *int32     `json:"signal,omitempty"`
 	StartedAt  *time.Time `json:"startedAt,omitempty"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	State      string     `json:"state"`
+	Reason     string     `json:"reason,omitempty"`
+	Message    string     `json:"message,omitempty"`
 }
 
 type RuntimeContainerTerminationSnapshot struct {
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
 	Message    string     `json:"message,omitempty"`
 	ExitCode   int32      `json:"exitCode"`
 	Signal     int32      `json:"signal,omitempty"`
-	StartedAt  *time.Time `json:"startedAt,omitempty"`
-	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
 type RuntimeContainerStatusSnapshot struct {
+	LastTermination *RuntimeContainerTerminationSnapshot `json:"lastTermination,omitempty"`
+	CurrentState    RuntimeContainerStateSnapshot        `json:"currentState"`
 	Name            string                               `json:"name"`
 	Image           string                               `json:"image"`
+	RestartCount    int32                                `json:"restartCount"`
 	Init            bool                                 `json:"init"`
 	Ready           bool                                 `json:"ready"`
-	RestartCount    int32                                `json:"restartCount"`
-	CurrentState    RuntimeContainerStateSnapshot        `json:"currentState"`
-	LastTermination *RuntimeContainerTerminationSnapshot `json:"lastTermination,omitempty"`
 }
 
 type RuntimePodConditionSnapshot struct {
+	LastTransitionTime *time.Time `json:"lastTransitionTime,omitempty"`
 	Type               string     `json:"type"`
 	Status             string     `json:"status"`
 	Reason             string     `json:"reason,omitempty"`
 	Message            string     `json:"message,omitempty"`
-	LastTransitionTime *time.Time `json:"lastTransitionTime,omitempty"`
 }
 
 type DeploymentTargetEventSnapshot struct {
+	FirstSeen    time.Time `json:"firstSeen"`
+	LastSeen     time.Time `json:"lastSeen"`
 	ID           string    `json:"id"`
 	Type         string    `json:"type"`
 	Reason       string    `json:"reason"`
 	Message      string    `json:"message"`
 	Source       string    `json:"source"`
-	Count        int32     `json:"count"`
-	FirstSeen    time.Time `json:"firstSeen"`
-	LastSeen     time.Time `json:"lastSeen"`
 	InvolvedKind string    `json:"involvedKind"`
 	InvolvedName string    `json:"involvedName"`
+	Count        int32     `json:"count"`
 }
 
 type WorkloadRuntimeObservation struct {
-	Workload        DeploymentSnapshot
 	Status          string
 	ObservationCode string
 	Pods            []RuntimePodSnapshot
+	Workload        DeploymentSnapshot
 }
 
 // ObserveWorkloadRuntime combines workload rollout state with live Pod-level

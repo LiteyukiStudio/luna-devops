@@ -45,8 +45,15 @@ const (
 // WorkloadNetworkPolicyInput 是项目空间 Namespace 网络隔离的全部期望输入。
 // 渲染是纯函数：相同输入总是得到相同的策略集合。
 type WorkloadNetworkPolicyInput struct {
+	Dependencies map[string][]string
+	// SharedIngress 是本项目空间作为提供方已生效的跨项目共享：部署配置 ID 到可访问它的使用方 Namespace。
+	SharedIngress    map[string][]string
 	Namespace        string
 	GatewayNamespace string
+	// IngressMode：isolated 允许同项目空间互访；dependencies 只放行服务引用声明的来源与同一部署配置的副本之间。
+	IngressMode string
+	// EgressMode：internet 放行公网；allowlist 只放行 EgressAllowlist；none 只允许同项目空间与集群 DNS。
+	EgressMode string
 	// GatewayPorts 是网关控制器接收流量的端口；租户 Pod 回环访问网关只放行这些端口。
 	GatewayPorts []int
 	// BlockedCIDRs 是集群管理员在平台保留网段之外追加的出站拒绝网段。
@@ -56,24 +63,17 @@ type WorkloadNetworkPolicyInput struct {
 	NodeAddresses []string
 	// TrustedDeploymentTargetIDs 是可信系统组件的部署配置，其 Pod 出站不受项目隔离限制。
 	TrustedDeploymentTargetIDs []string
-	// BuildEgress 是构建 Pod 的出站策略输入。
-	BuildEgress BuildEgressInput
-	// IngressMode：isolated 允许同项目空间互访；dependencies 只放行服务引用声明的来源与同一部署配置的副本之间。
-	IngressMode string
 	// DeploymentTargetIDs 是项目空间全部部署配置；Dependencies 为目标部署配置到其服务引用来源的映射。
 	DeploymentTargetIDs []string
-	Dependencies        map[string][]string
 	// InternalTargetIDs 是“内部服务”部署配置，其 Pod 不接受网关流量。
 	InternalTargetIDs []string
-	// EgressMode：internet 放行公网；allowlist 只放行 EgressAllowlist；none 只允许同项目空间与集群 DNS。
-	EgressMode      string
-	EgressAllowlist []EgressAllowRule
+	EgressAllowlist   []EgressAllowRule
 	// EgressExceptions 是管理员授权给本项目空间的集群级出站例外，始终生效，不受项目出站模式影响。
 	EgressExceptions []EgressException
-	// SharedIngress 是本项目空间作为提供方已生效的跨项目共享：部署配置 ID 到可访问它的使用方 Namespace。
-	SharedIngress map[string][]string
 	// SharedEgress 是本项目空间作为使用方已生效的跨项目共享，不受项目出站模式影响。
 	SharedEgress []SharedService
+	// BuildEgress 是构建 Pod 的出站策略输入。
+	BuildEgress BuildEgressInput
 }
 
 // SharedService 是另一个项目空间共享给本项目空间的部署配置。
@@ -114,9 +114,9 @@ const (
 
 // BuildEgressInput 描述构建 Pod 出站：受限模式只放行集群 DNS、公网 80/443 和管理员放行的私网镜像站。
 type BuildEgressInput struct {
-	Permissive   bool
 	PrivateCIDRs []string
 	PrivatePorts []int
+	Permissive   bool
 }
 
 func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networkingv1.NetworkPolicy, error) {

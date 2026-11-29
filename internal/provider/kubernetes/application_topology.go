@@ -48,10 +48,10 @@ type ApplicationTopologySnapshot struct {
 }
 
 type applicationWorkload struct {
+	template corev1.PodTemplateSpec
 	kind     string
 	name     string
 	nodeID   string
-	template corev1.PodTemplateSpec
 }
 
 func (c *Client) BuildApplicationTopology(ctx context.Context, options ApplicationTopologyOptions) (ApplicationTopologySnapshot, error) {
@@ -112,11 +112,11 @@ func (c *Client) BuildApplicationTopology(ctx context.Context, options Applicati
 	}
 	for i := range deployments.Items {
 		item := &deployments.Items[i]
-		workloads = append(workloads, applicationWorkload{"Deployment", item.Name, addSnapshot(deploymentSnapshot(*item)), item.Spec.Template})
+		workloads = append(workloads, applicationWorkload{kind: "Deployment", name: item.Name, nodeID: addSnapshot(deploymentSnapshot(*item)), template: item.Spec.Template})
 	}
 	for i := range statefulSets.Items {
 		item := &statefulSets.Items[i]
-		workloads = append(workloads, applicationWorkload{"StatefulSet", item.Name, addSnapshot(statefulSetSnapshot(*item)), item.Spec.Template})
+		workloads = append(workloads, applicationWorkload{kind: "StatefulSet", name: item.Name, nodeID: addSnapshot(statefulSetSnapshot(*item)), template: item.Spec.Template})
 	}
 	for i := range services.Items {
 		addSnapshot(serviceSnapshot(services.Items[i]))

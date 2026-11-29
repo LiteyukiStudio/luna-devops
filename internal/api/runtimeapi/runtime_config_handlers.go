@@ -322,25 +322,25 @@ type runtimeConfigFileInput struct {
 
 type projectRuntimeConfigSetInput struct {
 	Name                 string                            `json:"name" binding:"required"`
-	EnvironmentVariables []runtimeEnvironmentVariableInput `json:"environmentVariables"`
 	ConfigFiles          string                            `json:"configFiles"`
 	SecretFiles          string                            `json:"secretFiles"`
+	EnvironmentVariables []runtimeEnvironmentVariableInput `json:"environmentVariables"`
 	Enabled              bool                              `json:"enabled"`
 }
 
 type projectRuntimeConfigSetResponse struct {
+	CreatedAt                     time.Time                            `json:"createdAt"`
 	ID                            string                               `json:"id"`
 	ProjectID                     string                               `json:"projectId"`
 	Name                          string                               `json:"name"`
-	EnvironmentVariables          []runtimeEnvironmentVariableResponse `json:"environmentVariables"`
 	ConfigFiles                   string                               `json:"configFiles"`
-	SecretFilesSet                bool                                 `json:"secretFilesSet"`
-	Enabled                       bool                                 `json:"enabled"`
 	DeleteStatus                  string                               `json:"deleteStatus"`
 	DeleteMessage                 string                               `json:"deleteMessage"`
 	CreatedBy                     string                               `json:"createdBy"`
-	CreatedAt                     time.Time                            `json:"createdAt"`
+	EnvironmentVariables          []runtimeEnvironmentVariableResponse `json:"environmentVariables"`
 	AffectedDeploymentTargetCount int                                  `json:"affectedDeploymentTargetCount,omitempty"`
+	SecretFilesSet                bool                                 `json:"secretFilesSet"`
+	Enabled                       bool                                 `json:"enabled"`
 }
 
 func projectRuntimeConfigSetResponses(sets []model.ProjectRuntimeConfigSet) []projectRuntimeConfigSetResponse {

@@ -24,16 +24,15 @@ import (
 )
 
 type Runner struct {
-	db                             *gorm.DB
-	secrets                        secret.Store
-	deployRolloutTimeoutSeconds    int64
-	certManagerClusterIssuer       string
-	publicBaseURL                  string
-	buildExecutorImage             string
-	buildCacheEnabled              bool
-	buildJobTimeoutSeconds         int64
-	buildJobTTLSeconds             int64
 	dnsResolver                    dnsprovider.Resolver
+	volumeService                  volumeWorkerService
+	volumeTaskEnqueuer             volumeTaskEnqueuer
+	networkPolicyProbeEnqueuer     networkPolicyProbeEnqueuer
+	networkPolicyReconcileEnqueuer networkPolicyReconcileEnqueuer
+	notificationDeliveryEnqueuer   notification.DeliveryEnqueuer
+	aiAgent                        aiagent.Client
+	aiDeliveryDiagnosisEnqueuer    aiDeliveryDiagnosisEnqueuer
+	db                             *gorm.DB
 	taskClient                     *tasks.Client
 	runAutomaticRetention          func(context.Context, time.Time) error
 	namespaceFactory               func(kubeconfig string) (kubeprovider.NamespaceManager, error)
@@ -41,27 +40,28 @@ type Runner struct {
 	runtimeObserverFactory         func(ctx context.Context, target model.DeploymentTarget) (runtimeWorkloadObserver, error)
 	projectVolumeProviderFactory   func(context.Context, string) (kubeprovider.ProjectVolumeProvider, error)
 	volumeTransferProviderFactory  func(context.Context, string) (kubeprovider.VolumeTransferProvider, error)
-	volumeService                  volumeWorkerService
-	volumeTaskEnqueuer             volumeTaskEnqueuer
-	networkPolicyProbeEnqueuer     networkPolicyProbeEnqueuer
-	networkPolicyReconcileEnqueuer networkPolicyReconcileEnqueuer
-	volumeTransferJobImage         string
-	volumeTransferMaxBytes         int64
 	workerMetrics                  *observability.WorkerMetrics
 	personalEmailSender            func(context.Context, string, notification.RenderedMessage) (notification.SendResult, error)
 	personalEmailCooldown          func(context.Context, *gorm.DB) (time.Duration, error)
 	enqueueEmailDigest             func(context.Context, tasks.NotificationEmailDigestPayload) (*asynq.TaskInfo, error)
-	notificationDeliveryEnqueuer   notification.DeliveryEnqueuer
-	aiAgent                        aiagent.Client
-	aiAgentAvailable               bool
+	internalAutoHealHTTPClient     *http.Client
+	runtimeDiagnosisAsyncWG        *sync.WaitGroup
+	certManagerClusterIssuer       string
+	publicBaseURL                  string
+	buildExecutorImage             string
+	volumeTransferJobImage         string
 	internalAPIBaseURL             string
 	aiServiceToken                 string
 	aiCallbackServiceToken         string
 	aiActorSigningKey              string
-	internalAutoHealHTTPClient     *http.Client
+	secrets                        secret.Store
+	deployRolloutTimeoutSeconds    int64
+	buildJobTimeoutSeconds         int64
+	buildJobTTLSeconds             int64
+	volumeTransferMaxBytes         int64
 	runtimeDiagnosisInlineTimeout  time.Duration
-	runtimeDiagnosisAsyncWG        *sync.WaitGroup
-	aiDeliveryDiagnosisEnqueuer    aiDeliveryDiagnosisEnqueuer
+	buildCacheEnabled              bool
+	aiAgentAvailable               bool
 }
 
 const (
@@ -70,19 +70,19 @@ const (
 )
 
 type Options struct {
-	DeployRolloutTimeoutSeconds int64
+	WorkerMetrics               *observability.WorkerMetrics
 	CertManagerClusterIssuer    string
 	PublicBaseURL               string
-	WorkerMetrics               *observability.WorkerMetrics
 	BuildExecutorImage          string
-	BuildCacheEnabled           bool
+	VolumeTransferJobImage      string
+	InternalAPIBaseURL          string
+	SecretCodec                 secret.Codec
+	AIAgent                     aiagent.Config
+	DeployRolloutTimeoutSeconds int64
 	BuildJobTimeoutSeconds      int64
 	BuildJobTTLSeconds          int64
-	VolumeTransferJobImage      string
 	VolumeTransferMaxBytes      int64
-	SecretCodec                 secret.Codec
-	InternalAPIBaseURL          string
-	AIAgent                     aiagent.Config
+	BuildCacheEnabled           bool
 }
 
 func Run(redisAddr string, db *gorm.DB, options Options) error {

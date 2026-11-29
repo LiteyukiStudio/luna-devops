@@ -19,15 +19,15 @@ type ImportRequest struct {
 	DisplayName      string
 	ClusterID        string
 	CapacityRequest  string
-	CapacityBytes    int64
 	StorageClassName string
 	AccessMode       string
 	VolumeMode       string
 	Format           string
 	Filename         string
-	ContentLength    int64
 	ActorID          string
 	IdempotencyKey   string
+	CapacityBytes    int64
+	ContentLength    int64
 }
 
 type ImportResult struct {
@@ -45,14 +45,14 @@ type ExportRequest struct {
 }
 
 type DownloadBinding struct {
+	Deadline  time.Time `json:"deadline"`
 	UserID    string    `json:"userId"`
 	SubjectID string    `json:"subjectId"`
-	Deadline  time.Time `json:"deadline"`
 }
 
 type DownloadAuthorization struct {
-	Ticket    string
 	ExpiresAt time.Time
+	Ticket    string
 }
 
 type Download struct {
@@ -61,11 +61,11 @@ type Download struct {
 }
 
 type StreamResult struct {
+	SHA256           string
+	DataSHA256       string
 	TransferredBytes int64
 	ProcessedFiles   int64
-	SHA256           string
 	LogicalBytes     int64
-	DataSHA256       string
 }
 
 type ExportStream interface {
@@ -83,12 +83,12 @@ type RuntimeStreamer interface {
 }
 
 type BlockManifest struct {
-	SchemaVersion   int       `json:"schemaVersion"`
+	ExportedAt      time.Time `json:"exportedAt"`
 	VolumeMode      string    `json:"volumeMode"`
 	Format          string    `json:"format"`
-	ExportedAt      time.Time `json:"exportedAt"`
-	LogicalBytes    int64     `json:"logicalBytes"`
-	FileCount       int64     `json:"fileCount"`
 	DataSHA256      string    `json:"dataSHA256"`
 	ConsistencyMode string    `json:"consistencyMode"`
+	SchemaVersion   int       `json:"schemaVersion"`
+	LogicalBytes    int64     `json:"logicalBytes"`
+	FileCount       int64     `json:"fileCount"`
 }

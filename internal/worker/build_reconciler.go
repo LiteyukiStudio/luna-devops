@@ -35,9 +35,9 @@ func (r *Runner) syncBuildJobStatus(ctx context.Context) {
 const buildQueueTimeoutFactor = 2
 
 type expiredBuildJob struct {
-	job  model.BuildJob
-	run  model.BuildRun
 	code string
+	run  model.BuildRun
+	job  model.BuildJob
 }
 
 // reclaimExpiredBuildJobs moves builds that exceeded their execution or queue

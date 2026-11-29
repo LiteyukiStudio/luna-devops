@@ -78,8 +78,8 @@ type Host interface {
 
 type Handler struct {
 	host        Host
-	secrets     secret.Store
 	oauthStates OAuthStateStore
+	secrets     secret.Store
 }
 
 // Handlers keeps the migrated receivers compact while exposing Handler as the

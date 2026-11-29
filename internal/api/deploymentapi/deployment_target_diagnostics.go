@@ -23,75 +23,75 @@ const (
 var deploymentDiagnosticsExcludedRouteDeleteStatuses = []string{"deleting", "deleted"}
 
 type deploymentTargetDiagnosticsResponse struct {
-	Target         deploymentTargetDiagnosticTarget        `json:"target"`
-	Pods           deploymentTargetDiagnosticPods          `json:"pods"`
-	Events         deploymentTargetDiagnosticEvents        `json:"events"`
 	RecentReleases []deploymentTargetDiagnosticReleaseItem `json:"recentReleases"`
 	AccessRoutes   []deploymentTargetDiagnosticRouteItem   `json:"accessRoutes"`
+	Pods           deploymentTargetDiagnosticPods          `json:"pods"`
+	Events         deploymentTargetDiagnosticEvents        `json:"events"`
+	Target         deploymentTargetDiagnosticTarget        `json:"target"`
 }
 
 type deploymentTargetDiagnosticTarget struct {
+	ObservedAt         *time.Time `json:"observedAt,omitempty"`
 	ID                 string     `json:"id"`
 	ProjectID          string     `json:"projectId"`
 	ApplicationID      string     `json:"applicationId"`
 	Name               string     `json:"name"`
 	Stage              string     `json:"stage"`
 	WorkloadType       string     `json:"workloadType"`
-	Enabled            bool       `json:"enabled"`
 	EffectiveClusterID string     `json:"effectiveClusterId,omitempty"`
 	ImageRef           string     `json:"imageRef,omitempty"`
+	Status             string     `json:"status"`
+	ObservationCode    string     `json:"observationCode,omitempty"`
 	ConfiguredReplicas int        `json:"configuredReplicas"`
 	DesiredReplicas    int32      `json:"desiredReplicas"`
 	ReadyReplicas      int32      `json:"readyReplicas"`
 	AvailableReplicas  int32      `json:"availableReplicas"`
 	UpdatedReplicas    int32      `json:"updatedReplicas"`
-	Status             string     `json:"status"`
-	ObservationCode    string     `json:"observationCode,omitempty"`
-	ObservedAt         *time.Time `json:"observedAt,omitempty"`
+	Enabled            bool       `json:"enabled"`
 }
 
 type deploymentTargetDiagnosticPods struct {
+	ObservedAt     time.Time                         `json:"observedAt"`
 	Status         string                            `json:"status"`
 	Code           string                            `json:"observationCode"`
-	ObservedAt     time.Time                         `json:"observedAt"`
+	Items          []kubeprovider.RuntimePodSnapshot `json:"items"`
 	Total          int                               `json:"total"`
 	UnhealthyCount int                               `json:"unhealthyCount"`
-	Items          []kubeprovider.RuntimePodSnapshot `json:"items"`
 }
 
 type deploymentTargetDiagnosticEvents struct {
+	ObservedAt   time.Time                                    `json:"observedAt"`
 	Status       string                                       `json:"status"`
 	Code         string                                       `json:"observationCode"`
-	ObservedAt   time.Time                                    `json:"observedAt"`
+	Items        []kubeprovider.DeploymentTargetEventSnapshot `json:"items"`
 	Total        int                                          `json:"total"`
 	WarningCount int                                          `json:"warningCount"`
-	Items        []kubeprovider.DeploymentTargetEventSnapshot `json:"items"`
 }
 
 type deploymentTargetDiagnosticReleaseItem struct {
+	CreatedAt   time.Time  `json:"createdAt"`
+	StartedAt   *time.Time `json:"startedAt,omitempty"`
+	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
 	ID          string     `json:"id"`
-	Revision    int        `json:"revision"`
 	Type        string     `json:"type"`
 	ImageRef    string     `json:"imageRef"`
 	Status      string     `json:"status"`
 	FailureCode string     `json:"failureCode,omitempty"`
 	Message     string     `json:"message,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	StartedAt   *time.Time `json:"startedAt,omitempty"`
-	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	Revision    int        `json:"revision"`
 }
 
 type deploymentTargetDiagnosticRouteItem struct {
 	ID                string `json:"id"`
 	Host              string `json:"host"`
 	Path              string `json:"path"`
-	ServicePort       int    `json:"servicePort"`
 	TLSMode           string `json:"tlsMode"`
-	Enabled           bool   `json:"enabled"`
 	Status            string `json:"status"`
 	ObservationCode   string `json:"observationCode,omitempty"`
 	CertificateStatus string `json:"certificateStatus,omitempty"`
 	AccessURL         string `json:"accessUrl,omitempty"`
+	ServicePort       int    `json:"servicePort"`
+	Enabled           bool   `json:"enabled"`
 }
 
 // GetDeploymentTargetDiagnostics aggregates point-in-time workload observation,

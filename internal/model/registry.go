@@ -6,6 +6,10 @@ import (
 )
 
 type ArtifactRegistry struct {
+	CreatedAt         time.Time      `json:"createdAt"`
+	UpdatedAt         time.Time      `json:"updatedAt"`
+	LastCheckedAt     *time.Time     `gorm:"-" json:"lastCheckedAt"`
+	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
 	ID                string         `gorm:"primaryKey" json:"id"`
 	Name              string         `gorm:"not null" json:"name"`
 	Provider          string         `gorm:"not null" json:"provider"`
@@ -13,21 +17,20 @@ type ArtifactRegistry struct {
 	Namespace         string         `json:"namespace"`
 	Scope             string         `gorm:"index;not null;default:global" json:"scope"`
 	OwnerRef          string         `gorm:"index" json:"ownerRef"`
-	ProjectIDs        []string       `gorm:"-" json:"projectIds"`
-	DefaultProjectIDs []string       `gorm:"-" json:"defaultProjectIds"`
 	CredentialRef     string         `json:"credentialRef"`
-	IsDefault         bool           `gorm:"not null;default:false" json:"isDefault"`
 	Capabilities      string         `json:"capabilities"`
 	Status            string         `gorm:"-" json:"status"`
 	ObservationCode   string         `gorm:"-" json:"observationCode"`
-	LastCheckedAt     *time.Time     `gorm:"-" json:"lastCheckedAt"`
 	CreatedBy         string         `gorm:"index" json:"createdBy"`
-	CreatedAt         time.Time      `json:"createdAt"`
-	UpdatedAt         time.Time      `json:"updatedAt"`
-	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
+	ProjectIDs        []string       `gorm:"-" json:"projectIds"`
+	DefaultProjectIDs []string       `gorm:"-" json:"defaultProjectIds"`
+	IsDefault         bool           `gorm:"not null;default:false" json:"isDefault"`
 }
 
 type RegistryCredential struct {
+	CreatedAt          time.Time      `json:"createdAt"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
+	DeletedAt          gorm.DeletedAt `gorm:"index" json:"-"`
 	ID                 string         `gorm:"primaryKey" json:"id"`
 	RegistryID         string         `gorm:"index;not null" json:"registryId"`
 	Name               string         `gorm:"not null" json:"name"`
@@ -37,13 +40,10 @@ type RegistryCredential struct {
 	Usage              string         `gorm:"not null;default:push-pull" json:"usage"`
 	Scope              string         `gorm:"index;not null;default:user" json:"scope"`
 	OwnerRef           string         `gorm:"index" json:"ownerRef"`
-	ProjectIDs         []string       `gorm:"-" json:"projectIds"`
 	RepositoryTemplate string         `gorm:"type:text;not null;default:''" json:"repositoryTemplate"`
 	TagTemplate        string         `gorm:"type:text;not null;default:''" json:"tagTemplate"`
 	CreatedBy          string         `gorm:"index" json:"createdBy"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	UpdatedAt          time.Time      `json:"updatedAt"`
-	DeletedAt          gorm.DeletedAt `gorm:"index" json:"-"`
+	ProjectIDs         []string       `gorm:"-" json:"projectIds"`
 }
 
 type ContainerImage struct {

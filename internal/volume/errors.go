@@ -56,9 +56,9 @@ var (
 // returns only the public message; raw dependency errors must not leak from
 // production API responses.
 type DomainError struct {
+	Cause   error
 	Code    string
 	Message string
-	Cause   error
 }
 
 func (err *DomainError) Error() string {

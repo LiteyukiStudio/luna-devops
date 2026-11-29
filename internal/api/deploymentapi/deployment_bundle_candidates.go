@@ -11,9 +11,9 @@ import (
 )
 
 type deploymentBundleCandidateQuery struct {
-	Pagination  paginationParams
 	Search      string
 	ID          string
+	Pagination  paginationParams
 	MatchSource bool
 }
 

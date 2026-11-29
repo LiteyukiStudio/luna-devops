@@ -28,19 +28,19 @@ type emailDigestView struct {
 	Range      string
 	CTA        string
 	URLLabel   string
-	Events     []emailDigestEventView
 	Footer     string
+	Events     []emailDigestEventView
 }
 
 type emailDigestEventView struct {
-	Number        int
 	Title         string
 	Severity      string
 	SeverityLabel string
 	Message       string
+	PrimaryURL    string
 	Fields        []emailDigestField
 	Details       []emailDigestField
-	PrimaryURL    string
+	Number        int
 }
 
 type emailDigestField struct {
@@ -130,8 +130,6 @@ type singleEventEmailView struct {
 	ScopeSubtitle string
 	SeverityLabel string
 	Message       string
-	Fields        []emailDigestField
-	Details       []emailDigestField
 	DiagTitle     string
 	DiagSnippet   string
 	PrimaryURL    string
@@ -139,6 +137,8 @@ type singleEventEmailView struct {
 	URLLabel      string
 	Footer        string
 	EventType     string
+	Fields        []emailDigestField
+	Details       []emailDigestField
 }
 
 // RenderEventEmail renders a single notification event as a responsive HTML +

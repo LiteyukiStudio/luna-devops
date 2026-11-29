@@ -14,19 +14,20 @@ import (
 )
 
 type Collector struct {
-	config     Config
-	discoverer RouteDiscoverer
-	reporter   Reporter
-	client     *http.Client
-	logger     *slog.Logger
-
-	mu          sync.RWMutex
-	routes      []RouteRef
 	routeLoaded time.Time
-	states      map[string]routeState
-	lastError   string
 	lastScrape  time.Time
 	lastReport  time.Time
+	discoverer  RouteDiscoverer
+	reporter    Reporter
+	client      *http.Client
+	logger      *slog.Logger
+
+	states    map[string]routeState
+	lastError string
+	routes    []RouteRef
+	config    Config
+
+	mu sync.RWMutex
 }
 
 func NewCollector(config Config, discoverer RouteDiscoverer, reporter Reporter, logger *slog.Logger) *Collector {

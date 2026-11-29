@@ -36,10 +36,10 @@ type systemComponentInstallInput struct {
 }
 
 type systemComponentInstallResponse struct {
-	Installation     model.SystemComponentInstallation `json:"installation"`
-	Application      model.Application                 `json:"application,omitempty"`
 	DeploymentTarget any                               `json:"deploymentTarget,omitempty"`
 	Release          *model.Release                    `json:"release,omitempty"`
+	Installation     model.SystemComponentInstallation `json:"installation"`
+	Application      model.Application                 `json:"application,omitempty"`
 }
 
 type systemComponentStatusResponse struct {
@@ -178,11 +178,11 @@ func hasReadySystemComponent(items []model.SystemComponentInstallation, componen
 }
 
 type systemComponentApplicationPlan struct {
+	Release          *model.Release
 	Installation     model.SystemComponentInstallation
 	Application      model.Application
-	DeploymentTarget model.DeploymentTarget
-	Release          *model.Release
 	SecretValue      model.SecretValue
+	DeploymentTarget model.DeploymentTarget
 }
 
 func (h *Handlers) systemComponentApplicationPlan(ctx *gin.Context, user model.User, project model.Project, cluster model.RuntimeCluster, template appstore.Template, componentID string, mode string, configJSON string, apiBaseURL string, traefikMetricsURL string, reportToken string, imageOverride string, provisionAccess bool) (systemComponentApplicationPlan, bool) {

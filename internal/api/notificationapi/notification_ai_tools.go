@@ -32,10 +32,10 @@ func (h *Handler) RegisterAITools(reg *aitool.Registry) {
 }
 
 type ruleChannelTargetPatchInput struct {
+	ClearCc *bool    `json:"clearCc,omitempty" desc:"显式清空该渠道抄送列表"`
 	Channel string   `json:"channel" desc:"目标 SMTP 渠道 ID 或名称"`
 	To      []string `json:"to,omitempty" desc:"收件人邮箱列表"`
 	Cc      []string `json:"cc,omitempty" desc:"抄送邮箱列表"`
-	ClearCc *bool    `json:"clearCc,omitempty" desc:"显式清空该渠道抄送列表"`
 }
 
 func (h *Handler) aiActor(tc *aitool.ToolContext) (model.User, error) {

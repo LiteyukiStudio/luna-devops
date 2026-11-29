@@ -44,14 +44,13 @@ type buildListVariableSetsInput struct {
 }
 
 type buildGetScopedEnvInput struct {
+	Target      *string `json:"target,omitempty" desc:"scope=deployment 时必填；支持 targetId、stage 或唯一名称"`
 	Scope       string  `json:"scope" enum:"application|deployment" desc:"必填，作用域：application（应用级）或 deployment（部署目标级）"`
 	Project     string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application string  `json:"application" desc:"必填，应用 ID、identifier 或唯一名称"`
-	Target      *string `json:"target,omitempty" desc:"scope=deployment 时必填；支持 targetId、stage 或唯一名称"`
 }
 
 type buildListRunsInput struct {
-	Project      string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application  *string `json:"application,omitempty" desc:"可选，应用 ID、identifier 或唯一名称"`
 	Target       *string `json:"target,omitempty" desc:"可选，传入 application 时支持 targetId/stage/name；未传 application 时支持 targetId 或公开 stage"`
 	Status       *string `json:"status,omitempty" enum:"queued|running|succeeded|failed|canceled|timeout" desc:"可选，按构建状态过滤"`
@@ -62,35 +61,39 @@ type buildListRunsInput struct {
 	SortOrder    *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page         *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码，默认 1"`
 	PageSize     *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数，默认 20，最大 50"`
+	Project      string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 }
 
 type buildGetRunInput struct {
-	Project      string `json:"project" desc:"必填，项目 ID 或 identifier"`
-	BuildRunID   string `json:"buildRunId" desc:"必填，构建记录 ID（bldr_xxx）"`
 	IncludeLogs  *bool  `json:"includeLogs,omitempty" default:"true" desc:"是否自动聚合关联 BuildJob 的构建日志尾部及 HookRun 状态摘要，默认 true"`
 	LogTailBytes *int   `json:"logTailBytes,omitempty" min:"256" max:"32768" default:"8192" desc:"构建日志尾部最大字节数（UTF-8 字符边界截断），默认 8192，上限 32768"`
+	Project      string `json:"project" desc:"必填，项目 ID 或 identifier"`
+	BuildRunID   string `json:"buildRunId" desc:"必填，构建记录 ID（bldr_xxx）"`
 }
 
 type adminGetGlobalBuildEnvInput struct{}
 
 type aiBuildVariableSetOutput struct {
+	CreatedAt           time.Time         `json:"createdAt"`
+	Variables           map[string]string `json:"variables"`
+	Secrets             map[string]bool   `json:"secrets"`
 	ID                  string            `json:"id"`
 	Name                string            `json:"name"`
 	Scope               string            `json:"scope"`
 	OwnerRef            string            `json:"ownerRef"`
+	CreatedBy           string            `json:"createdBy"`
 	ProjectIDs          []string          `json:"projectIds"`
-	Variables           map[string]string `json:"variables"`
+	SecretKeys          []string          `json:"secretKeys"`
 	VariableCount       int               `json:"variableCount"`
 	CanInspectVariables bool              `json:"canInspectVariables"`
-	SecretKeys          []string          `json:"secretKeys"`
-	Secrets             map[string]bool   `json:"secrets"`
 	Enabled             bool              `json:"enabled"`
-	CreatedBy           string            `json:"createdBy"`
-	CreatedAt           time.Time         `json:"createdAt"`
 }
 
 // aiHookRunSummary omits HookRun.ScriptSnapshot (up to 64KB) per catalog spec line 490.
 type aiHookRunSummary struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	StartedAt          *time.Time `json:"startedAt"`
+	FinishedAt         *time.Time `json:"finishedAt"`
 	ID                 string     `json:"id"`
 	HookConfigID       string     `json:"hookConfigId"`
 	BuildRunID         string     `json:"buildRunId"`
@@ -102,13 +105,10 @@ type aiHookRunSummary struct {
 	Status             string     `json:"status"`
 	Shell              string     `json:"shell"`
 	ImageRef           string     `json:"imageRef"`
-	TimeoutSeconds     int        `json:"timeoutSeconds"`
 	FailurePolicy      string     `json:"failurePolicy"`
-	ExitCode           int        `json:"exitCode"`
 	Message            string     `json:"message"`
-	StartedAt          *time.Time `json:"startedAt"`
-	FinishedAt         *time.Time `json:"finishedAt"`
-	CreatedAt          time.Time  `json:"createdAt"`
+	TimeoutSeconds     int        `json:"timeoutSeconds"`
+	ExitCode           int        `json:"exitCode"`
 }
 
 func (h *Handler) registerBuildReadAITools(reg *aitool.Registry) {

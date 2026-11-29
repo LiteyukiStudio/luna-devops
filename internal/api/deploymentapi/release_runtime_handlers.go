@@ -188,17 +188,17 @@ func (h *Handlers) AuthorizeReleaseRuntimeTerminal(ctx *gin.Context) {
 }
 
 type runtimeTerminalEndpoint struct {
-	resourceKind         string
 	reference            any
 	client               *kubeprovider.Client
+	authorizationAllowed func(context.Context, model.User) bool
+	resourceKind         string
 	namespace            string
-	target               model.DeploymentTarget
 	pod                  string
 	preferredReleaseID   string
 	auditAction          string
 	auditAuthorizeAction string
 	auditResourceID      string
-	authorizationAllowed func(context.Context, model.User) bool
+	target               model.DeploymentTarget
 }
 
 type runtimeTerminalEndpointResolver func(*gin.Context, model.Project) (runtimeTerminalEndpoint, bool)

@@ -24,19 +24,18 @@ import (
 )
 
 type opsWebSearchInput struct {
-	Query string `json:"query" required:"true" min:"1" max:"300" desc:"搜索关键词（1..300 字符；自动拦截含凭据 URL 或敏感词查询）"`
 	Limit *int   `json:"limit,omitempty" min:"1" max:"10" default:"5" desc:"返回搜索结果条数上限（默认 5，范围 1..10）"`
+	Query string `json:"query" required:"true" min:"1" max:"300" desc:"搜索关键词（1..300 字符；自动拦截含凭据 URL 或敏感词查询）"`
 }
 
 type opsWebFetchInput struct {
-	URL           string `json:"url" required:"true" min:"1" max:"2048" format:"uri" desc:"待抓取的公开 http(s):// URL（禁止内网、元数据地址与内嵌凭据）"`
 	MaxCharacters *int   `json:"maxCharacters,omitempty" min:"1" max:"50000" default:"20000" desc:"按 Unicode 字符数截断正文长度（默认 20000，上限 50000）"`
+	URL           string `json:"url" required:"true" min:"1" max:"2048" format:"uri" desc:"待抓取的公开 http(s):// URL（禁止内网、元数据地址与内嵌凭据）"`
 }
 
 type adminListAIModelsInput struct{}
 
 type adminInspectAgentObservabilityInput struct {
-	View           string  `json:"view" required:"true" enum:"overview|conversations|turns|tools|tool_calls|conversation_detail|trace_detail" desc:"AI 可观测性查询视图"`
 	Range          *string `json:"range,omitempty" enum:"1h|6h|24h|7d|30d|1y" default:"1h" desc:"时间范围窗口（默认 1h）"`
 	Search         *string `json:"search,omitempty" desc:"按关键词过滤对话、Turn 或工具摘要"`
 	OperationID    *string `json:"operationId,omitempty" desc:"view=tool_calls 时必填，指定工具 operationId"`
@@ -46,6 +45,7 @@ type adminInspectAgentObservabilityInput struct {
 	SortOrder      *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向（默认 desc）"`
 	Page           *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码（>=1）"`
 	PageSize       *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（默认 20，上限 50）"`
+	View           string  `json:"view" required:"true" enum:"overview|conversations|turns|tools|tool_calls|conversation_detail|trace_detail" desc:"AI 可观测性查询视图"`
 }
 
 type adminSaveAIModelInput struct {
@@ -64,11 +64,11 @@ type adminDeleteAIModelInput struct {
 }
 
 type adminTestAIIntegrationInput struct {
-	Target   string  `json:"target" required:"true" enum:"ai_provider|observability_source" desc:"连通性探测目标类型"`
 	Source   *string `json:"source,omitempty" enum:"prometheus|loki|tempo" desc:"target=observability_source 时必填的数据源类型"`
 	URL      *string `json:"url,omitempty" desc:"target=observability_source 时可选临时探测地址；省略时回退读取系统已存配置"`
 	Token    *string `json:"token,omitempty" sensitive:"true" desc:"target=observability_source 时可选临时访问令牌；省略时回退读取系统已存令牌"`
 	TenantID *string `json:"tenantId,omitempty" desc:"target=observability_source 时可选多租户 X-Scope-OrgID；省略时回退读取系统已存配置"`
+	Target   string  `json:"target" required:"true" enum:"ai_provider|observability_source" desc:"连通性探测目标类型"`
 }
 
 type aiModelTargetLock struct {

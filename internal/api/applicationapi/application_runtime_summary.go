@@ -20,38 +20,38 @@ const applicationRuntimeNotDeployed = "not-deployed"
 // part in Status and replica totals; disabled or never deployed targets are
 // listed with their own status but never affect application health.
 type applicationDeploymentSummary struct {
+	Status          string                               `json:"status"`
+	Targets         []applicationDeploymentTargetSummary `json:"targets"`
 	TargetCount     int                                  `json:"targetCount"`
 	DesiredReplicas int32                                `json:"desiredReplicas"`
 	ReadyReplicas   int32                                `json:"readyReplicas"`
-	Status          string                               `json:"status"`
-	Targets         []applicationDeploymentTargetSummary `json:"targets"`
 }
 
 type applicationDeploymentTargetSummary struct {
+	CurrentRelease  *applicationCurrentRelease `json:"currentRelease,omitempty"`
 	ID              string                     `json:"id"`
 	Stage           string                     `json:"stage"`
-	Enabled         bool                       `json:"enabled"`
-	Deployed        bool                       `json:"deployed"`
-	DesiredReplicas int32                      `json:"desiredReplicas"`
-	ReadyReplicas   int32                      `json:"readyReplicas"`
 	Status          string                     `json:"status"`
 	ObservationCode string                     `json:"observationCode,omitempty"`
-	CurrentRelease  *applicationCurrentRelease `json:"currentRelease,omitempty"`
+	DesiredReplicas int32                      `json:"desiredReplicas"`
+	ReadyReplicas   int32                      `json:"readyReplicas"`
+	Enabled         bool                       `json:"enabled"`
+	Deployed        bool                       `json:"deployed"`
 }
 
 // applicationCurrentRelease 是应用最近一次成功发布的工作流结果，不代表 Kubernetes 当前实时状态。
 type applicationCurrentRelease struct {
+	DeployedAt         time.Time `json:"deployedAt"`
 	ID                 string    `json:"id"`
 	DeploymentTargetID string    `json:"deploymentTargetId"`
 	ImageRef           string    `json:"imageRef"`
-	DeployedAt         time.Time `json:"deployedAt"`
 }
 
 type applicationListItemResponse struct {
+	CurrentRelease *applicationCurrentRelease `json:"currentRelease,omitempty"`
 	model.Application
-	DeploymentSummary applicationDeploymentSummary `json:"deploymentSummary"`
 	PrimaryAccessURL  string                       `json:"primaryAccessUrl,omitempty"`
-	CurrentRelease    *applicationCurrentRelease   `json:"currentRelease,omitempty"`
+	DeploymentSummary applicationDeploymentSummary `json:"deploymentSummary"`
 }
 
 const releaseStatusSucceeded = "succeeded"

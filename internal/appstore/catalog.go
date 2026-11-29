@@ -51,31 +51,31 @@ type Template struct {
 	Icon               string `json:"icon"`
 	OfficialWebsite    string `json:"officialWebsite"`
 	OfficialRepository string `json:"officialRepository"`
-	PopularityWeight   int    `json:"popularityWeight"`
-	// Featured 标记应用市场“推荐”分区展示的模板，只给少数确有推荐意义的模板设置。
-	Featured bool   `json:"featured"`
-	Version  string `json:"version"`
-	Workload
+	Version            string `json:"version"`
 	// Components 声明多组件模板；第一个组件是入口组件。声明后模板自身不再携带单容器 Workload。
 	Components []Component       `json:"components"`
 	Values     []ValueDefinition `json:"values"`
+	Workload
+	PopularityWeight int `json:"popularityWeight"`
+	// Featured 标记应用市场“推荐”分区展示的模板，只给少数确有推荐意义的模板设置。
+	Featured bool `json:"featured"`
 }
 
 // Workload 是模板中一个容器化应用的运行定义，单组件模板和多组件模板的每个组件共用。
 type Workload struct {
+	Env              map[string]string `json:"env"`
+	SecretEnv        map[string]string `json:"secretEnv"`
 	Image            string            `json:"image"`
-	ServicePort      int               `json:"servicePort"`
-	DefaultReplicas  int               `json:"defaultReplicas"`
 	DefaultCPU       string            `json:"defaultCPU"`
 	DefaultMemory    string            `json:"defaultMemory"`
 	ContainerCommand string            `json:"containerCommand"`
 	ContainerArgs    string            `json:"containerArgs"`
 	FSGroup          string            `json:"fsGroup"`
 	DataVolumes      []DataVolume      `json:"dataVolumes"`
-	Env              map[string]string `json:"env"`
-	SecretEnv        map[string]string `json:"secretEnv"`
 	ConfigFiles      []ConfigFile      `json:"configFiles"`
 	SecretFiles      []ConfigFile      `json:"secretFiles"`
+	ServicePort      int               `json:"servicePort"`
+	DefaultReplicas  int               `json:"defaultReplicas"`
 }
 
 // Component 是多组件模板中的一个独立应用，例如主应用前后端或它依赖的数据库。
@@ -86,12 +86,12 @@ type Component struct {
 }
 
 type DataVolume struct {
+	EmptyDir    *EmptyDirSpec `json:"emptyDir,omitempty"`
 	LogicalName string        `json:"logicalName"`
 	SourceType  string        `json:"sourceType"`
 	MountPath   string        `json:"mountPath,omitempty"`
 	DevicePath  string        `json:"devicePath,omitempty"`
 	ReadOnly    bool          `json:"readOnly,omitempty"`
-	EmptyDir    *EmptyDirSpec `json:"emptyDir,omitempty"`
 }
 
 type EmptyDirSpec struct {

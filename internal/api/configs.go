@@ -27,9 +27,9 @@ import (
 type configDefinition struct {
 	Key     string   `json:"key"`
 	Type    string   `json:"type"`
-	Public  bool     `json:"public"`
 	Default string   `json:"default"`
 	Options []string `json:"options,omitempty"`
+	Public  bool     `json:"public"`
 }
 
 type configDefinitionResponse struct {
@@ -37,9 +37,9 @@ type configDefinitionResponse struct {
 	LabelKey       string   `json:"labelKey"`
 	DescriptionKey string   `json:"descriptionKey"`
 	Type           string   `json:"type"`
-	Public         bool     `json:"public"`
 	Default        string   `json:"default"`
 	Options        []string `json:"options,omitempty"`
+	Public         bool     `json:"public"`
 }
 
 var configDefinitions = []configDefinition{
@@ -253,9 +253,9 @@ var configDefinitions = []configDefinition{
 }
 
 type configCache struct {
-	mu     sync.RWMutex
 	values map[string]string
 	db     *gorm.DB
+	mu     sync.RWMutex
 }
 
 func newConfigCache(db *gorm.DB) *configCache {

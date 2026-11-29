@@ -19,8 +19,8 @@ const (
 var stableErrorCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$`)
 
 type Error struct {
-	Code  string
 	cause error
+	Code  string
 }
 
 func (err *Error) Error() string {

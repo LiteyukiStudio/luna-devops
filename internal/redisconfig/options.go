@@ -12,12 +12,12 @@ import (
 
 // Options is the shared Redis connection configuration used by go-redis and Asynq.
 type Options struct {
+	TLSConfig *tls.Config
 	Network   string
 	Addr      string
 	Username  string
 	Password  string
 	DB        int
-	TLSConfig *tls.Config
 }
 
 // Parse converts the canonical REDIS_ADDR URI into the shared client options.

@@ -18,15 +18,15 @@ const ResourcePolicyAnnotation = "luna.devops/resource-policy"
 // summed over the same container set, so usage, request floor and limit are
 // directly comparable.
 type PodTemplateResources struct {
+	// Policy is the render-time cluster policy; nil when the workload was
+	// rendered before the policy annotation existed.
+	Policy             *resourcepolicy.Policy
 	CPURequestMilli    int64
 	MemoryRequestBytes int64
 	// CPULimitMilli and MemoryLimitBytes are 0 when any container omits the
 	// limit, because the Pod as a whole is then unbounded for that resource.
 	CPULimitMilli    int64
 	MemoryLimitBytes int64
-	// Policy is the render-time cluster policy; nil when the workload was
-	// rendered before the policy annotation existed.
-	Policy *resourcepolicy.Policy
 }
 
 // EncodeResourcePolicyAnnotation serializes a resource policy for the Pod

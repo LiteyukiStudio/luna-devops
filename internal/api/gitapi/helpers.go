@@ -89,12 +89,12 @@ type gitWebhookPushPayload struct {
 	CommitSHA         string
 	SourceBranch      string
 	SourceTag         string
-	Deleted           bool
 	SourceAuthorName  string
 	SourceAuthorEmail string
 	CommitMessage     string
 	TriggeredByName   string
 	TriggeredByEmail  string
+	Deleted           bool
 }
 
 func parseGitWebhookPushPayload(header http.Header, body []byte) (gitWebhookPushPayload, bool) {
@@ -595,10 +595,10 @@ type gitProviderInput struct {
 	BaseURL      string   `json:"baseUrl"`
 	Scope        string   `json:"scope"`
 	OwnerRef     string   `json:"ownerRef"`
-	ProjectIDs   []string `json:"projectIds"`
 	AuthType     string   `json:"authType"`
 	ClientID     string   `json:"clientId"`
 	ClientSecret string   `json:"clientSecret"`
+	ProjectIDs   []string `json:"projectIds"`
 	Enabled      bool     `json:"enabled"`
 }
 
@@ -616,17 +616,16 @@ type gitAccountInput struct {
 }
 
 type repositoryBindingInput struct {
+	AutoConfigureWebhook *bool  `json:"autoConfigureWebhook"`
 	ApplicationID        string `json:"applicationId" binding:"required"`
 	GitAccountID         string `json:"gitAccountId" binding:"required"`
 	Owner                string `json:"owner" binding:"required"`
 	Repo                 string `json:"repo" binding:"required"`
 	CloneURL             string `json:"cloneUrl"`
 	DefaultBranch        string `json:"defaultBranch"`
-	AutoConfigureWebhook *bool  `json:"autoConfigureWebhook"`
 }
 
 type repositoryBindingResponse struct {
-	model.RepositoryBinding
 	WebhookCallbackURL string `json:"webhookCallbackUrl"`
 	ProviderName       string `json:"providerName"`
 	ProviderType       string `json:"providerType"`
@@ -634,4 +633,5 @@ type repositoryBindingResponse struct {
 	AccountOwnerEmail  string `json:"accountOwnerEmail"`
 	AccountOwnerName   string `json:"accountOwnerName"`
 	ApplicationName    string `json:"applicationName"`
+	model.RepositoryBinding
 }

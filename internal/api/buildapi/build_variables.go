@@ -278,28 +278,28 @@ func (h *Handlers) buildVariableSetAccessible(user model.User, projectID string,
 }
 
 type buildVariableSetInput struct {
+	Variables  map[string]string `json:"variables"`
+	Secrets    map[string]string `json:"secrets"`
 	Name       string            `json:"name" binding:"required"`
 	Scope      string            `json:"scope"`
 	OwnerRef   string            `json:"ownerRef"`
 	ProjectIDs []string          `json:"projectIds"`
-	Variables  map[string]string `json:"variables"`
-	Secrets    map[string]string `json:"secrets"`
 	Enabled    bool              `json:"enabled"`
 }
 
 type buildVariableSetResponse struct {
+	CreatedAt           time.Time       `json:"createdAt"`
+	Secrets             map[string]bool `json:"secrets"`
 	ID                  string          `json:"id"`
 	Name                string          `json:"name"`
 	Scope               string          `json:"scope"`
 	OwnerRef            string          `json:"ownerRef"`
-	ProjectIDs          []string        `json:"projectIds"`
 	Variables           string          `json:"variables"`
+	CreatedBy           string          `json:"createdBy"`
+	ProjectIDs          []string        `json:"projectIds"`
 	VariableCount       int             `json:"variableCount"`
 	CanInspectVariables bool            `json:"canInspectVariables"`
-	Secrets             map[string]bool `json:"secrets"`
 	Enabled             bool            `json:"enabled"`
-	CreatedBy           string          `json:"createdBy"`
-	CreatedAt           time.Time       `json:"createdAt"`
 }
 
 func (h *Handlers) buildVariableSetResponsesForUser(user model.User, sets []model.BuildVariableSet, ctx context.Context) ([]buildVariableSetResponse, error) {

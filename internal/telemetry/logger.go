@@ -38,11 +38,11 @@ const (
 
 type processLoggerOptions struct {
 	Writer      io.Writer
-	IsTerminal  bool
-	IsContainer bool
 	Format      string
 	Color       string
 	Level       string
+	IsTerminal  bool
+	IsContainer bool
 	NoColor     bool
 }
 
@@ -212,10 +212,10 @@ func (h *fanoutHandler) WithGroup(name string) slog.Handler {
 type consoleHandler struct {
 	writer io.Writer
 	level  slog.Leveler
-	color  bool
+	mu     *sync.Mutex
 	attrs  []slog.Attr
 	groups []string
-	mu     *sync.Mutex
+	color  bool
 }
 
 func newConsoleHandler(writer io.Writer, level slog.Leveler, color bool) slog.Handler {

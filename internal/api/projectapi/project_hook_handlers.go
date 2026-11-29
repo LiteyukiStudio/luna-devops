@@ -271,6 +271,6 @@ type projectHookConfigInput struct {
 	Name           string `json:"name" binding:"required"`
 	Script         string `json:"script" binding:"required"`
 	Shell          string `json:"shell"`
-	TimeoutSeconds int    `json:"timeoutSeconds"`
 	FailurePolicy  string `json:"failurePolicy"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
 }

@@ -44,10 +44,10 @@ type ServiceConfig struct {
 // Runtime owns the process-wide OpenTelemetry providers. A runtime is active
 // only when the startup configuration contains an OTLP endpoint.
 type Runtime struct {
-	active         bool
 	loggerProvider *sdklog.LoggerProvider
 	meterProvider  *sdkmetric.MeterProvider
 	tracerProvider *sdktrace.TracerProvider
+	active         bool
 }
 
 func (r *Runtime) Active() bool { return r != nil && r.active }

@@ -25,7 +25,7 @@ type ToolContext struct {
 	Gin                   *gin.Context
 	Recorder              *httptest.ResponseRecorder
 	DB                    *gorm.DB
-	User                  model.User
+	ResponseHeaders       http.Header
 	SessionID             string
 	ConversationID        string
 	ConversationProjectID string
@@ -33,8 +33,8 @@ type ToolContext struct {
 	ToolCallID            string
 	IdempotencyKey        string
 	InputMode             string
+	User                  model.User
 	LockedPayload         json.RawMessage
-	ResponseHeaders       http.Header
 }
 
 func NewToolContext(

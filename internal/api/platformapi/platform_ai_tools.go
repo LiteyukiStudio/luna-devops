@@ -21,9 +21,9 @@ import (
 type opsSearchGlobalInput struct {
 	Query            *string  `json:"query,omitempty" min:"1" max:"160" desc:"搜索关键词（1..160 字符）；省略时仅返回工作台 Dashboard 概览与实时集群/制品库就绪状态"`
 	Visibility       *string  `json:"visibility,omitempty" enum:"related|all" default:"related" desc:"可见性范围：related（默认，本人相关项目）或 all（仅平台管理员在全局会话下可用）"`
-	Types            []string `json:"types,omitempty" enum:"project|application|deployment_target|gateway_route|repository_binding|project_volume|runtime_config_set|build_variable_set|notification_channel|runtime_cluster|artifact_registry|build_run|release|user" desc:"限定检索的资源类型数组"`
 	LimitPerType     *int     `json:"limitPerType,omitempty" min:"1" max:"20" default:"6" desc:"每类资源返回条数上限（默认 6，上限 20）"`
 	IncludeDashboard *bool    `json:"includeDashboard,omitempty" default:"false" desc:"传入 query 时是否同时附带 Dashboard 概览"`
+	Types            []string `json:"types,omitempty" enum:"project|application|deployment_target|gateway_route|repository_binding|project_volume|runtime_config_set|build_variable_set|notification_channel|runtime_cluster|artifact_registry|build_run|release|user" desc:"限定检索的资源类型数组"`
 }
 
 type opsListEventsInput struct {
@@ -47,21 +47,21 @@ type opsListEventsInput struct {
 }
 
 type adminPreviewDataRetentionInput struct {
-	Datasets []string `json:"datasets,omitempty" enum:"platform_events|notification_deliveries|build_logs|release_logs|hook_run_logs|expired_auth_data|runtime_observations|billing_records|ai_run_events" desc:"待预览清理条数的数据集列表；省略时仅返回 9 类可清理数据集定义目录"`
 	StartAt  *string  `json:"startAt,omitempty" desc:"RFC3339 起始时间（传 datasets 时必填）"`
 	EndAt    *string  `json:"endAt,omitempty" desc:"RFC3339 结束时间（传 datasets 时必填，须晚于 startAt）"`
+	Datasets []string `json:"datasets,omitempty" enum:"platform_events|notification_deliveries|build_logs|release_logs|hook_run_logs|expired_auth_data|runtime_observations|billing_records|ai_run_events" desc:"待预览清理条数的数据集列表；省略时仅返回 9 类可清理数据集定义目录"`
 }
 
 type adminExecuteDataRetentionCleanupInput struct {
-	Datasets []string `json:"datasets" required:"true" min:"1" enum:"platform_events|notification_deliveries|build_logs|release_logs|hook_run_logs|expired_auth_data|runtime_observations|billing_records|ai_run_events" desc:"待执行不可逆历史清理的数据集列表"`
 	StartAt  string   `json:"startAt" required:"true" desc:"RFC3339 起始时间"`
 	EndAt    string   `json:"endAt" required:"true" desc:"RFC3339 结束时间（须晚于 startAt）"`
+	Datasets []string `json:"datasets" required:"true" min:"1" enum:"platform_events|notification_deliveries|build_logs|release_logs|hook_run_logs|expired_auth_data|runtime_observations|billing_records|ai_run_events" desc:"待执行不可逆历史清理的数据集列表"`
 }
 
 type dataRetentionLockedPayload struct {
-	Datasets []string `json:"datasets"`
 	StartAt  string   `json:"startAt"`
 	EndAt    string   `json:"endAt"`
+	Datasets []string `json:"datasets"`
 }
 
 func (h *Handler) RegisterAITools(reg *aitool.Registry) {

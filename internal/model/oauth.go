@@ -17,8 +17,11 @@ const (
 )
 
 type OAuthApplication struct {
-	ID                      string     `gorm:"primaryKey" json:"id"`
+	CreatedAt               time.Time  `json:"createdAt"`
+	UpdatedAt               time.Time  `json:"updatedAt"`
 	OwnerUserID             *string    `gorm:"index" json:"ownerUserId,omitempty"`
+	RevokedAt               *time.Time `gorm:"index" json:"revokedAt"`
+	ID                      string     `gorm:"primaryKey" json:"id"`
 	Name                    string     `gorm:"not null" json:"name"`
 	Description             string     `json:"description"`
 	HomepageURL             string     `json:"homepageUrl"`
@@ -31,9 +34,6 @@ type OAuthApplication struct {
 	RedirectURIs            string     `gorm:"type:text;not null" json:"-"`
 	AllowedScopes           string     `gorm:"type:text;not null" json:"allowedScopes"`
 	AccessTokenLifetimeDays int        `gorm:"not null;default:30" json:"accessTokenLifetimeDays"`
-	RevokedAt               *time.Time `gorm:"index" json:"revokedAt"`
-	CreatedAt               time.Time  `json:"createdAt"`
-	UpdatedAt               time.Time  `json:"updatedAt"`
 }
 
 func (a OAuthApplication) EffectiveTokenEndpointAuthMethod() string {
@@ -51,35 +51,40 @@ func (a OAuthApplication) IsPublicClient() bool {
 func (OAuthApplication) TableName() string { return "oauth_applications" }
 
 type OAuthGrant struct {
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+	RevokedAt     *time.Time `gorm:"index" json:"revokedAt"`
 	ID            string     `gorm:"primaryKey" json:"id"`
 	ApplicationID string     `gorm:"index;not null" json:"applicationId"`
 	UserID        string     `gorm:"index;not null" json:"userId"`
 	Scope         string     `gorm:"type:text;not null" json:"scope"`
-	RevokedAt     *time.Time `gorm:"index" json:"revokedAt"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
 }
 
 func (OAuthGrant) TableName() string { return "oauth_grants" }
 
 type OAuthAuthorizationCode struct {
+	ExpiresAt           time.Time  `gorm:"index;not null" json:"expiresAt"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	GrantID             *string    `gorm:"index" json:"grantId,omitempty"`
+	ConsumedAt          *time.Time `gorm:"index" json:"-"`
 	ID                  string     `gorm:"primaryKey" json:"id"`
 	ApplicationID       string     `gorm:"index;not null" json:"applicationId"`
-	GrantID             *string    `gorm:"index" json:"grantId,omitempty"`
 	UserID              string     `gorm:"index;not null" json:"userId"`
 	CodeHash            string     `gorm:"uniqueIndex;not null" json:"-"`
 	RedirectURI         string     `gorm:"type:text;not null" json:"-"`
 	Scope               string     `gorm:"type:text;not null" json:"scope"`
 	CodeChallenge       string     `gorm:"not null" json:"-"`
 	CodeChallengeMethod string     `gorm:"not null" json:"-"`
-	ExpiresAt           time.Time  `gorm:"index;not null" json:"expiresAt"`
-	ConsumedAt          *time.Time `gorm:"index" json:"-"`
-	CreatedAt           time.Time  `json:"createdAt"`
 }
 
 func (OAuthAuthorizationCode) TableName() string { return "oauth_authorization_codes" }
 
 type OAuthRefreshToken struct {
+	ExpiresAt     time.Time  `gorm:"index;not null" json:"expiresAt"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+	ConsumedAt    *time.Time `gorm:"index" json:"-"`
+	RevokedAt     *time.Time `gorm:"index" json:"-"`
 	ID            string     `gorm:"primaryKey" json:"id"`
 	ApplicationID string     `gorm:"index;not null" json:"applicationId"`
 	GrantID       string     `gorm:"index;not null" json:"grantId"`
@@ -87,11 +92,6 @@ type OAuthRefreshToken struct {
 	UserID        string     `gorm:"index;not null" json:"userId"`
 	TokenHash     string     `gorm:"uniqueIndex;not null" json:"-"`
 	Scope         string     `gorm:"type:text;not null" json:"scope"`
-	ExpiresAt     time.Time  `gorm:"index;not null" json:"expiresAt"`
-	ConsumedAt    *time.Time `gorm:"index" json:"-"`
-	RevokedAt     *time.Time `gorm:"index" json:"-"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
 }
 
 func (OAuthRefreshToken) TableName() string { return "oauth_refresh_tokens" }

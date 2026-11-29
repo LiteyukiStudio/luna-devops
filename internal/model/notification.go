@@ -7,28 +7,31 @@ import (
 )
 
 type NotificationChannel struct {
+	CreatedAt          time.Time      `json:"createdAt"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
+	LastDeliveredAt    *time.Time     `gorm:"-" json:"lastDeliveredAt"`
+	DeletedAt          gorm.DeletedAt `gorm:"index" json:"-"`
 	ID                 string         `gorm:"primaryKey" json:"id"`
 	Scope              string         `gorm:"index:idx_notification_channels_scope_owner_ref;not null;default:'global'" json:"scope"`
 	OwnerRef           string         `gorm:"index:idx_notification_channels_scope_owner_ref;not null;default:''" json:"ownerRef"`
 	ProjectID          string         `gorm:"index;not null;default:''" json:"projectId"`
-	ProjectIDs         []string       `gorm:"-" json:"projectIds,omitempty"`
 	OwnerUserID        string         `gorm:"index;not null;default:''" json:"ownerUserId"`
 	PresetID           string         `gorm:"not null;default:''" json:"presetId"`
 	Name               string         `gorm:"not null" json:"name"`
 	AdapterKind        string         `gorm:"index;not null" json:"adapterKind"`
 	ConfigJSON         string         `gorm:"type:jsonb;not null;default:'{}'" json:"configJson"`
 	SecretRefsJSON     string         `gorm:"type:jsonb;not null;default:'{}'" json:"-"`
-	Enabled            bool           `gorm:"not null;default:true" json:"enabled"`
 	LastDeliveryStatus string         `gorm:"-" json:"lastDeliveryStatus"`
 	LastDeliveryError  string         `gorm:"-" json:"lastDeliveryError"`
-	LastDeliveredAt    *time.Time     `gorm:"-" json:"lastDeliveredAt"`
 	CreatedBy          string         `json:"createdBy"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	UpdatedAt          time.Time      `json:"updatedAt"`
-	DeletedAt          gorm.DeletedAt `gorm:"index" json:"-"`
+	ProjectIDs         []string       `gorm:"-" json:"projectIds,omitempty"`
+	Enabled            bool           `gorm:"not null;default:true" json:"enabled"`
 }
 
 type NotificationTemplate struct {
+	CreatedAt        time.Time      `json:"createdAt"`
+	UpdatedAt        time.Time      `json:"updatedAt"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 	ID               string         `gorm:"primaryKey" json:"id"`
 	ProjectID        string         `gorm:"index;not null;default:''" json:"projectId"`
 	Name             string         `gorm:"not null" json:"name"`
@@ -38,14 +41,14 @@ type NotificationTemplate struct {
 	SubjectTemplate  string         `gorm:"type:text;not null;default:''" json:"subjectTemplate"`
 	BodyTemplate     string         `gorm:"type:text;not null;default:''" json:"bodyTemplate"`
 	JSONBodyTemplate string         `gorm:"type:text;not null;default:''" json:"jsonBodyTemplate"`
-	Enabled          bool           `gorm:"not null;default:true" json:"enabled"`
 	CreatedBy        string         `json:"createdBy"`
-	CreatedAt        time.Time      `json:"createdAt"`
-	UpdatedAt        time.Time      `json:"updatedAt"`
-	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+	Enabled          bool           `gorm:"not null;default:true" json:"enabled"`
 }
 
 type NotificationRule struct {
+	CreatedAt             time.Time      `json:"createdAt"`
+	UpdatedAt             time.Time      `json:"updatedAt"`
+	DeletedAt             gorm.DeletedAt `gorm:"index" json:"-"`
 	ID                    string         `gorm:"primaryKey" json:"id"`
 	ProjectID             string         `gorm:"index;not null;default:''" json:"projectId"`
 	Name                  string         `gorm:"not null" json:"name"`
@@ -56,17 +59,19 @@ type NotificationRule struct {
 	TemplateID            string         `gorm:"index;not null;default:''" json:"templateId"`
 	Locale                string         `gorm:"not null;default:''" json:"locale"`
 	TimeZone              string         `gorm:"not null;default:'Asia/Shanghai'" json:"timeZone"`
+	CreatedBy             string         `json:"createdBy"`
 	RemindIntervalMinutes int            `gorm:"not null;default:60" json:"remindIntervalMinutes"`
 	MaxReminders          int            `gorm:"not null;default:3" json:"maxReminders"`
 	NotifyOnRecovery      bool           `gorm:"not null;default:true" json:"notifyOnRecovery"`
 	Enabled               bool           `gorm:"not null;default:true" json:"enabled"`
-	CreatedBy             string         `json:"createdBy"`
-	CreatedAt             time.Time      `json:"createdAt"`
-	UpdatedAt             time.Time      `json:"updatedAt"`
-	DeletedAt             gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 type NotificationDelivery struct {
+	QueuedAt           time.Time  `json:"queuedAt"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	StartedAt          *time.Time `json:"startedAt"`
+	FinishedAt         *time.Time `json:"finishedAt"`
 	ID                 string     `gorm:"primaryKey" json:"id"`
 	ProjectID          string     `gorm:"index;not null;default:''" json:"projectId"`
 	RecipientUserID    string     `gorm:"index;not null;default:'';uniqueIndex:idx_notification_deliveries_event_channel_recipient" json:"recipientUserId"`
@@ -86,22 +91,17 @@ type NotificationDelivery struct {
 	Traceparent        string     `gorm:"type:text;not null;default:''" json:"-"`
 	Tracestate         string     `gorm:"type:text;not null;default:''" json:"-"`
 	Status             string     `gorm:"index;not null;default:pending" json:"status"`
-	AttemptCount       int        `gorm:"not null;default:0" json:"attemptCount"`
-	DurationMillis     int64      `gorm:"not null;default:0" json:"durationMillis"`
 	ErrorMessage       string     `gorm:"type:text;not null;default:''" json:"errorMessage"`
 	RequestSnapshot    string     `gorm:"type:jsonb;not null;default:'{}'" json:"requestSnapshot"`
 	ResponseSnippet    string     `gorm:"type:text;not null;default:''" json:"responseSnippet"`
-	QueuedAt           time.Time  `json:"queuedAt"`
-	StartedAt          *time.Time `json:"startedAt"`
-	FinishedAt         *time.Time `json:"finishedAt"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
+	AttemptCount       int        `gorm:"not null;default:0" json:"attemptCount"`
+	DurationMillis     int64      `gorm:"not null;default:0" json:"durationMillis"`
 }
 
 type UserNotificationPreference struct {
-	UserID         string    `gorm:"primaryKey" json:"userId"`
-	EmailEnabled   bool      `gorm:"not null;default:true" json:"emailEnabled"`
-	EventTypesJSON string    `gorm:"type:jsonb;not null;default:'[\"build.failed\",\"release.failed\",\"hook.failed\",\"gateway.apply_failed\",\"certificate.failed\",\"certificate.expired\"]'" json:"eventTypesJson"`
 	CreatedAt      time.Time `json:"createdAt"`
 	UpdatedAt      time.Time `json:"updatedAt"`
+	UserID         string    `gorm:"primaryKey" json:"userId"`
+	EventTypesJSON string    `gorm:"type:jsonb;not null;default:'[\"build.failed\",\"release.failed\",\"hook.failed\",\"gateway.apply_failed\",\"certificate.failed\",\"certificate.expired\"]'" json:"eventTypesJson"`
+	EmailEnabled   bool      `gorm:"not null;default:true" json:"emailEnabled"`
 }

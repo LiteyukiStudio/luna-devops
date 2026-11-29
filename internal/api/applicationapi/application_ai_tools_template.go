@@ -41,9 +41,6 @@ type deliveryGetTemplateInput struct {
 }
 
 type deliveryInstallTemplateInput struct {
-	Project               string            `json:"project" desc:"项目 ID 或 identifier"`
-	Template              string            `json:"template" desc:"租户应用模板 ID 或 slug"`
-	Stage                 string            `json:"stage" enum:"dev|test|staging|prod" desc:"目标部署阶段"`
 	ApplicationName       *string           `json:"applicationName,omitempty" desc:"应用显示名称（省略默认使用模板名称）"`
 	ApplicationIdentifier *string           `json:"applicationIdentifier,omitempty" desc:"应用唯一英文标识（省略自动生成；多组件下作为组件标识前缀）"`
 	Cluster               *string           `json:"cluster,omitempty" desc:"目标运行集群 ID 或名称（省略使用项目默认集群）"`
@@ -52,15 +49,18 @@ type deliveryInstallTemplateInput struct {
 	ProjectVolume         *string           `json:"projectVolume,omitempty" desc:"单组件模板需挂载持久化卷时传入 ProjectVolume ID 或 displayName（与 componentVolumes 互斥）"`
 	ComponentVolumes      map[string]string `json:"componentVolumes,omitempty" desc:"多组件模板按 components[].key 映射各组件独立 ProjectVolume ID 或 displayName"`
 	InstallNow            *bool             `json:"installNow,omitempty" default:"true" desc:"是否立即创建并投递首个 Release"`
+	Project               string            `json:"project" desc:"项目 ID 或 identifier"`
+	Template              string            `json:"template" desc:"租户应用模板 ID 或 slug"`
+	Stage                 string            `json:"stage" enum:"dev|test|staging|prod" desc:"目标部署阶段"`
 }
 
 type installTemplateLockedPayload struct {
+	ComponentVolumeIDs        map[string]string `json:"componentVolumeIds,omitempty"`
 	ProjectID                 string            `json:"projectId"`
 	TemplateID                string            `json:"templateId"`
 	ClusterID                 string            `json:"clusterId"`
 	BaseApplicationIdentifier string            `json:"baseApplicationIdentifier"`
 	ProjectVolumeID           string            `json:"projectVolumeId,omitempty"`
-	ComponentVolumeIDs        map[string]string `json:"componentVolumeIds,omitempty"`
 }
 
 type aiInstalledComponentSummary struct {
@@ -785,8 +785,6 @@ type aiPlatformTemplateComponentSummary struct {
 	Key             string                `json:"key"`
 	Name            string                `json:"name"`
 	Image           string                `json:"image"`
-	ServicePort     int                   `json:"servicePort"`
-	DefaultReplicas int                   `json:"defaultReplicas"`
 	DefaultCPU      string                `json:"defaultCPU"`
 	DefaultMemory   string                `json:"defaultMemory"`
 	DataVolumes     []appstore.DataVolume `json:"dataVolumes"`
@@ -795,9 +793,13 @@ type aiPlatformTemplateComponentSummary struct {
 	ConfigFilePaths []string              `json:"configFilePaths"`
 	SecretFilePaths []string              `json:"secretFilePaths"`
 	Dependencies    []string              `json:"dependencies"`
+	ServicePort     int                   `json:"servicePort"`
+	DefaultReplicas int                   `json:"defaultReplicas"`
 }
 
 type aiPlatformAppTemplateSummaryItem struct {
+	CreatedAt          time.Time                            `json:"createdAt"`
+	UpdatedAt          time.Time                            `json:"updatedAt"`
 	ID                 string                               `json:"id"`
 	Slug               string                               `json:"slug"`
 	Name               string                               `json:"name"`
@@ -805,20 +807,15 @@ type aiPlatformAppTemplateSummaryItem struct {
 	Category           string                               `json:"category"`
 	Icon               string                               `json:"icon"`
 	Version            string                               `json:"version"`
-	IsMultiComponent   bool                                 `json:"isMultiComponent"`
-	Enabled            bool                                 `json:"enabled"`
-	Featured           bool                                 `json:"featured"`
-	PopularityWeight   int                                  `json:"popularityWeight"`
 	OfficialWebsite    string                               `json:"officialWebsite"`
 	OfficialRepository string                               `json:"officialRepository"`
 	Image              string                               `json:"image"`
-	ServicePort        int                                  `json:"servicePort"`
-	DefaultReplicas    int                                  `json:"defaultReplicas"`
 	DefaultCPU         string                               `json:"defaultCPU"`
 	DefaultMemory      string                               `json:"defaultMemory"`
 	ContainerCommand   string                               `json:"containerCommand"`
 	ContainerArgs      string                               `json:"containerArgs"`
 	FSGroup            string                               `json:"fsGroup"`
+	CreatedBy          string                               `json:"createdBy"`
 	DataVolumes        []appstore.DataVolume                `json:"dataVolumes"`
 	EnvKeys            []string                             `json:"envKeys"`
 	SecretEnvKeys      []string                             `json:"secretEnvKeys"`
@@ -826,9 +823,12 @@ type aiPlatformAppTemplateSummaryItem struct {
 	SecretFilePaths    []string                             `json:"secretFilePaths"`
 	Components         []aiPlatformTemplateComponentSummary `json:"components"`
 	Values             []appTemplateValueResponse           `json:"values"`
-	CreatedBy          string                               `json:"createdBy"`
-	CreatedAt          time.Time                            `json:"createdAt"`
-	UpdatedAt          time.Time                            `json:"updatedAt"`
+	PopularityWeight   int                                  `json:"popularityWeight"`
+	ServicePort        int                                  `json:"servicePort"`
+	DefaultReplicas    int                                  `json:"defaultReplicas"`
+	IsMultiComponent   bool                                 `json:"isMultiComponent"`
+	Enabled            bool                                 `json:"enabled"`
+	Featured           bool                                 `json:"featured"`
 }
 
 func sortedMapKeys(m map[string]string) []string {
@@ -923,12 +923,12 @@ type aiPlatformTemplateEmptyDirPatch struct {
 }
 
 type aiPlatformTemplateDataVolumePatch struct {
-	LogicalName string                           `json:"logicalName" desc:"逻辑卷名"`
-	SourceType  string                           `json:"sourceType" enum:"projectVolume|emptyDir" desc:"数据卷来源类型"`
 	MountPath   *string                          `json:"mountPath,omitempty" desc:"Filesystem 模式挂载路径"`
 	DevicePath  *string                          `json:"devicePath,omitempty" desc:"Block 模式设备路径"`
 	ReadOnly    *bool                            `json:"readOnly,omitempty" desc:"是否只读挂载"`
 	EmptyDir    *aiPlatformTemplateEmptyDirPatch `json:"emptyDir,omitempty" desc:"EmptyDir 配置"`
+	LogicalName string                           `json:"logicalName" desc:"逻辑卷名"`
+	SourceType  string                           `json:"sourceType" enum:"projectVolume|emptyDir" desc:"数据卷来源类型"`
 }
 
 type aiPlatformTemplateWorkloadPatch struct {
@@ -956,13 +956,12 @@ type aiPlatformTemplateWorkloadPatch struct {
 }
 
 type aiPlatformTemplateComponentPatch struct {
-	Key      string                           `json:"key" pattern:"^[a-z][a-z0-9]*$" desc:"组件唯一标识（首元素为入口组件）"`
 	Name     *string                          `json:"name,omitempty" desc:"组件显示名称"`
 	Workload *aiPlatformTemplateWorkloadPatch `json:"workload,omitempty" desc:"组件工作负载定义或增量补丁"`
+	Key      string                           `json:"key" pattern:"^[a-z][a-z0-9]*$" desc:"组件唯一标识（首元素为入口组件）"`
 }
 
 type aiPlatformTemplateValuePatch struct {
-	Key          string  `json:"key" desc:"参数键名"`
 	Label        *string `json:"label,omitempty" desc:"参数标签名"`
 	Description  *string `json:"description,omitempty" desc:"参数说明"`
 	Default      *string `json:"default,omitempty" desc:"默认值（secret=true 时禁止设置明文默认值）"`
@@ -970,6 +969,7 @@ type aiPlatformTemplateValuePatch struct {
 	Required     *bool   `json:"required,omitempty" desc:"是否必填"`
 	Secret       *bool   `json:"secret,omitempty" desc:"是否为敏感参数"`
 	AutoGenerate *bool   `json:"autoGenerate,omitempty" desc:"省略时是否自动生成随机密钥"`
+	Key          string  `json:"key" desc:"参数键名"`
 }
 
 type adminSavePlatformAppTemplateInput struct {

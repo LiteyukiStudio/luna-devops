@@ -19,20 +19,20 @@ const (
 )
 
 type ExecutionFlow struct {
-	ContentCaptured  bool                     `json:"contentCaptured"`
 	InitialContext   *ExecutionInitialContext `json:"initialContext,omitempty"`
 	PayloadBreakdown *PayloadBreakdown        `json:"payloadBreakdown,omitempty"`
 	Nodes            []ExecutionFlowNode      `json:"nodes"`
+	ContentCaptured  bool                     `json:"contentCaptured"`
 }
 
 type ExecutionInitialContext struct {
-	SystemInstructions string         `json:"systemInstructions,omitempty"`
 	PageContext        map[string]any `json:"pageContext,omitempty"`
-	HistoryTurnCount   int            `json:"historyTurnCount"`
+	SystemInstructions string         `json:"systemInstructions,omitempty"`
 	CompactedSummary   string         `json:"compactedSummary,omitempty"`
+	CompressionOutcome string         `json:"compressionOutcome,omitempty"`
 	HistoryMessages    []FlowMessage  `json:"historyMessages"`
 	InitialTools       []string       `json:"initialTools"`
-	CompressionOutcome string         `json:"compressionOutcome,omitempty"`
+	HistoryTurnCount   int            `json:"historyTurnCount"`
 }
 
 type PayloadBreakdown struct {
@@ -45,20 +45,20 @@ type PayloadBreakdown struct {
 }
 
 type FlowMessage struct {
+	ToolResult any            `json:"toolResult,omitempty"`
+	TurnIndex  *int           `json:"turnIndex,omitempty"`
 	Role       string         `json:"role"`
 	Text       string         `json:"text,omitempty"`
 	Reasoning  string         `json:"reasoning,omitempty"`
-	ToolCalls  []FlowToolCall `json:"toolCalls,omitempty"`
 	ToolCallID string         `json:"toolCallId,omitempty"`
 	ToolName   string         `json:"toolName,omitempty"`
-	ToolResult any            `json:"toolResult,omitempty"`
-	TurnIndex  *int           `json:"turnIndex,omitempty"`
+	ToolCalls  []FlowToolCall `json:"toolCalls,omitempty"`
 }
 
 type FlowToolCall struct {
+	Arguments map[string]any `json:"arguments"`
 	ID        string         `json:"id,omitempty"`
 	Name      string         `json:"name"`
-	Arguments map[string]any `json:"arguments"`
 }
 
 type FlowKVPreview struct {
@@ -70,54 +70,54 @@ type FlowIOPreview struct {
 	Role      string          `json:"role,omitempty"`
 	Text      string          `json:"text,omitempty"`
 	Reasoning string          `json:"reasoning,omitempty"`
+	ErrorCode string          `json:"errorCode,omitempty"`
 	ToolNames []string        `json:"toolNames,omitempty"`
 	KVItems   []FlowKVPreview `json:"kvItems,omitempty"`
-	ErrorCode string          `json:"errorCode,omitempty"`
 	ItemCount int             `json:"itemCount,omitempty"`
 }
 
 type ExecutionFlowNode struct {
+	ToolResult         any            `json:"toolResult,omitempty"`
+	InputTokens        *int64         `json:"inputTokens,omitempty"`
+	OutputTokens       *int64         `json:"outputTokens,omitempty"`
+	CacheReadTokens    *int64         `json:"cacheReadInputTokens,omitempty"`
+	ReasoningTokens    *int64         `json:"reasoningOutputTokens,omitempty"`
+	OutputMessage      *FlowMessage   `json:"outputMessage,omitempty"`
+	ToolArguments      map[string]any `json:"toolArguments,omitempty"`
 	SpanID             string         `json:"spanId"`
 	ParentNodeID       string         `json:"parentNodeId"`
-	Depth              int            `json:"depth"`
 	Kind               string         `json:"kind"`
-	StepIndex          int            `json:"stepIndex,omitempty"`
 	Purpose            string         `json:"purpose,omitempty"`
 	Name               string         `json:"name"`
 	SpanName           string         `json:"spanName"`
 	Status             string         `json:"status"`
 	StartTimeNanos     string         `json:"startTimeUnixNano"`
-	StartOffsetMS      float64        `json:"startOffsetMs"`
-	DurationMS         float64        `json:"durationMs"`
-	InputTokens        *int64         `json:"inputTokens,omitempty"`
-	OutputTokens       *int64         `json:"outputTokens,omitempty"`
-	CacheReadTokens    *int64         `json:"cacheReadInputTokens,omitempty"`
-	ReasoningTokens    *int64         `json:"reasoningOutputTokens,omitempty"`
-	Compacted          bool           `json:"compacted,omitempty"`
 	FinishReason       string         `json:"finishReason,omitempty"`
-	InputPreview       FlowIOPreview  `json:"inputPreview"`
-	OutputPreview      FlowIOPreview  `json:"outputPreview"`
-	OmittedPrefixCount int            `json:"omittedPrefixCount,omitempty"`
+	ToolCallID         string         `json:"toolCallId,omitempty"`
 	DeltaMessages      []FlowMessage  `json:"deltaMessages,omitempty"`
-	OutputMessage      *FlowMessage   `json:"outputMessage,omitempty"`
 	ToolNames          []string       `json:"toolNames,omitempty"`
 	AddedTools         []string       `json:"addedTools,omitempty"`
 	RemovedTools       []string       `json:"removedTools,omitempty"`
-	ToolCallID         string         `json:"toolCallId,omitempty"`
-	ToolArguments      map[string]any `json:"toolArguments,omitempty"`
-	ToolResult         any            `json:"toolResult,omitempty"`
+	InputPreview       FlowIOPreview  `json:"inputPreview"`
+	OutputPreview      FlowIOPreview  `json:"outputPreview"`
+	Depth              int            `json:"depth"`
+	StepIndex          int            `json:"stepIndex,omitempty"`
+	StartOffsetMS      float64        `json:"startOffsetMs"`
+	DurationMS         float64        `json:"durationMs"`
+	OmittedPrefixCount int            `json:"omittedPrefixCount,omitempty"`
 	PayloadBytes       int64          `json:"payloadBytes,omitempty"`
+	Compacted          bool           `json:"compacted,omitempty"`
 }
 
 type parsedInputMessage struct {
+	pageContext         map[string]any
 	rawSignature        string
+	summaryBody         string
+	message             FlowMessage
 	rawBytes            int64
 	isSummary           bool
 	isSummaryAck        bool
-	summaryBody         string
 	isCanonicalTurnUser bool
-	pageContext         map[string]any
-	message             FlowMessage
 }
 
 func BuildExecutionFlow(spans []TraceSpan, traceCtx *TraceContext) *ExecutionFlow {

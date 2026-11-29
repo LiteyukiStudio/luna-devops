@@ -21,9 +21,9 @@ type adminGetSystemConfigsInput struct {
 }
 
 type systemConfigSecretAction struct {
-	Key       string  `json:"key" required:"true" enum:"ai.provider.api_key|ai.web.proxy_pool|ai.observability.prometheus_token|ai.observability.loki_token|ai.observability.tempo_token" desc:"平台加密密钥配置键名"`
 	Operation *string `json:"operation,omitempty" enum:"set|clear" default:"set" desc:"密钥操作类型：set（默认，写入新密钥）或 clear（清除已存密钥）"`
 	Value     *string `json:"value,omitempty" sensitive:"true" desc:"operation=set 时必填的新密钥明文（writeOnly，绝不回显）"`
+	Key       string  `json:"key" required:"true" enum:"ai.provider.api_key|ai.web.proxy_pool|ai.observability.prometheus_token|ai.observability.loki_token|ai.observability.tempo_token" desc:"平台加密密钥配置键名"`
 }
 
 type adminUpdateSystemConfigsInput struct {
@@ -33,13 +33,13 @@ type adminUpdateSystemConfigsInput struct {
 }
 
 type systemConfigItemView struct {
-	Key       string   `json:"key"`
-	Type      string   `json:"type"`
-	Public    bool     `json:"public"`
-	Default   string   `json:"default,omitempty"`
-	Options   []string `json:"options,omitempty"`
 	Value     *string  `json:"value,omitempty"`
 	SecretSet *bool    `json:"secretSet,omitempty"`
+	Key       string   `json:"key"`
+	Type      string   `json:"type"`
+	Default   string   `json:"default,omitempty"`
+	Options   []string `json:"options,omitempty"`
+	Public    bool     `json:"public"`
 }
 
 var nonClearableStringConfigKeys = map[string]bool{

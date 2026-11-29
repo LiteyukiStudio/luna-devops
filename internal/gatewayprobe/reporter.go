@@ -19,9 +19,9 @@ type Reporter interface {
 }
 
 type APIReporter struct {
+	client  *http.Client
 	baseURL string
 	token   string
-	client  *http.Client
 }
 
 func NewAPIReporter(baseURL string, token string, timeout time.Duration) *APIReporter {
@@ -86,8 +86,8 @@ func (r *APIReporter) Report(ctx context.Context, window RouteUsageWindow) error
 
 type gatewayTrafficPayload struct {
 	RouteID       string `json:"routeId"`
-	ResponseBytes int64  `json:"responseBytes"`
-	RequestCount  int64  `json:"requestCount"`
 	PeriodStart   string `json:"periodStart"`
 	PeriodEnd     string `json:"periodEnd"`
+	ResponseBytes int64  `json:"responseBytes"`
+	RequestCount  int64  `json:"requestCount"`
 }

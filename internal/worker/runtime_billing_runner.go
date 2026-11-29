@@ -33,13 +33,13 @@ const (
 )
 
 type clusterObservationTarget struct {
-	target  model.DeploymentTarget
 	project model.Project
+	target  model.DeploymentTarget
 }
 
 type clusterObservationGroup struct {
-	cluster model.RuntimeCluster
 	targets []clusterObservationTarget
+	cluster model.RuntimeCluster
 }
 
 type runtimeContainerCursorKey struct {
@@ -843,10 +843,10 @@ type runtimeAggregation struct {
 	cpuBilled, memoryBilled   decimal.Decimal
 	cpuRequest, memoryRequest decimal.Decimal
 	cpuActual, memoryActual   decimal.Decimal
+	policySnapshots           []runtimePolicySnapshot
 	sampleCount               int
 	metricsSampleCount        int
 	observedSeconds           int64
-	policySnapshots           []runtimePolicySnapshot
 }
 
 func aggregateRuntimeObservations(window hourlyWindow, observations []model.RuntimeObservation) (runtimeAggregation, bool) {

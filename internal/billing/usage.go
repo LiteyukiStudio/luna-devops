@@ -28,55 +28,55 @@ const (
 )
 
 type BuildUsageInput struct {
+	FinishedAt       time.Time
 	Run              model.BuildRun
 	Job              model.BuildJob
 	DeploymentTarget model.DeploymentTarget
-	FinishedAt       time.Time
 }
 
 type RuntimeAggregatedUsageInput struct {
+	PeriodStart                   time.Time
+	PeriodEnd                     time.Time
 	Context                       context.Context
+	ClusterResourcePolicySnapshot any
 	ProjectID                     string
 	ApplicationID                 string
 	DeploymentTargetID            string
 	Stage                         string
-	PeriodStart                   time.Time
-	PeriodEnd                     time.Time
 	CPUCoreHours                  decimal.Decimal
 	MemoryGiBHours                decimal.Decimal
 	CPURequestFloorCoreHours      decimal.Decimal
 	MemoryRequestFloorGiBHours    decimal.Decimal
 	CPUActualObservedCoreHours    decimal.Decimal
 	MemoryActualObservedGiBHours  decimal.Decimal
+	ActorID                       string
 	SampleCount                   int
 	MetricsSampleCount            int
 	ObservedDurationSeconds       int64
 	ExpectedDurationSeconds       int64
-	ClusterResourcePolicySnapshot any
-	ActorID                       string
 }
 
 type ProjectVolumeStorageUsageInput struct {
-	Volume                model.ProjectVolume
-	ObservedCapacityBytes int64
 	PeriodStart           time.Time
 	PeriodEnd             time.Time
 	ActorID               string
+	Volume                model.ProjectVolume
+	ObservedCapacityBytes int64
 }
 
 type VolumeTransferUsageInput struct {
-	Transfer  model.VolumeTransfer
 	SettledAt time.Time
 	ActorID   string
+	Transfer  model.VolumeTransfer
 }
 
 type GatewayTrafficUsageInput struct {
-	Route         model.GatewayRoute
-	ResponseBytes int64
-	RequestCount  int64
 	PeriodStart   time.Time
 	PeriodEnd     time.Time
 	ActorID       string
+	Route         model.GatewayRoute
+	ResponseBytes int64
+	RequestCount  int64
 }
 
 func (s Service) SettleBuildRun(input BuildUsageInput) error {

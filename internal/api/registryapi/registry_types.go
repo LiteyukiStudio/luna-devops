@@ -177,11 +177,13 @@ type artifactRegistryInput struct {
 	Scope        string   `json:"scope"`
 	OwnerRef     string   `json:"ownerRef"`
 	ProjectIDs   []string `json:"projectIds"`
-	IsDefault    bool     `json:"isDefault"`
 	Capabilities []string `json:"capabilities"`
+	IsDefault    bool     `json:"isDefault"`
 }
 
 type artifactRegistryOutput struct {
+	CreatedAt         time.Time  `json:"createdAt"`
+	LastCheckedAt     *time.Time `json:"lastCheckedAt"`
 	ID                string     `json:"id"`
 	Name              string     `json:"name"`
 	Provider          string     `json:"provider"`
@@ -189,17 +191,15 @@ type artifactRegistryOutput struct {
 	Namespace         string     `json:"namespace"`
 	Scope             string     `json:"scope"`
 	OwnerRef          string     `json:"ownerRef"`
-	ProjectIDs        []string   `json:"projectIds"`
-	DefaultProjectIDs []string   `json:"defaultProjectIds"`
-	CredentialSet     bool       `json:"credentialSet"`
-	IsDefault         bool       `json:"isDefault"`
-	Capabilities      []string   `json:"capabilities"`
 	Status            string     `json:"status"`
 	ObservationCode   string     `json:"observationCode"`
-	LastCheckedAt     *time.Time `json:"lastCheckedAt"`
-	CanManage         bool       `json:"canManage"`
 	CreatedBy         string     `json:"createdBy"`
-	CreatedAt         time.Time  `json:"createdAt"`
+	ProjectIDs        []string   `json:"projectIds"`
+	DefaultProjectIDs []string   `json:"defaultProjectIds"`
+	Capabilities      []string   `json:"capabilities"`
+	CredentialSet     bool       `json:"credentialSet"`
+	IsDefault         bool       `json:"isDefault"`
+	CanManage         bool       `json:"canManage"`
 }
 
 type registryCredentialInput struct {
@@ -209,12 +209,13 @@ type registryCredentialInput struct {
 	Token              string   `json:"token"`
 	Usage              string   `json:"usage"`
 	Scope              string   `json:"scope"`
-	ProjectIDs         []string `json:"projectIds"`
 	RepositoryTemplate string   `json:"repositoryTemplate"`
 	TagTemplate        string   `json:"tagTemplate"`
+	ProjectIDs         []string `json:"projectIds"`
 }
 
 type registryCredentialOutput struct {
+	CreatedAt          time.Time `json:"createdAt"`
 	ID                 string    `json:"id"`
 	RegistryID         string    `json:"registryId"`
 	Name               string    `json:"name"`
@@ -222,13 +223,12 @@ type registryCredentialOutput struct {
 	Usage              string    `json:"usage"`
 	Scope              string    `json:"scope"`
 	OwnerRef           string    `json:"ownerRef"`
-	ProjectIDs         []string  `json:"projectIds"`
 	RepositoryTemplate string    `json:"repositoryTemplate"`
 	TagTemplate        string    `json:"tagTemplate"`
+	ProjectIDs         []string  `json:"projectIds"`
 	PasswordSet        bool      `json:"passwordSet"`
 	TokenSet           bool      `json:"tokenSet"`
 	CanManage          bool      `json:"canManage"`
-	CreatedAt          time.Time `json:"createdAt"`
 }
 
 type registryImageTemplateDefaultOutput struct {
@@ -251,8 +251,8 @@ type containerImageInput struct {
 }
 
 type registryTestResult struct {
-	Success    bool   `json:"success"`
-	StatusCode int    `json:"statusCode"`
 	Message    string `json:"message"`
 	Endpoint   string `json:"endpoint"`
+	StatusCode int    `json:"statusCode"`
+	Success    bool   `json:"success"`
 }

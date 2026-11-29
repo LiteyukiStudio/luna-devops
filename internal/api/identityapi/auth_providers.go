@@ -287,40 +287,40 @@ type authProviderInput struct {
 }
 
 type authProviderOutput struct {
+	CreatedAt       time.Time `json:"createdAt"`
 	ID              string    `json:"id"`
 	Type            string    `json:"type"`
 	Name            string    `json:"name"`
-	Enabled         bool      `json:"enabled"`
 	IssuerURL       string    `json:"issuerUrl"`
 	ClientID        string    `json:"clientId"`
 	ClientSecretRef string    `json:"clientSecretRef"`
-	ClientSecretSet bool      `json:"clientSecretSet"`
 	Scopes          string    `json:"scopes"`
 	GroupClaim      string    `json:"groupClaim"`
 	EmailClaim      string    `json:"emailClaim"`
 	UsernameClaim   string    `json:"usernameClaim"`
+	Enabled         bool      `json:"enabled"`
+	ClientSecretSet bool      `json:"clientSecretSet"`
 	IsDefault       bool      `json:"isDefault"`
-	CreatedAt       time.Time `json:"createdAt"`
 }
 
 type oidcIdentityClaims struct {
 	Subject       string
 	Email         string
-	EmailVerified bool
 	Username      string
 	Name          string
 	Groups        []string
+	EmailVerified bool
 }
 
 type externalIdentityResponse struct {
+	CreatedAt     time.Time  `json:"createdAt"`
+	LastLoginAt   *time.Time `json:"lastLoginAt"`
 	ID            string     `json:"id"`
 	UserID        string     `json:"userId"`
 	ProviderID    string     `json:"providerId"`
 	ProviderName  string     `json:"providerName"`
 	Subject       string     `json:"subject"`
 	Email         string     `json:"email"`
-	EmailVerified bool       `json:"emailVerified"`
 	Username      string     `json:"username"`
-	LastLoginAt   *time.Time `json:"lastLoginAt"`
-	CreatedAt     time.Time  `json:"createdAt"`
+	EmailVerified bool       `json:"emailVerified"`
 }

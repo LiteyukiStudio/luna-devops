@@ -36,21 +36,21 @@ type userNotificationPreferenceInput struct {
 }
 
 type userNotificationPreferenceResponse struct {
-	EmailEnabled bool     `json:"emailEnabled"`
 	EventTypes   []string `json:"eventTypes"`
+	EmailEnabled bool     `json:"emailEnabled"`
 }
 
 type personalNotificationChannelCreateInput struct {
-	Name     string            `json:"name"`
-	PresetID string            `json:"presetId"`
 	Secrets  map[string]string `json:"secrets"`
 	Enabled  *bool             `json:"enabled"`
+	Name     string            `json:"name"`
+	PresetID string            `json:"presetId"`
 }
 
 type personalNotificationChannelUpdateInput struct {
-	Name    string            `json:"name"`
 	Secrets map[string]string `json:"secrets"`
 	Enabled *bool             `json:"enabled"`
+	Name    string            `json:"name"`
 }
 
 func (h *Handler) GetMyNotificationPreferences(ctx *gin.Context) {

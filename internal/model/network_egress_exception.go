@@ -19,10 +19,10 @@ type NetworkEgressException struct {
 
 // NetworkEgressExceptionGrant 把例外授权给一个项目空间；DeploymentTargetIDs 为空表示整个项目空间。
 type NetworkEgressExceptionGrant struct {
+	CreatedAt           time.Time `json:"-"`
 	ID                  string    `gorm:"primaryKey" json:"-"`
 	ExceptionID         string    `gorm:"not null;uniqueIndex:idx_network_egress_exception_grants_exception_project" json:"-"`
 	ProjectID           string    `gorm:"not null;uniqueIndex:idx_network_egress_exception_grants_exception_project;index" json:"projectId"`
 	DeploymentTargetIDs string    `gorm:"not null;default:''" json:"-"`
 	IncludeBuilds       bool      `gorm:"not null;default:false" json:"includeBuilds"`
-	CreatedAt           time.Time `json:"-"`
 }

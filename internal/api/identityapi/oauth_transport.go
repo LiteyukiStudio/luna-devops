@@ -11,8 +11,8 @@ type oauthApplicationInput struct {
 	Description             string   `json:"description"`
 	HomepageURL             string   `json:"homepageUrl"`
 	LogoURL                 string   `json:"logoUrl"`
-	RedirectURIs            []string `json:"redirectUris" binding:"required"`
 	AllowedScopes           string   `json:"allowedScopes" binding:"required"`
+	RedirectURIs            []string `json:"redirectUris" binding:"required"`
 	AccessTokenLifetimeDays int      `json:"accessTokenLifetimeDays"`
 }
 
@@ -35,50 +35,50 @@ type oauthTokenRevocationInput struct {
 }
 
 type oauthApplicationResponse struct {
-	ID                      string     `json:"id"`
+	CreatedAt               time.Time  `json:"createdAt"`
+	UpdatedAt               time.Time  `json:"updatedAt"`
 	OwnerUserID             *string    `json:"ownerUserId,omitempty"`
+	RevokedAt               *time.Time `json:"revokedAt"`
+	ID                      string     `json:"id"`
 	Name                    string     `json:"name"`
 	Description             string     `json:"description"`
 	HomepageURL             string     `json:"homepageUrl"`
 	LogoURL                 string     `json:"logoUrl"`
 	ClientID                string     `json:"clientId"`
 	RegistrationSource      string     `json:"registrationSource"`
-	RedirectURIs            []string   `json:"redirectUris"`
 	AllowedScopes           string     `json:"allowedScopes"`
+	RedirectURIs            []string   `json:"redirectUris"`
 	AccessTokenLifetimeDays int        `json:"accessTokenLifetimeDays"`
-	RevokedAt               *time.Time `json:"revokedAt"`
-	CreatedAt               time.Time  `json:"createdAt"`
-	UpdatedAt               time.Time  `json:"updatedAt"`
 }
 
 type oauthApplicationSecretResponse struct {
-	Application  oauthApplicationResponse `json:"application"`
 	ClientSecret string                   `json:"clientSecret"`
+	Application  oauthApplicationResponse `json:"application"`
 }
 
 type oauthGrantResponse struct {
-	ID          string                   `json:"id"`
-	Application oauthApplicationResponse `json:"application"`
-	Scope       string                   `json:"scope"`
 	CreatedAt   time.Time                `json:"createdAt"`
 	UpdatedAt   time.Time                `json:"updatedAt"`
+	ID          string                   `json:"id"`
+	Scope       string                   `json:"scope"`
+	Application oauthApplicationResponse `json:"application"`
 }
 
 type oauthAuthorizationRequest struct {
-	Application             oauthApplicationResponse `json:"application"`
 	Scope                   string                   `json:"scope"`
+	Application             oauthApplicationResponse `json:"application"`
 	AccessTokenLifetimeDays int                      `json:"accessTokenLifetimeDays"`
 	PreviouslyAuthorized    bool                     `json:"previouslyAuthorized"`
 }
 
 type oauthAuthorizationDecisionInput struct {
-	Approved            bool   `json:"approved"`
 	ClientID            string `json:"clientId" binding:"required"`
 	RedirectURI         string `json:"redirectUri" binding:"required"`
 	Scope               string `json:"scope" binding:"required"`
 	State               string `json:"state"`
 	CodeChallenge       string `json:"codeChallenge" binding:"required"`
 	CodeChallengeMethod string `json:"codeChallengeMethod" binding:"required"`
+	Approved            bool   `json:"approved"`
 }
 
 type oauthAuthorizationDecisionResponse struct {
@@ -86,33 +86,33 @@ type oauthAuthorizationDecisionResponse struct {
 }
 
 type oauthDynamicClientRegistrationInput struct {
-	RedirectURIs            []string `json:"redirect_uris" binding:"required"`
 	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
-	GrantTypes              []string `json:"grant_types"`
-	ResponseTypes           []string `json:"response_types"`
 	ClientName              string   `json:"client_name"`
 	ClientURI               string   `json:"client_uri"`
 	LogoURI                 string   `json:"logo_uri"`
 	Scope                   string   `json:"scope"`
 	SoftwareID              string   `json:"software_id"`
 	SoftwareVersion         string   `json:"software_version"`
+	RedirectURIs            []string `json:"redirect_uris" binding:"required"`
+	GrantTypes              []string `json:"grant_types"`
+	ResponseTypes           []string `json:"response_types"`
 }
 
 type oauthDynamicClientRegistrationResponse struct {
+	ClientSecretExpiresAt   *int64   `json:"client_secret_expires_at,omitempty"`
 	ClientID                string   `json:"client_id"`
 	ClientSecret            string   `json:"client_secret,omitempty"`
-	ClientIDIssuedAt        int64    `json:"client_id_issued_at"`
-	ClientSecretExpiresAt   *int64   `json:"client_secret_expires_at,omitempty"`
-	RedirectURIs            []string `json:"redirect_uris"`
 	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
-	GrantTypes              []string `json:"grant_types"`
-	ResponseTypes           []string `json:"response_types"`
 	ClientName              string   `json:"client_name"`
 	ClientURI               string   `json:"client_uri,omitempty"`
 	LogoURI                 string   `json:"logo_uri,omitempty"`
 	Scope                   string   `json:"scope"`
 	SoftwareID              string   `json:"software_id,omitempty"`
 	SoftwareVersion         string   `json:"software_version,omitempty"`
+	RedirectURIs            []string `json:"redirect_uris"`
+	GrantTypes              []string `json:"grant_types"`
+	ResponseTypes           []string `json:"response_types"`
+	ClientIDIssuedAt        int64    `json:"client_id_issued_at"`
 }
 
 type oauthAuthorizationServerMetadataResponse struct {
@@ -130,10 +130,10 @@ type oauthAuthorizationServerMetadataResponse struct {
 
 type oauthProtectedResourceMetadataResponse struct {
 	Resource               string   `json:"resource"`
+	ResourceDocumentation  string   `json:"resource_documentation,omitempty"`
 	AuthorizationServers   []string `json:"authorization_servers"`
 	BearerMethodsSupported []string `json:"bearer_methods_supported"`
 	ScopesSupported        []string `json:"scopes_supported,omitempty"`
-	ResourceDocumentation  string   `json:"resource_documentation,omitempty"`
 }
 
 type oauthTokenResponse struct {

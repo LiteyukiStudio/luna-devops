@@ -61,6 +61,8 @@ func DecisionMetaFromContext(ctx context.Context) (DecisionMeta, bool) {
 }
 
 type PublishInput struct {
+	Params             map[string]any
+	ExpiresAt          *time.Time
 	RecipientUserID    string
 	Type               string
 	Category           string
@@ -71,42 +73,40 @@ type PublishInput struct {
 	ResourceID         string
 	TitleKey           string
 	ContentKey         string
-	Params             map[string]any
 	ActionRequestID    string
-	ClearActionRequest bool
 	DeepLink           string
 	GroupKey           string
 	DedupKey           string
-	ExpiresAt          *time.Time
+	ClearActionRequest bool
 }
 
 type CreateActionRequestInput struct {
+	Payload         map[string]any
+	ExpiresAt       *time.Time
 	Type            string
 	RequesterUserID string
 	RecipientUserID string
 	ProjectID       string
 	ResourceType    string
 	ResourceID      string
-	Payload         map[string]any
-	ExpiresAt       *time.Time
 }
 
 type ListInput struct {
 	UserID    string
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
 	Filter    string
 	Category  string
+	Page      int
+	PageSize  int
 }
 
 type ListResult struct {
+	SortBy     string
+	SortOrder  string
 	Items      []model.InboxMessage
 	Page       int
 	PageSize   int
-	SortBy     string
-	SortOrder  string
 	Total      int64
 	TotalPages int
 }

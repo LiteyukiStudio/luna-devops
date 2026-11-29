@@ -56,14 +56,14 @@ func targetDeleteVerificationRule() []aitool.OperationVerification {
 
 type aiServicePortInput struct {
 	Name        string `json:"name,omitempty" desc:"端口名称（小写字母数字与短横线，如 http）"`
-	Port        int    `json:"port" required:"true" min:"1" max:"65535" desc:"容器与 Service 监听端口号（1..65535）"`
 	AppProtocol string `json:"appProtocol,omitempty" desc:"可选应用层协议标识（如 http、grpc）"`
+	Port        int    `json:"port" required:"true" min:"1" max:"65535" desc:"容器与 Service 监听端口号（1..65535）"`
 }
 
 type aiServicePortUpsertInput struct {
 	Name        string `json:"name" required:"true" desc:"服务端口名称（如 http、metrics）"`
-	Port        int    `json:"port" required:"true" min:"1" max:"65535" desc:"容器与 Service 监听端口号（1..65535）"`
 	AppProtocol string `json:"appProtocol,omitempty" desc:"可选应用层协议标识"`
+	Port        int    `json:"port" required:"true" min:"1" max:"65535" desc:"容器与 Service 监听端口号（1..65535）"`
 }
 
 type aiSecretRequirementsView struct {
@@ -73,13 +73,16 @@ type aiSecretRequirementsView struct {
 }
 
 type deliveryCreateTargetInput struct {
+	VolumeOverrides     map[string]string    `json:"volumeOverrides,omitempty" desc:"配合 cloneFromStage 使用：按源挂载 logicalName 映射目标环境独占的新 projectVolume（ID 或 displayName）"`
+	OmitProjectVolumes  *bool                `json:"omitProjectVolumes,omitempty" desc:"配合 cloneFromStage 使用：显式跳过源环境的持久化卷挂载"`
+	BuildTemplateValues map[string]string    `json:"buildTemplateValues,omitempty" desc:"配合 buildTemplate 传入的模板参数键值对"`
+	Replicas            *int                 `json:"replicas,omitempty" min:"0" default:"1" desc:"初始期望副本数（>= 0）"`
+	InternalOnly        *bool                `json:"internalOnly,omitempty" default:"false" desc:"是否仅限集群内网访问"`
 	Project             string               `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application         string               `json:"application" required:"true" desc:"应用 ID（app_xxx）、唯一标识或唯一名称"`
 	Stage               string               `json:"stage" required:"true" enum:"dev|test|staging|prod" desc:"目标部署环境阶段（同应用每环境最多 1 个活跃目标）"`
 	Name                string               `json:"name,omitempty" desc:"环境显示名称（省略默认同 stage）"`
 	CloneFromStage      string               `json:"cloneFromStage,omitempty" enum:"dev|test|staging|prod" desc:"可选从同应用已有环境安全克隆非敏感配置"`
-	VolumeOverrides     map[string]string    `json:"volumeOverrides,omitempty" desc:"配合 cloneFromStage 使用：按源挂载 logicalName 映射目标环境独占的新 projectVolume（ID 或 displayName）"`
-	OmitProjectVolumes  *bool                `json:"omitProjectVolumes,omitempty" desc:"配合 cloneFromStage 使用：显式跳过源环境的持久化卷挂载"`
 	Cluster             string               `json:"cluster,omitempty" desc:"运行集群 ID 或名称（省略自动解析并持久化项目默认集群）"`
 	WorkloadType        string               `json:"workloadType,omitempty" enum:"Deployment|StatefulSet" default:"Deployment" desc:"工作负载控制器类型"`
 	SourceType          string               `json:"sourceType,omitempty" enum:"image|repository" desc:"制品来源类型（未传 cloneFromStage 时必填）"`
@@ -89,12 +92,9 @@ type deliveryCreateTargetInput struct {
 	DockerfilePath      string               `json:"dockerfilePath,omitempty" default:"Dockerfile" desc:"仓库内相对 Dockerfile 路径"`
 	BuildContext        string               `json:"buildContext,omitempty" default:"." desc:"仓库内相对构建上下文路径"`
 	BuildTemplate       string               `json:"buildTemplate,omitempty" desc:"可选构建模板 ID（传入时自动启用 template 构建模式）"`
-	BuildTemplateValues map[string]string    `json:"buildTemplateValues,omitempty" desc:"配合 buildTemplate 传入的模板参数键值对"`
-	Replicas            *int                 `json:"replicas,omitempty" min:"0" default:"1" desc:"初始期望副本数（>= 0）"`
 	CPURequest          string               `json:"cpuRequest,omitempty" default:"1" desc:"容器 CPU 请求量（如 250m、1）"`
 	MemoryRequest       string               `json:"memoryRequest,omitempty" default:"1Gi" desc:"容器内存请求量（如 512Mi、1Gi）"`
 	ServicePorts        []aiServicePortInput `json:"servicePorts,omitempty" desc:"服务端口列表（省略默认 [{name: http, port: 8080}]）"`
-	InternalOnly        *bool                `json:"internalOnly,omitempty" default:"false" desc:"是否仅限集群内网访问"`
 }
 
 type deliveryCreateTargetOutput struct {
@@ -109,15 +109,15 @@ type deliveryCreateTargetOutput struct {
 	WorkloadType       string                        `json:"workloadType"`
 	SourceType         string                        `json:"sourceType"`
 	ImageRef           string                        `json:"imageRef,omitempty"`
-	Replicas           int                           `json:"replicas"`
 	CPURequest         string                        `json:"cpuRequest"`
 	MemoryRequest      string                        `json:"memoryRequest"`
+	SecretRequirements aiSecretRequirementsView      `json:"secretRequirements"`
 	ServicePorts       []model.DeploymentServicePort `json:"servicePorts"`
+	Warnings           []string                      `json:"warnings,omitempty"`
+	Replicas           int                           `json:"replicas"`
 	InternalOnly       bool                          `json:"internalOnly"`
 	AutoDeploy         bool                          `json:"autoDeploy"`
 	RequiresRelease    bool                          `json:"requiresRelease"`
-	SecretRequirements aiSecretRequirementsView      `json:"secretRequirements"`
-	Warnings           []string                      `json:"warnings,omitempty"`
 }
 
 // --- Tool 5: delivery_update_target_runtime ---
@@ -137,15 +137,15 @@ type aiHTTPHeader struct {
 
 type aiHTTPGetAction struct {
 	Path        string         `json:"path,omitempty" default:"/" desc:"HTTP 检查路径，如 /healthz"`
-	Port        int            `json:"port" required:"true" min:"1" max:"65535" desc:"容器探测端口号"`
 	Scheme      string         `json:"scheme,omitempty" enum:"HTTP|HTTPS" default:"HTTP" desc:"HTTP 或 HTTPS"`
 	Host        string         `json:"host,omitempty" desc:"可选 Host 头"`
 	HTTPHeaders []aiHTTPHeader `json:"httpHeaders,omitempty" desc:"自定义 HTTP 请求头列表"`
+	Port        int            `json:"port" required:"true" min:"1" max:"65535" desc:"容器探测端口号"`
 }
 
 type aiTCPSocketAction struct {
-	Port int    `json:"port" required:"true" min:"1" max:"65535" desc:"TCP 探测端口号"`
 	Host string `json:"host,omitempty" desc:"可选探测主机地址"`
+	Port int    `json:"port" required:"true" min:"1" max:"65535" desc:"TCP 探测端口号"`
 }
 
 type aiExecAction struct {
@@ -153,8 +153,8 @@ type aiExecAction struct {
 }
 
 type aiGRPCAction struct {
-	Port    int    `json:"port" required:"true" min:"1" max:"65535" desc:"gRPC 探测端口号"`
 	Service string `json:"service,omitempty" desc:"可选 gRPC 服务名"`
+	Port    int    `json:"port" required:"true" min:"1" max:"65535" desc:"gRPC 探测端口号"`
 }
 
 type aiProbeSpec struct {
@@ -185,8 +185,8 @@ type aiSecurityAndSchedulingPatchInput struct {
 	ClearFSGroup           *bool             `json:"clearFsGroup,omitempty" desc:"显式清除 fsGroup"`
 	ClearSecurityContext   *bool             `json:"clearSecurityContext,omitempty" desc:"清空自定义用户/组安全上下文并重置 readOnlyRootFilesystem=false"`
 	SetNodeSelector        map[string]string `json:"setNodeSelector,omitempty" desc:"新增或更新节点选择标签"`
-	RemoveNodeSelectorKeys []string          `json:"removeNodeSelectorKeys,omitempty" desc:"移除指定节点选择标签键"`
 	ClearNodeSelector      *bool             `json:"clearNodeSelector,omitempty" desc:"清空全部节点选择标签"`
+	RemoveNodeSelectorKeys []string          `json:"removeNodeSelectorKeys,omitempty" desc:"移除指定节点选择标签键"`
 }
 
 type aiTargetGovernancePatchInput struct {
@@ -196,6 +196,14 @@ type aiTargetGovernancePatchInput struct {
 }
 
 type deliveryUpdateTargetRuntimeInput struct {
+	ResetImagePullPolicy  *bool                              `json:"resetImagePullPolicy,omitempty" desc:"清空自定义镜像拉取策略"`
+	AutoScaling           *aiAutoScalingPatchInput           `json:"autoScaling,omitempty" desc:"增量修改 HPA 自动扩缩容策略"`
+	ResetCommand          *bool                              `json:"resetCommand,omitempty" desc:"清空自定义 command 恢复镜像默认"`
+	ResetArgs             *bool                              `json:"resetArgs,omitempty" desc:"清空自定义 args 恢复镜像默认"`
+	Probes                *aiProbesPatchInput                `json:"probes,omitempty" desc:"新增或更新健康探针"`
+	SecurityAndScheduling *aiSecurityAndSchedulingPatchInput `json:"securityAndScheduling,omitempty" desc:"增量修改安全上下文与节点调度选择器"`
+	InternalOnly          *bool                              `json:"internalOnly,omitempty" desc:"切换是否仅集群内网可访问"`
+	Governance            *aiTargetGovernancePatchInput      `json:"governance,omitempty" desc:"增量修改启停、审批门禁与 Web 控制台策略"`
 	Project               string                             `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application           string                             `json:"application" required:"true" desc:"应用 ID（app_xxx）、唯一标识或唯一名称"`
 	Target                string                             `json:"target" required:"true" desc:"部署目标 ID（dplt_xxx）、stage 或同应用唯一名称"`
@@ -204,21 +212,13 @@ type deliveryUpdateTargetRuntimeInput struct {
 	WorkloadType          string                             `json:"workloadType,omitempty" enum:"Deployment|StatefulSet" desc:"切换工作负载控制器类型"`
 	ImageRef              string                             `json:"imageRef,omitempty" desc:"更新期望基准镜像地址"`
 	ImagePullPolicy       string                             `json:"imagePullPolicy,omitempty" enum:"IfNotPresent|Always|Never" desc:"镜像拉取策略"`
-	ResetImagePullPolicy  *bool                              `json:"resetImagePullPolicy,omitempty" desc:"清空自定义镜像拉取策略"`
 	CPURequest            string                             `json:"cpuRequest,omitempty" desc:"容器 CPU 请求量（正数 Quantity）"`
 	MemoryRequest         string                             `json:"memoryRequest,omitempty" desc:"容器内存请求量（正数 Quantity）"`
-	AutoScaling           *aiAutoScalingPatchInput           `json:"autoScaling,omitempty" desc:"增量修改 HPA 自动扩缩容策略"`
 	Command               []string                           `json:"command,omitempty" desc:"容器 ENTRYPOINT 命令数组"`
 	Args                  []string                           `json:"args,omitempty" desc:"容器 CMD 参数数组"`
-	ResetCommand          *bool                              `json:"resetCommand,omitempty" desc:"清空自定义 command 恢复镜像默认"`
-	ResetArgs             *bool                              `json:"resetArgs,omitempty" desc:"清空自定义 args 恢复镜像默认"`
 	UpsertPorts           []aiServicePortUpsertInput         `json:"upsertPorts,omitempty" desc:"按端口 name 新增或更新服务端口"`
 	RemovePortNames       []string                           `json:"removePortNames,omitempty" desc:"按端口 name 删除服务端口（不可删空最后一个端口）"`
-	Probes                *aiProbesPatchInput                `json:"probes,omitempty" desc:"新增或更新健康探针"`
 	ClearProbes           []string                           `json:"clearProbes,omitempty" enum:"readiness|liveness|startup" desc:"显式清除指定健康探针"`
-	SecurityAndScheduling *aiSecurityAndSchedulingPatchInput `json:"securityAndScheduling,omitempty" desc:"增量修改安全上下文与节点调度选择器"`
-	InternalOnly          *bool                              `json:"internalOnly,omitempty" desc:"切换是否仅集群内网可访问"`
-	Governance            *aiTargetGovernancePatchInput      `json:"governance,omitempty" desc:"增量修改启停、审批门禁与 Web 控制台策略"`
 }
 
 type deliveryUpdateTargetRuntimeOutput struct {
@@ -234,11 +234,11 @@ type deliveryUpdateTargetRuntimeOutput struct {
 	CPURequest         string                        `json:"cpuRequest"`
 	MemoryRequest      string                        `json:"memoryRequest"`
 	ServicePorts       []model.DeploymentServicePort `json:"servicePorts"`
+	PendingFields      []string                      `json:"pendingFields,omitempty"`
 	InternalOnly       bool                          `json:"internalOnly"`
 	Enabled            bool                          `json:"enabled"`
 	RequireApproval    bool                          `json:"requireApproval"`
 	RequiresRelease    bool                          `json:"requiresRelease"`
-	PendingFields      []string                      `json:"pendingFields,omitempty"`
 }
 
 // --- Tool 6: delivery_configure_target_config ---
@@ -249,11 +249,11 @@ type aiEnvKeyValueInput struct {
 }
 
 type aiRuntimeSecretActionInput struct {
+	Length    *int   `json:"length,omitempty" min:"8" max:"256" default:"32" desc:"随机生成长度（8..256，默认 32，仅 operation=generate）"`
 	Key       string `json:"key" required:"true" desc:"加密环境变量名称（匹配 ^[A-Za-z_][A-Za-z0-9_]*$）"`
 	Operation string `json:"operation,omitempty" enum:"set|generate|clear" default:"set" desc:"密钥操作：set（默认，必填非空 value）、generate（服务端随机生成）、clear（清除）"`
 	Value     string `json:"value,omitempty" sensitive:"true" desc:"密钥明文值（operation=set 时必填非空）"`
 	Encoding  string `json:"encoding,omitempty" enum:"base64|hex|alphanumeric|numeric" default:"base64" desc:"随机生成编码格式（仅 operation=generate）"`
-	Length    *int   `json:"length,omitempty" min:"8" max:"256" default:"32" desc:"随机生成长度（8..256，默认 32，仅 operation=generate）"`
 }
 
 type aiConfigFileInput struct {
@@ -268,9 +268,9 @@ type aiSecretFileActionInput struct {
 }
 
 type aiConfigSetBindingInput struct {
+	RefreshSnapshot *bool  `json:"refreshSnapshot,omitempty" desc:"snapshot 模式下是否立即从配置集重新抓取最新快照"`
 	ConfigSet       string `json:"configSet" required:"true" desc:"项目运行配置集 ID（prcs_xxx）或唯一名称"`
 	Mode            string `json:"mode,omitempty" enum:"live|snapshot" default:"live" desc:"引用模式：live（实时跟随）或 snapshot（固化快照）"`
-	RefreshSnapshot *bool  `json:"refreshSnapshot,omitempty" desc:"snapshot 模式下是否立即从配置集重新抓取最新快照"`
 }
 
 type deliveryConfigureTargetConfigInput struct {
@@ -438,16 +438,16 @@ func (h *Handler) registerDeliveryTargetWriteAITools(reg *aitool.Registry) {
 // ============================================================================
 
 type preparedCreateTargetPlan struct {
-	user               model.User
-	project            model.Project
+	buildEnvironment   *model.BuildEnvironmentConfig
 	app                model.Application
-	target             model.DeploymentTarget
+	user               model.User
+	secretRequirements aiSecretRequirementsView
 	dataVolumes        []deploymentTargetDataVolumeInput
 	hookInputs         []deploymentTargetHookBindingInput
-	buildEnvironment   *model.BuildEnvironmentConfig
-	secretRequirements aiSecretRequirementsView
 	warnings           []string
 	previewChanges     []aitool.PreviewChange
+	project            model.Project
+	target             model.DeploymentTarget
 }
 
 func (h *Handler) prepareCreateTargetPlan(tc *aitool.ToolContext, in deliveryCreateTargetInput) (preparedCreateTargetPlan, error) {
@@ -958,16 +958,16 @@ func (h *Handler) executeDeliveryCreateTarget(tc *aitool.ToolContext, in deliver
 // ============================================================================
 
 type preparedRuntimePatchPlan struct {
-	user            model.User
-	project         model.Project
 	app             model.Application
+	user            model.User
+	pendingFields   []string
+	changes         []aitool.PreviewChange
+	project         model.Project
 	existing        model.DeploymentTarget
 	next            model.DeploymentTarget
 	clusterChanged  bool
 	internalChanged bool
 	requiresRelease bool
-	pendingFields   []string
-	changes         []aitool.PreviewChange
 }
 
 func (h *Handler) prepareRuntimePatchPlan(tc *aitool.ToolContext, in deliveryUpdateTargetRuntimeInput) (preparedRuntimePatchPlan, error) {
@@ -1805,21 +1805,21 @@ func (h *Handler) executeDeliveryUpdateTargetRuntime(tc *aitool.ToolContext, in 
 // ============================================================================
 
 type preparedTargetConfigPlan struct {
-	user                 model.User
-	project              model.Project
-	app                  model.Application
-	existing             model.DeploymentTarget
 	nextPublicEnv        map[string]string
+	secretFilesSetMap    map[string]string // path -> plaintext content to encrypt in tx
+	app                  model.Application
 	encodedEnvVars       string
+	encodedConfigFiles   string
+	encodedConfigRefs    string
+	user                 model.User
 	secretMutation       runtimeapi.RuntimeSecretMutationInput
 	nextConfigFiles      []runtimeConfigFileInput
-	encodedConfigFiles   string
-	secretFilesSetMap    map[string]string // path -> plaintext content to encrypt in tx
-	secretFilesClearList []string          // normalized paths to remove & delete refs in tx
+	secretFilesClearList []string // normalized paths to remove & delete refs in tx
 	nextConfigRefs       []model.DeploymentRuntimeConfigRef
-	encodedConfigRefs    string
 	changes              []aitool.PreviewChange
 	sensitiveKeys        []string
+	project              model.Project
+	existing             model.DeploymentTarget
 }
 
 func (h *Handler) prepareTargetConfigPlan(tc *aitool.ToolContext, in deliveryConfigureTargetConfigInput) (preparedTargetConfigPlan, error) {
@@ -2416,14 +2416,14 @@ func (h *Handler) executeDeliveryConfigureTargetConfig(tc *aitool.ToolContext, i
 // ============================================================================
 
 type preparedVolumePatchPlan struct {
-	user               model.User
-	project            model.Project
 	app                model.Application
-	target             model.DeploymentTarget
 	effectiveClusterID string
+	user               model.User
 	upserts            []deploymentTargetDataVolumeInput
 	removeMountIDs     []string
 	changes            []aitool.PreviewChange
+	project            model.Project
+	target             model.DeploymentTarget
 }
 
 func (h *Handler) prepareVolumePatchPlan(tc *aitool.ToolContext, in deliveryConfigureTargetVolumesInput) (preparedVolumePatchPlan, error) {

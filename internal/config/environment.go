@@ -21,14 +21,14 @@ var (
 )
 
 type environmentField struct {
-	key       string
 	fieldType reflect.Type
+	key       string
 }
 
 type environmentSchema struct {
+	err         error
 	byFieldName map[string]environmentField
 	fields      []environmentField
-	err         error
 }
 
 type environmentValueError struct {

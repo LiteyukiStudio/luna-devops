@@ -21,8 +21,8 @@ type InboxChange struct {
 }
 
 type InboxChangeBroker struct {
-	mu          sync.RWMutex
 	subscribers map[string]map[chan InboxChange]struct{}
+	mu          sync.RWMutex
 }
 
 var defaultInboxBroker = NewInboxChangeBroker()
@@ -75,8 +75,8 @@ func (b *InboxChangeBroker) Notify(userID, messageID string) {
 }
 
 type InboxChangedEvent struct {
-	UnreadCount int64  `json:"unreadCount"`
 	MessageID   string `json:"messageId,omitempty"`
+	UnreadCount int64  `json:"unreadCount"`
 }
 
 func (h *Handler) StreamInboxChanges(ctx *gin.Context) {

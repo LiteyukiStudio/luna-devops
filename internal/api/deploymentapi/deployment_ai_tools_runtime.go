@@ -30,14 +30,14 @@ type runtimeGetTargetDiagnosticsInput struct {
 }
 
 type aiDiagnosticVolumeMountItem struct {
+	EmptyDir            *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
+	PVCExists           *bool                          `json:"pvcExists,omitempty"`
 	BindingID           string                         `json:"bindingId"`
 	LogicalName         string                         `json:"logicalName"`
 	SourceType          string                         `json:"sourceType"`
 	MountPath           string                         `json:"mountPath,omitempty"`
 	DevicePath          string                         `json:"devicePath,omitempty"`
-	ReadOnly            bool                           `json:"readOnly"`
 	ActivationState     string                         `json:"activationState"`
-	EmptyDir            *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 	ProjectVolumeID     string                         `json:"projectVolumeId,omitempty"`
 	VolumeDisplayName   string                         `json:"volumeDisplayName,omitempty"`
 	ClaimName           string                         `json:"claimName,omitempty"`
@@ -46,11 +46,11 @@ type aiDiagnosticVolumeMountItem struct {
 	StorageClassName    string                         `json:"storageClassName,omitempty"`
 	AccessMode          string                         `json:"accessMode,omitempty"`
 	VolumeMode          string                         `json:"volumeMode,omitempty"`
-	PVCExists           *bool                          `json:"pvcExists,omitempty"`
 	PVCPhase            string                         `json:"pvcPhase,omitempty"`
 	PVCObservedCapacity string                         `json:"pvcObservedCapacity,omitempty"`
 	ObservationStatus   string                         `json:"status,omitempty"`
 	ObservationCode     string                         `json:"observationCode,omitempty"`
+	ReadOnly            bool                           `json:"readOnly"`
 }
 
 type runtimeGetTargetDiagnosticsOutput struct {
@@ -58,70 +58,70 @@ type runtimeGetTargetDiagnosticsOutput struct {
 	ApplicationID      string                                  `json:"applicationId"`
 	DeploymentTargetID string                                  `json:"deploymentTargetId"`
 	Stage              string                                  `json:"stage"`
-	Target             deploymentTargetDiagnosticTarget        `json:"target"`
-	MetricsAvailable   bool                                    `json:"metricsAvailable"`
-	Metrics            deploymentTargetMetricsResponse         `json:"metrics"`
-	Pods               deploymentTargetDiagnosticPods          `json:"pods"`
-	Events             deploymentTargetDiagnosticEvents        `json:"events"`
 	VolumeMounts       []aiDiagnosticVolumeMountItem           `json:"volumeMounts"`
 	RecentReleases     []deploymentTargetDiagnosticReleaseItem `json:"recentReleases"`
 	AccessRoutes       []deploymentTargetDiagnosticRouteItem   `json:"accessRoutes"`
+	Pods               deploymentTargetDiagnosticPods          `json:"pods"`
+	Events             deploymentTargetDiagnosticEvents        `json:"events"`
+	Target             deploymentTargetDiagnosticTarget        `json:"target"`
+	Metrics            deploymentTargetMetricsResponse         `json:"metrics"`
+	MetricsAvailable   bool                                    `json:"metricsAvailable"`
 }
 
 // --- Tool 16: runtime_list_target_pods_and_events ---
 
 type runtimeListTargetPodsAndEventsInput struct {
+	IncludePods   *bool  `json:"includePods,omitempty" default:"true" desc:"是否返回实时 Pod 明细列表"`
+	IncludeEvents *bool  `json:"includeEvents,omitempty" default:"true" desc:"是否返回关联 K8s 事件流"`
+	PodLimit      *int   `json:"podLimit,omitempty" min:"1" max:"50" default:"20" desc:"返回 Pod 条数上限（1..50，默认 20）"`
+	EventLimit    *int   `json:"eventLimit,omitempty" min:"1" max:"50" default:"20" desc:"返回 Event 条数上限（1..50，默认 20）"`
 	Project       string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application   string `json:"application" required:"true" desc:"应用 ID（app_xxx）、唯一标识或唯一名称"`
 	Target        string `json:"target" required:"true" desc:"部署目标 ID（dplt_xxx）、stage 或同应用唯一名称"`
 	ReleaseID     string `json:"releaseId,omitempty" desc:"可选按特定发布记录 ID 筛选关联 Pod"`
 	EventType     string `json:"eventType,omitempty" enum:"Warning|Normal" desc:"可选筛选事件级别（排障推荐 Warning）"`
 	Search        string `json:"search,omitempty" desc:"可选按 Pod 名、事件原因或消息模糊过滤"`
-	IncludePods   *bool  `json:"includePods,omitempty" default:"true" desc:"是否返回实时 Pod 明细列表"`
-	IncludeEvents *bool  `json:"includeEvents,omitempty" default:"true" desc:"是否返回关联 K8s 事件流"`
-	PodLimit      *int   `json:"podLimit,omitempty" min:"1" max:"50" default:"20" desc:"返回 Pod 条数上限（1..50，默认 20）"`
-	EventLimit    *int   `json:"eventLimit,omitempty" min:"1" max:"50" default:"20" desc:"返回 Event 条数上限（1..50，默认 20）"`
 }
 
 type aiPodsSectionOutput struct {
+	ObservedAt      time.Time                         `json:"observedAt"`
 	Status          string                            `json:"status"`
 	ObservationCode string                            `json:"observationCode"`
-	ObservedAt      time.Time                         `json:"observedAt"`
-	Total           int                               `json:"total"`
 	Items           []kubeprovider.RuntimePodSnapshot `json:"items"`
+	Total           int                               `json:"total"`
 }
 
 type aiEventsSectionOutput struct {
+	ObservedAt      time.Time                                    `json:"observedAt"`
 	Status          string                                       `json:"status"`
 	ObservationCode string                                       `json:"observationCode"`
-	ObservedAt      time.Time                                    `json:"observedAt"`
-	Total           int                                          `json:"total"`
 	Items           []kubeprovider.DeploymentTargetEventSnapshot `json:"items"`
+	Total           int                                          `json:"total"`
 }
 
 type runtimeListTargetPodsAndEventsOutput struct {
+	Pods               *aiPodsSectionOutput   `json:"pods,omitempty"`
+	Events             *aiEventsSectionOutput `json:"events,omitempty"`
 	ProjectID          string                 `json:"projectId"`
 	ApplicationID      string                 `json:"applicationId"`
 	DeploymentTargetID string                 `json:"deploymentTargetId"`
 	Stage              string                 `json:"stage"`
-	Pods               *aiPodsSectionOutput   `json:"pods,omitempty"`
-	Events             *aiEventsSectionOutput `json:"events,omitempty"`
 }
 
 // --- Tool 17: runtime_get_pod_logs ---
 
 type runtimeGetPodLogsInput struct {
+	Previous       *bool  `json:"previous,omitempty" default:"false" desc:"是否读取上一次崩溃退出容器的终止日志"`
+	PreferAbnormal *bool  `json:"preferAbnormal,omitempty" default:"true" desc:"省略 pod 时是否自动优先选取异常或重启中的 Pod"`
+	Timestamps     *bool  `json:"timestamps,omitempty" default:"true" desc:"是否在每行日志前附加时间戳"`
+	TailLines      *int   `json:"tailLines,omitempty" min:"1" max:"1000" default:"200" desc:"读取尾部行数（1..1000，默认 200）"`
+	MaxBytes       *int   `json:"maxBytes,omitempty" min:"256" max:"65536" default:"32768" desc:"返回日志字节硬上限（默认 32768，上限 65536，按 UTF-8 字符边界尾部截断）"`
 	Project        string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application    string `json:"application,omitempty" desc:"应用 ID、唯一标识或唯一名称（传 target 时必填）"`
 	Target         string `json:"target,omitempty" desc:"部署目标 ID、stage 或唯一名称（target 与 releaseId 至少传其一）"`
 	ReleaseID      string `json:"releaseId,omitempty" desc:"发布记录 ID（rel_xxx；与 target 至少传其一）"`
 	Pod            string `json:"pod,omitempty" desc:"可选指定单个 Pod 名称（省略且 preferAbnormal=true 时优先选取异常 Pod）"`
 	Container      string `json:"container,omitempty" desc:"可选指定普通容器或 initContainer 名称"`
-	Previous       *bool  `json:"previous,omitempty" default:"false" desc:"是否读取上一次崩溃退出容器的终止日志"`
-	PreferAbnormal *bool  `json:"preferAbnormal,omitempty" default:"true" desc:"省略 pod 时是否自动优先选取异常或重启中的 Pod"`
-	Timestamps     *bool  `json:"timestamps,omitempty" default:"true" desc:"是否在每行日志前附加时间戳"`
-	TailLines      *int   `json:"tailLines,omitempty" min:"1" max:"1000" default:"200" desc:"读取尾部行数（1..1000，默认 200）"`
-	MaxBytes       *int   `json:"maxBytes,omitempty" min:"256" max:"65536" default:"32768" desc:"返回日志字节硬上限（默认 32768，上限 65536，按 UTF-8 字符边界尾部截断）"`
 }
 
 type runtimeGetPodLogsOutput struct {
@@ -132,10 +132,10 @@ type runtimeGetPodLogsOutput struct {
 	ReleaseID          string `json:"releaseId,omitempty"`
 	Pod                string `json:"pod"`
 	Container          string `json:"container"`
-	Previous           bool   `json:"previous"`
 	Content            string `json:"content"`
-	Truncated          bool   `json:"truncated"`
 	TruncatedBytes     int    `json:"truncatedBytes,omitempty"`
+	Previous           bool   `json:"previous"`
+	Truncated          bool   `json:"truncated"`
 }
 
 // --- Tool 18: runtime_exec_command ---
@@ -804,14 +804,14 @@ func (h *Handler) executeRuntimeGetPodLogs(
 // ============================================================================
 
 type preparedRuntimeExecPlan struct {
-	user      model.User
-	project   model.Project
-	app       model.Application
-	target    model.DeploymentTarget
-	release   model.Release
-	command   string
 	client    *kubeprovider.Client
+	app       model.Application
+	command   string
 	namespace string
+	user      model.User
+	release   model.Release
+	project   model.Project
+	target    model.DeploymentTarget
 }
 
 func (h *Handler) prepareRuntimeExecPlan(tc *aitool.ToolContext, in runtimeExecCommandInput) (preparedRuntimeExecPlan, error) {

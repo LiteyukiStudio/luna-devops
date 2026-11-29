@@ -193,12 +193,12 @@ func (h *Handlers) auditWithContext(userID, action, resource string, success boo
 // endpoints, kubeconfig material, trusted proxy CIDRs and gateway headers must
 // never enter audit metadata.
 type runtimeClusterAuditMetadata struct {
-	Scope             string `json:"scope"`
-	IsDefault         bool   `json:"isDefault"`
-	ProjectCount      int    `json:"projectCount"`
-	KubeconfigUpdated bool   `json:"kubeconfigUpdated"`
+	Scope string `json:"scope"`
 	// 构建出站属于安全敏感配置；只记录模式与私网放行是否变化，不记录具体网段。
 	BuildEgressMode           string `json:"buildEgressMode"`
+	ProjectCount              int    `json:"projectCount"`
+	IsDefault                 bool   `json:"isDefault"`
+	KubeconfigUpdated         bool   `json:"kubeconfigUpdated"`
 	BuildPrivateEgressChanged bool   `json:"buildPrivateEgressChanged"`
 	NetworkBlockedChanged     bool   `json:"networkBlockedChanged"`
 }
@@ -318,11 +318,11 @@ func oidcAdmissionEmail(claims oidcIdentityClaims, requireVerified bool) (string
 }
 
 type authAdmissionPolicyInput struct {
-	AllowLocalLogin          bool     `json:"allowLocalLogin"`
-	AllowOIDCLogin           bool     `json:"allowOidcLogin"`
-	RequireVerifiedOIDCEmail bool     `json:"requireVerifiedOidcEmail"`
+	DefaultRole              string   `json:"defaultRole"`
 	AllowedEmailDomains      []string `json:"allowedEmailDomains"`
 	AllowedOIDCGroups        []string `json:"allowedOidcGroups"`
 	InvitedEmails            []string `json:"invitedEmails"`
-	DefaultRole              string   `json:"defaultRole"`
+	AllowLocalLogin          bool     `json:"allowLocalLogin"`
+	AllowOIDCLogin           bool     `json:"allowOidcLogin"`
+	RequireVerifiedOIDCEmail bool     `json:"requireVerifiedOidcEmail"`
 }

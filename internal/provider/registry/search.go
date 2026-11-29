@@ -321,7 +321,6 @@ func normalizeDockerHubRepository(repository string) string {
 }
 
 type dockerHubSearchResponse struct {
-	Count   int `json:"count"`
 	Results []struct {
 		RepoName    string `json:"repo_name"`
 		Name        string `json:"name"`
@@ -329,16 +328,17 @@ type dockerHubSearchResponse struct {
 		Description string `json:"short_description"`
 		IsPrivate   bool   `json:"is_private"`
 	} `json:"results"`
+	Count int `json:"count"`
 }
 
 type dockerHubTagsResponse struct {
-	Count   int `json:"count"`
 	Results []struct {
 		Name   string `json:"name"`
 		Images []struct {
 			Digest string `json:"digest"`
 		} `json:"images"`
 	} `json:"results"`
+	Count int `json:"count"`
 }
 
 type harborSearchResponse struct {

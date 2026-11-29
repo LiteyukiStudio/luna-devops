@@ -16,50 +16,50 @@ const (
 )
 
 type Event struct {
+	OccurredAt          time.Time              `json:"occurredAt"`
+	AIDiagnosis         *AIDiagnosisContext    `json:"aiDiagnosis,omitempty"`
+	Links               map[string]string      `json:"links"`
+	Certificate         CertificateContext     `json:"certificate"`
+	Build               BuildContext           `json:"build"`
+	Hook                HookContext            `json:"hook"`
+	Gateway             GatewayContext         `json:"gateway"`
+	ServiceBinding      ServiceBindingContext  `json:"serviceBinding"`
+	Project             EntityRef              `json:"project"`
+	Application         EntityRef              `json:"application"`
+	DeploymentTarget    EntityRef              `json:"deploymentTarget"`
+	Actor               ActorContext           `json:"actor"`
 	ID                  string                 `json:"id"`
 	Type                string                 `json:"type"`
 	Severity            string                 `json:"severity"`
 	Locale              string                 `json:"locale"`
-	Project             EntityRef              `json:"project"`
-	Application         EntityRef              `json:"application"`
-	DeploymentTarget    EntityRef              `json:"deploymentTarget"`
-	Build               BuildContext           `json:"build"`
-	Release             ReleaseContext         `json:"release"`
-	Hook                HookContext            `json:"hook"`
-	Gateway             GatewayContext         `json:"gateway"`
-	Certificate         CertificateContext     `json:"certificate"`
-	Runtime             RuntimeIncidentContext `json:"runtime"`
-	ServiceBinding      ServiceBindingContext  `json:"serviceBinding"`
-	AIDiagnosis         *AIDiagnosisContext    `json:"aiDiagnosis,omitempty"`
-	Actor               ActorContext           `json:"actor"`
 	ResourceOwnerUserID string                 `json:"resourceOwnerUserId"`
-	EligibleRuleIDs     []string               `json:"eligibleRuleIds,omitempty"`
-	Links               map[string]string      `json:"links"`
 	CorrelationID       string                 `json:"correlationId"`
 	TraceID             string                 `json:"traceId"`
 	DedupKey            string                 `json:"-"`
-	OccurredAt          time.Time              `json:"occurredAt"`
 	Message             string                 `json:"message"`
+	Release             ReleaseContext         `json:"release"`
+	EligibleRuleIDs     []string               `json:"eligibleRuleIds,omitempty"`
+	Runtime             RuntimeIncidentContext `json:"runtime"`
 }
 
 type RuntimeIncidentContext struct {
+	ExitCode         *int32     `json:"exitCode,omitempty"`
+	FirstDetectedAt  *time.Time `json:"firstDetectedAt,omitempty"`
+	ResolvedAt       *time.Time `json:"resolvedAt,omitempty"`
 	IncidentID       string     `json:"incidentId,omitempty"`
 	IncidentKind     string     `json:"incidentKind,omitempty"`
 	PodName          string     `json:"podName,omitempty"`
 	ContainerName    string     `json:"containerName,omitempty"`
 	Reason           string     `json:"reason,omitempty"`
-	ExitCode         *int32     `json:"exitCode,omitempty"`
-	RestartCount     int32      `json:"restartCount,omitempty"`
-	OOMKilled        bool       `json:"oomKilled,omitempty"`
-	ReadyReplicas    int32      `json:"readyReplicas,omitempty"`
-	DesiredReplicas  int32      `json:"desiredReplicas,omitempty"`
-	IsReminder       bool       `json:"isReminder,omitempty"`
-	ReminderCount    int        `json:"reminderCount,omitempty"`
-	FirstDetectedAt  *time.Time `json:"firstDetectedAt,omitempty"`
-	ResolvedAt       *time.Time `json:"resolvedAt,omitempty"`
-	DurationSeconds  int64      `json:"durationSeconds,omitempty"`
 	Summary          string     `json:"summary,omitempty"`
 	DiagnosticDetail string     `json:"diagnosticDetail,omitempty"`
+	ReminderCount    int        `json:"reminderCount,omitempty"`
+	DurationSeconds  int64      `json:"durationSeconds,omitempty"`
+	RestartCount     int32      `json:"restartCount,omitempty"`
+	ReadyReplicas    int32      `json:"readyReplicas,omitempty"`
+	DesiredReplicas  int32      `json:"desiredReplicas,omitempty"`
+	OOMKilled        bool       `json:"oomKilled,omitempty"`
+	IsReminder       bool       `json:"isReminder,omitempty"`
 }
 
 type ServiceBindingContext struct {
@@ -73,9 +73,9 @@ type ServiceBindingContext struct {
 type AIDiagnosisContext struct {
 	RootCauseSummary      string   `json:"rootCauseSummary,omitempty"`
 	Confidence            string   `json:"confidence,omitempty"`
-	Suggestions           []string `json:"suggestions,omitempty"`
 	AutoHealSummary       string   `json:"autoHealSummary,omitempty"`
 	ProposedActionSummary string   `json:"proposedActionSummary,omitempty"`
+	Suggestions           []string `json:"suggestions,omitempty"`
 	CircuitBreakerTripped bool     `json:"circuitBreakerTripped,omitempty"`
 }
 
@@ -97,9 +97,9 @@ type BuildContext struct {
 type ReleaseContext struct {
 	ID       string `json:"id"`
 	Status   string `json:"status"`
-	Revision int    `json:"revision"`
 	ImageRef string `json:"imageRef"`
 	Message  string `json:"message"`
+	Revision int    `json:"revision"`
 }
 
 type HookContext struct {
@@ -141,18 +141,18 @@ type Template struct {
 }
 
 type RenderedMessage struct {
+	Headers  map[string]string
 	Subject  string
 	Body     string
 	HTMLBody string
-	JSON     []byte
 	Method   string
 	URL      string
-	Headers  map[string]string
+	JSON     []byte
 }
 
 type SendResult struct {
-	StatusCode      int
 	ResponseSnippet string
+	StatusCode      int
 }
 
 type Adapter interface {

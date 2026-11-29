@@ -27,10 +27,10 @@ type Shared struct {
 	PublicBaseURL          string
 	DatabaseURL            string
 	RedisAddr              string
-	SecretCodec            secret.Codec
-	VolumeTransferMaxBytes int64
 	VolumeTransferJobImage string
 	Telemetry              TelemetryConfig
+	SecretCodec            secret.Codec
+	VolumeTransferMaxBytes int64
 }
 
 type InitialAdminConfig struct {
@@ -42,39 +42,39 @@ type InitialAdminConfig struct {
 }
 
 type APIConfig struct {
+	BrowserTraceHeaders  map[string]string
+	InitialAdmin         InitialAdminConfig
+	Addr                 string
+	MetricsAddr          string
+	MetricsPath          string
+	AppVersion           string
+	BrowserTraceEndpoint string
+	TrustedProxyCIDRs    []string
+	AllowedOrigins       []string
 	Shared
-	Addr                    string
+	AIAgent                 aiagent.Config
 	DatabaseMaxOpenConns    int
 	DatabaseMaxIdleConns    int
 	DatabaseConnMaxLifetime time.Duration
 	DatabaseConnMaxIdleTime time.Duration
-	TrustedProxyCIDRs       []string
-	InitialAdmin            InitialAdminConfig
 	MetricsEnabled          bool
-	MetricsAddr             string
-	MetricsPath             string
-	AllowedOrigins          []string
 	EnableHSTS              bool
-	AppVersion              string
-	BrowserTraceEndpoint    string
-	BrowserTraceHeaders     map[string]string
-	AIAgent                 aiagent.Config
 }
 
 type WorkerConfig struct {
+	BuildExecutorImage       string
+	CertManagerClusterIssuer string
+	InternalAPIBaseURL       string
 	Shared
+	AIAgent                     aiagent.Config
 	DatabaseMaxOpenConns        int
 	DatabaseMaxIdleConns        int
 	DatabaseConnMaxLifetime     time.Duration
 	DatabaseConnMaxIdleTime     time.Duration
-	BuildExecutorImage          string
-	BuildCacheEnabled           bool
 	BuildJobTimeoutSeconds      int64
 	BuildJobTTLSeconds          int64
 	DeployRolloutTimeoutSeconds int64
-	CertManagerClusterIssuer    string
-	InternalAPIBaseURL          string
-	AIAgent                     aiagent.Config
+	BuildCacheEnabled           bool
 }
 
 func (c Shared) RedisOptions() redisconfig.Options {

@@ -174,11 +174,11 @@ func (h *Handlers) deploymentTargetMetricsClient(target model.DeploymentTarget, 
 }
 
 type deploymentTargetPodMetricsResponse struct {
+	CPUUsagePercent    *float64 `json:"cpuUsagePercent,omitempty"`
+	MemoryUsagePercent *float64 `json:"memoryUsagePercent,omitempty"`
 	PodName            string   `json:"podName"`
 	CPUUsageMilli      int64    `json:"cpuUsageMilli"`
-	CPUUsagePercent    *float64 `json:"cpuUsagePercent,omitempty"`
 	MemoryUsageBytes   int64    `json:"memoryUsageBytes"`
-	MemoryUsagePercent *float64 `json:"memoryUsagePercent,omitempty"`
 }
 
 // deploymentTargetMetricsResponse compares like with like: usage, request
@@ -186,15 +186,17 @@ type deploymentTargetPodMetricsResponse struct {
 // request and limit come from the workload Pod template observed together with
 // the usage, so they reflect what was rendered rather than current settings.
 type deploymentTargetMetricsResponse struct {
-	Available          bool   `json:"available"`
-	Status             string `json:"status"`
-	Reason             string `json:"reason,omitempty"`
-	ConfiguredReplicas int    `json:"configuredReplicas"`
-	DesiredReplicas    int32  `json:"desiredReplicas"`
-	ReadyReplicas      int32  `json:"readyReplicas"`
-	AvailableReplicas  int32  `json:"availableReplicas"`
-	PodCount           int    `json:"podCount"`
-	ContainerCount     int    `json:"containerCount"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Percentages are usage divided by the aggregate limit; omitted when the
+	// workload has no bounded limit for that resource.
+	CPUUsagePercent    *float64                             `json:"cpuUsagePercent,omitempty"`
+	MemoryUsagePercent *float64                             `json:"memoryUsagePercent,omitempty"`
+	Status             string                               `json:"status"`
+	Reason             string                               `json:"reason,omitempty"`
+	Pods               []deploymentTargetPodMetricsResponse `json:"pods,omitempty"`
+	ConfiguredReplicas int                                  `json:"configuredReplicas"`
+	PodCount           int                                  `json:"podCount"`
+	ContainerCount     int                                  `json:"containerCount"`
 	// Aggregates across all replicas.
 	CPUUsageMilli      int64 `json:"cpuUsageMilli"`
 	CPURequestMilli    int64 `json:"cpuRequestMilli"`
@@ -202,17 +204,15 @@ type deploymentTargetMetricsResponse struct {
 	MemoryUsageBytes   int64 `json:"memoryUsageBytes"`
 	MemoryRequestBytes int64 `json:"memoryRequestBytes"`
 	MemoryLimitBytes   int64 `json:"memoryLimitBytes"`
-	// Percentages are usage divided by the aggregate limit; omitted when the
-	// workload has no bounded limit for that resource.
-	CPUUsagePercent    *float64 `json:"cpuUsagePercent,omitempty"`
-	MemoryUsagePercent *float64 `json:"memoryUsagePercent,omitempty"`
 	// Per-replica Pod template envelope.
-	ReplicaCPURequestMilli    int64                                `json:"replicaCpuRequestMilli"`
-	ReplicaCPULimitMilli      int64                                `json:"replicaCpuLimitMilli"`
-	ReplicaMemoryRequestBytes int64                                `json:"replicaMemoryRequestBytes"`
-	ReplicaMemoryLimitBytes   int64                                `json:"replicaMemoryLimitBytes"`
-	Pods                      []deploymentTargetPodMetricsResponse `json:"pods,omitempty"`
-	UpdatedAt                 time.Time                            `json:"updatedAt"`
+	ReplicaCPURequestMilli    int64 `json:"replicaCpuRequestMilli"`
+	ReplicaCPULimitMilli      int64 `json:"replicaCpuLimitMilli"`
+	ReplicaMemoryRequestBytes int64 `json:"replicaMemoryRequestBytes"`
+	ReplicaMemoryLimitBytes   int64 `json:"replicaMemoryLimitBytes"`
+	DesiredReplicas           int32 `json:"desiredReplicas"`
+	ReadyReplicas             int32 `json:"readyReplicas"`
+	AvailableReplicas         int32 `json:"availableReplicas"`
+	Available                 bool  `json:"available"`
 }
 
 func deploymentTargetMetricsResponseFromSnapshot(snapshot kubeprovider.RuntimeMetricsSnapshot, target model.DeploymentTarget) deploymentTargetMetricsResponse {

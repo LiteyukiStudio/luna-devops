@@ -27,14 +27,14 @@ const (
 )
 
 type HeadlessInferenceRequest struct {
+	ContextPayload map[string]any   `json:"contextPayload"`
+	OutputSchema   map[string]any   `json:"outputSchema,omitempty"`
 	ActorUserID    string           `json:"actorUserId,omitempty"`
 	ProjectID      string           `json:"projectId,omitempty"`
 	TaskType       HeadlessTaskType `json:"taskType"`
-	ContextPayload map[string]any   `json:"contextPayload"`
 	MaxToolTier    HeadlessToolTier `json:"maxToolTier,omitempty"`
-	MaxSteps       int              `json:"maxSteps,omitempty"`
 	ModelID        string           `json:"modelId,omitempty"`
-	OutputSchema   map[string]any   `json:"outputSchema,omitempty"`
+	MaxSteps       int              `json:"maxSteps,omitempty"`
 }
 
 type HeadlessUsage struct {
@@ -53,8 +53,8 @@ type HeadlessInferenceResponse struct {
 }
 
 type UpstreamError struct {
-	StatusCode int
 	Code       string
+	StatusCode int
 }
 
 func (e *UpstreamError) Error() string {

@@ -38,21 +38,21 @@ const (
 )
 
 type deploymentTargetBundle struct {
-	SchemaVersion      int                                 `json:"schemaVersion"`
-	Kind               string                              `json:"kind"`
 	ExportedAt         time.Time                           `json:"exportedAt"`
-	Configuration      deploymentTargetInput               `json:"configuration"`
+	Kind               string                              `json:"kind"`
 	References         []deploymentBundleReference         `json:"references"`
 	SecretRequirements []deploymentBundleSecretRequirement `json:"secretRequirements"`
 	Omissions          []string                            `json:"omissions"`
+	Configuration      deploymentTargetInput               `json:"configuration"`
+	SchemaVersion      int                                 `json:"schemaVersion"`
 }
 
 type deploymentBundleReference struct {
 	Key      string                              `json:"key"`
 	Kind     string                              `json:"kind"`
-	Required bool                                `json:"required"`
 	Usage    string                              `json:"usage"`
 	Source   deploymentBundleReferenceDescriptor `json:"source"`
+	Required bool                                `json:"required"`
 }
 
 type deploymentBundleReferenceDescriptor struct {
@@ -64,15 +64,15 @@ type deploymentBundleReferenceDescriptor struct {
 	Namespace        string `json:"namespace,omitempty"`
 	Mode             string `json:"mode,omitempty"`
 	Phase            string `json:"phase,omitempty"`
-	RunOrder         int    `json:"runOrder,omitempty"`
 	LogicalName      string `json:"logicalName,omitempty"`
 	MountPath        string `json:"mountPath,omitempty"`
 	DevicePath       string `json:"devicePath,omitempty"`
-	ReadOnly         bool   `json:"readOnly,omitempty"`
 	AccessMode       string `json:"accessMode,omitempty"`
 	VolumeMode       string `json:"volumeMode,omitempty"`
 	StorageClassName string `json:"storageClassName,omitempty"`
 	ClusterName      string `json:"clusterName,omitempty"`
+	RunOrder         int    `json:"runOrder,omitempty"`
+	ReadOnly         bool   `json:"readOnly,omitempty"`
 }
 
 type deploymentBundleSecretRequirement struct {
@@ -83,11 +83,11 @@ type deploymentBundleSecretRequirement struct {
 }
 
 type deploymentTargetBundleImportRequest struct {
-	Bundle       deploymentTargetBundle          `json:"bundle"`
-	Digest       string                          `json:"digest,omitempty"`
 	Mappings     map[string]string               `json:"mappings,omitempty"`
-	Overrides    deploymentTargetBundleOverrides `json:"overrides,omitempty"`
 	SecretValues map[string]string               `json:"secretValues,omitempty"`
+	Overrides    deploymentTargetBundleOverrides `json:"overrides,omitempty"`
+	Digest       string                          `json:"digest,omitempty"`
+	Bundle       deploymentTargetBundle          `json:"bundle"`
 }
 
 type deploymentTargetBundleOverrides struct {
@@ -111,13 +111,13 @@ type deploymentTargetBundlePreviewSummary struct {
 }
 
 type deploymentBundleReferenceResolution struct {
+	Status     string                               `json:"status"`
+	ResolvedID string                               `json:"resolvedId,omitempty"`
+	Code       string                               `json:"code,omitempty"`
+	Candidates []deploymentBundleReferenceCandidate `json:"candidates"`
 	deploymentBundleReference
-	Status         string                               `json:"status"`
-	ResolvedID     string                               `json:"resolvedId,omitempty"`
-	Candidates     []deploymentBundleReferenceCandidate `json:"candidates"`
-	CandidateCount int                                  `json:"candidateCount"`
-	Truncated      bool                                 `json:"truncated"`
-	Code           string                               `json:"code,omitempty"`
+	CandidateCount int  `json:"candidateCount"`
+	Truncated      bool `json:"truncated"`
 }
 
 type deploymentBundleReferenceCandidatesRequest struct {
@@ -125,11 +125,11 @@ type deploymentBundleReferenceCandidatesRequest struct {
 }
 
 type deploymentBundleReferenceCandidatePage struct {
+	SortBy     string                               `json:"sortBy"`
+	SortOrder  string                               `json:"sortOrder"`
 	Items      []deploymentBundleReferenceCandidate `json:"items"`
 	Page       int                                  `json:"page"`
 	PageSize   int                                  `json:"pageSize"`
-	SortBy     string                               `json:"sortBy"`
-	SortOrder  string                               `json:"sortOrder"`
 	Total      int64                                `json:"total"`
 	TotalPages int                                  `json:"totalPages"`
 }
@@ -144,8 +144,8 @@ type deploymentBundleReferenceCandidate struct {
 
 type deploymentTargetBundleImportPlan struct {
 	Preview      deploymentTargetBundlePreview
-	Input        deploymentTargetInput
 	SecretValues []deploymentBundleSecretValue
+	Input        deploymentTargetInput
 }
 
 type deploymentBundleSecretValue struct {
@@ -154,9 +154,9 @@ type deploymentBundleSecretValue struct {
 }
 
 type deploymentBundleError struct {
+	Cause   error
 	Code    string
 	Message string
-	Cause   error
 }
 
 func (err *deploymentBundleError) Error() string {

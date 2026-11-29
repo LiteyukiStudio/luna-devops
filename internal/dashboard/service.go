@@ -23,13 +23,12 @@ const (
 
 type Scope struct {
 	UserID            string
-	AllProjects       bool
 	VisibleProjectIDs []string
+	AllProjects       bool
 }
 
 type Overview struct {
 	GeneratedAt time.Time         `json:"generatedAt"`
-	Summary     Summary           `json:"summary"`
 	Projects    []ProjectShortcut `json:"projects"`
 	Attention   []AttentionItem   `json:"attention"`
 	Activities  []Activity        `json:"activities"`
@@ -37,6 +36,7 @@ type Overview struct {
 	// the shortcut projects, independent of the global recent activity window.
 	ApplicationActivities []Activity `json:"applicationActivities"`
 	Readiness             Readiness  `json:"readiness"`
+	Summary               Summary    `json:"summary"`
 }
 
 // excludedApplicationDeleteStatuses are applications being removed; they are
@@ -60,37 +60,37 @@ type EntityRef struct {
 }
 
 type ProjectShortcut struct {
+	LatestActivity   *Activity `json:"latestActivity"`
 	ID               string    `json:"id"`
 	Name             string    `json:"name"`
 	Identifier       string    `json:"identifier"`
 	Description      string    `json:"description"`
-	Pinned           bool      `json:"pinned"`
 	ApplicationCount int64     `json:"applicationCount"`
-	LatestActivity   *Activity `json:"latestActivity"`
+	Pinned           bool      `json:"pinned"`
 }
 
 type AttentionItem struct {
+	Latest      Activity `json:"latest"`
 	Key         string   `json:"key"`
 	Category    string   `json:"category"`
 	Severity    string   `json:"severity"`
 	Occurrences int      `json:"occurrences"`
-	Latest      Activity `json:"latest"`
 }
 
 type Activity struct {
+	OccurredAt       time.Time         `json:"occurredAt"`
+	Project          *EntityRef        `json:"project,omitempty"`
+	Application      *EntityRef        `json:"application,omitempty"`
+	DeploymentTarget *EntityRef        `json:"deploymentTarget,omitempty"`
+	Links            map[string]string `json:"links"`
 	ID               string            `json:"id"`
 	Type             string            `json:"type"`
 	Category         string            `json:"category"`
 	Severity         string            `json:"severity"`
 	Status           string            `json:"status"`
 	Message          string            `json:"message"`
-	Project          *EntityRef        `json:"project,omitempty"`
-	Application      *EntityRef        `json:"application,omitempty"`
-	DeploymentTarget *EntityRef        `json:"deploymentTarget,omitempty"`
 	ResourceType     string            `json:"resourceType"`
 	ResourceID       string            `json:"resourceId"`
-	Links            map[string]string `json:"links"`
-	OccurredAt       time.Time         `json:"occurredAt"`
 }
 
 type Readiness struct {
@@ -99,11 +99,11 @@ type Readiness struct {
 }
 
 type ReadinessItem struct {
+	ObservedAt      time.Time `json:"observedAt"`
 	Status          string    `json:"status"`
+	ObservationCode string    `json:"observationCode,omitempty"`
 	Available       int       `json:"available"`
 	Total           int       `json:"total"`
-	ObservationCode string    `json:"observationCode,omitempty"`
-	ObservedAt      time.Time `json:"observedAt"`
 }
 
 type Service struct {

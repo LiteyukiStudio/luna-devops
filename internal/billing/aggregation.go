@@ -45,14 +45,14 @@ type BillingSpendCategory struct {
 }
 
 type SummaryInput struct {
-	UserIDs    []string
-	ProjectIDs []string
 	// Now carries the caller's time zone; today and this month start at local
 	// midnight of that zone.
 	Now             time.Time
-	LowBalanceLimit decimal.Decimal
 	PeriodStart     *time.Time
 	PeriodEnd       *time.Time
+	LowBalanceLimit decimal.Decimal
+	UserIDs         []string
+	ProjectIDs      []string
 	// PlatformTotal sums every wallet in UserIDs without an account status.
 	PlatformTotal bool
 	// ProjectScoped aggregates resource spend strictly by ProjectIDs across all

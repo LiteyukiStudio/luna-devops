@@ -43,24 +43,24 @@ type volumeDomain interface {
 }
 
 type Options struct {
+	Now               func() time.Time
 	MaxBytes          int64
 	ReadyTTL          time.Duration
 	TicketTTL         time.Duration
 	HeartbeatInterval time.Duration
 	MaxStreamDuration time.Duration
-	Now               func() time.Time
 }
 
 type Service struct {
 	volumes           volumeDomain
 	runtime           RuntimeStreamer
 	tickets           TicketStore
+	now               func() time.Time
 	maxBytes          int64
 	readyTTL          time.Duration
 	ticketTTL         time.Duration
 	heartbeatInterval time.Duration
 	maxStreamDuration time.Duration
-	now               func() time.Time
 }
 
 func NewService(volumes volumeDomain, runtime RuntimeStreamer, tickets TicketStore, options Options) *Service {
@@ -317,19 +317,19 @@ func (service *Service) OpenDownload(ctx context.Context, actor Actor, transfer 
 }
 
 type finalizingExportReader struct {
-	mu            sync.Mutex
 	stream        ExportStream
-	service       *Service
-	transfer      model.VolumeTransfer
 	ctx           context.Context
-	done          bool
 	finalErr      error
-	transferred   atomic.Int64
+	closeErr      error
+	service       *Service
 	stopHeartbeat func()
 	cancelStream  context.CancelFunc
 	finalized     chan struct{}
+	transfer      model.VolumeTransfer
+	transferred   atomic.Int64
 	closeOnce     sync.Once
-	closeErr      error
+	mu            sync.Mutex
+	done          bool
 }
 
 func (reader *finalizingExportReader) Read(buffer []byte) (int, error) {
@@ -403,10 +403,10 @@ func (reader *finalizingExportReader) watchCancellation() {
 }
 
 type ticketPayload struct {
+	ExpiresAt  time.Time       `json:"expiresAt"`
+	Binding    DownloadBinding `json:"binding"`
 	TransferID string          `json:"transferId"`
 	ProjectID  string          `json:"projectId"`
-	Binding    DownloadBinding `json:"binding"`
-	ExpiresAt  time.Time       `json:"expiresAt"`
 }
 
 func (service *Service) consumeTicket(ctx context.Context, actor Actor, transfer model.VolumeTransfer, ticket string, binding DownloadBinding) error {

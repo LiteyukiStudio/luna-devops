@@ -22,11 +22,11 @@ var (
 )
 
 type CreateInput struct {
+	WebConsoleEnabled   *bool
 	Identifier          string
 	Name                string
 	Description         string
 	MaxConcurrentBuilds int
-	WebConsoleEnabled   *bool
 }
 
 type Service struct {

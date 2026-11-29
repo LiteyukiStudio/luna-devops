@@ -45,10 +45,10 @@ func releaseCancelVerificationRule() []aitool.OperationVerification {
 // --- Tool 9: delivery_scale_target ---
 
 type deliveryScaleTargetInput struct {
+	Replicas    *int   `json:"replicas" required:"true" min:"0" desc:"目标副本数（0 表示停机缩容至零释放算力）"`
 	Project     string `json:"project" required:"true" desc:"项目 ID（prj_xxx）或唯一标识（identifier）"`
 	Application string `json:"application" required:"true" desc:"应用 ID（app_xxx）、唯一标识或唯一名称"`
 	Target      string `json:"target" required:"true" desc:"部署目标 ID（dplt_xxx）、stage 或同应用唯一名称"`
-	Replicas    *int   `json:"replicas" required:"true" min:"0" desc:"目标副本数（0 表示停机缩容至零释放算力）"`
 }
 
 type deliveryScaleTargetOutput struct {
@@ -82,21 +82,21 @@ type aiDeployPreviewLock struct {
 }
 
 type deliveryReleaseMutationOutput struct {
+	CreatedAt          time.Time `json:"createdAt"`
 	ID                 string    `json:"id"`
 	ReleaseID          string    `json:"releaseId"`
 	ProjectID          string    `json:"projectId"`
 	ApplicationID      string    `json:"applicationId"`
 	DeploymentTargetID string    `json:"deploymentTargetId"`
 	Stage              string    `json:"stage,omitempty"`
-	Revision           int       `json:"revision"`
 	Type               string    `json:"type"`
 	Status             string    `json:"status"`
 	ImageRef           string    `json:"imageRef"`
 	BuildRunID         string    `json:"buildRunId,omitempty"`
 	RollbackFromID     string    `json:"rollbackFromId,omitempty"`
-	ForceImagePull     bool      `json:"forceImagePull"`
 	Message            string    `json:"message,omitempty"`
-	CreatedAt          time.Time `json:"createdAt"`
+	Revision           int       `json:"revision"`
+	ForceImagePull     bool      `json:"forceImagePull"`
 }
 
 // --- Tool 11: delivery_rollback_target ---
@@ -126,6 +126,7 @@ type deliveryRestartTargetInput struct {
 }
 
 type deliveryRestartTargetOutput struct {
+	RestartedAt        time.Time `json:"restartedAt"`
 	ID                 string    `json:"id"`
 	DeploymentTargetID string    `json:"deploymentTargetId"`
 	ProjectID          string    `json:"projectId"`
@@ -133,7 +134,6 @@ type deliveryRestartTargetOutput struct {
 	Stage              string    `json:"stage"`
 	KubernetesName     string    `json:"kubernetesName"`
 	Restarted          bool      `json:"restarted"`
-	RestartedAt        time.Time `json:"restartedAt"`
 }
 
 // --- Tool 13: delivery_cancel_release ---

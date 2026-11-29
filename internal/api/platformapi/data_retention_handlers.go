@@ -14,15 +14,15 @@ import (
 const dataRetentionCleanupAction = "data_retention.cleanup"
 
 type dataRetentionRequest struct {
-	Datasets []string `json:"datasets"`
 	StartAt  string   `json:"startAt"`
 	EndAt    string   `json:"endAt"`
+	Datasets []string `json:"datasets"`
 }
 
 type dataRetentionRange struct {
-	Datasets []string
 	StartAt  time.Time
 	EndAt    time.Time
+	Datasets []string
 }
 
 func (h *Handler) ListDataRetentionCatalog(ctx *gin.Context) {

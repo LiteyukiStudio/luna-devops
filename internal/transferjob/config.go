@@ -27,20 +27,20 @@ var transferIDPattern = regexp.MustCompile(`^vtx_[A-Za-z0-9_-]{1,120}$`)
 // Config contains only immutable, non-secret execution metadata. Archive bytes
 // arrive through Kubernetes exec and are never fetched from a remote endpoint.
 type Config struct {
+	ExportedAt      time.Time
 	TransferID      string
 	Direction       string
 	Format          string
 	VolumeMode      string
 	ConsistencyMode string
 	DataPath        string
+	ExpectedSHA256  string
+	Traceparent     string
+	Tracestate      string
 	CapacityBytes   int64
 	MaxArchiveBytes int64
 	ExpectedBytes   int64
-	ExpectedSHA256  string
-	ExportedAt      time.Time
 	MaxFiles        int
-	Traceparent     string
-	Tracestate      string
 }
 
 func ConfigFromEnv() (Config, error) { return ConfigFromLookup(os.Getenv) }

@@ -12,14 +12,14 @@ import (
 )
 
 type PlatformMailSettingsInput struct {
+	PersonalEmailCooldownSeconds *int   `json:"personalEmailCooldownSeconds" binding:"required"`
 	Host                         string `json:"host"`
-	Port                         int    `json:"port"`
 	Security                     string `json:"security"`
 	Username                     string `json:"username"`
 	Password                     string `json:"password"`
 	FromAddress                  string `json:"fromAddress"`
 	FromName                     string `json:"fromName"`
-	PersonalEmailCooldownSeconds *int   `json:"personalEmailCooldownSeconds" binding:"required"`
+	Port                         int    `json:"port"`
 }
 
 type platformMailTestInput struct {
@@ -28,13 +28,13 @@ type platformMailTestInput struct {
 
 type PlatformMailSettingsResponse struct {
 	Host                         string `json:"host"`
-	Port                         int    `json:"port"`
 	Security                     string `json:"security"`
 	Username                     string `json:"username"`
-	PasswordSet                  bool   `json:"passwordSet"`
 	FromAddress                  string `json:"fromAddress"`
 	FromName                     string `json:"fromName"`
+	Port                         int    `json:"port"`
 	PersonalEmailCooldownSeconds int    `json:"personalEmailCooldownSeconds"`
+	PasswordSet                  bool   `json:"passwordSet"`
 }
 
 func (h *Handler) GetPlatformMailSettings(ctx *gin.Context) {

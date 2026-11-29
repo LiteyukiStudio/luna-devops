@@ -79,9 +79,9 @@ type Host interface {
 
 type Handler struct {
 	host        Host
-	secrets     secret.Store
 	ticketRedis redis.UniversalClient
 	mode        string
+	secrets     secret.Store
 }
 
 type Handlers = Handler

@@ -18,6 +18,7 @@ const defaultContinuousAuthorizationCheckInterval = 20 * time.Second
 // deliberately checked separately so identity and resource policy remain
 // independently testable.
 type continuousAuthorizationBinding struct {
+	Deadline           time.Time
 	UserID             string
 	SubjectID          string
 	AccessTokenSource  string
@@ -25,7 +26,6 @@ type continuousAuthorizationBinding struct {
 	OAuthApplicationID string
 	OAuthGrantID       string
 	OAuthFamilyID      string
-	Deadline           time.Time
 }
 
 // Runtime terminal tickets and volume download tickets use the same identity

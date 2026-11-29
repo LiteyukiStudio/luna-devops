@@ -30,8 +30,8 @@ type opsSaveMyNotificationChannelInput struct {
 	Name            *string           `json:"name,omitempty" desc:"渠道名称（新建必填，1..160 字符）"`
 	PresetID        *string           `json:"presetId,omitempty" enum:"feishu-bot|lark-bot|wecom-bot|dingtalk-bot|slack-webhook|discord-webhook" desc:"个人机器人预设（新建必填，创建后不可修改）"`
 	UpsertSecrets   map[string]string `json:"upsertSecrets,omitempty" sensitive:"true" desc:"按预设白名单写入机器人令牌或签名密钥（未提及键原样保留）"`
-	ClearSecretKeys []string          `json:"clearSecretKeys,omitempty" desc:"显式清除可选密钥键（如取消 SignSecret）"`
 	Enabled         *bool             `json:"enabled,omitempty" desc:"是否启用（新建默认 true）"`
+	ClearSecretKeys []string          `json:"clearSecretKeys,omitempty" desc:"显式清除可选密钥键（如取消 SignSecret）"`
 }
 
 type opsDeleteMyNotificationChannelInput struct {

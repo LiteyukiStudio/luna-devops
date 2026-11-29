@@ -20,8 +20,6 @@ const (
 )
 
 type ProjectVolumeListOptions struct {
-	Page           int
-	PageSize       int
 	SortBy         string
 	SortOrder      string
 	Search         string
@@ -31,26 +29,28 @@ type ProjectVolumeListOptions struct {
 	SourceKind     string
 	OwnershipMode  string
 	VolumeMode     string
+	Page           int
+	PageSize       int
 }
 
 type ProjectVolumeListResult struct {
+	SortBy     string                `json:"sortBy"`
+	SortOrder  string                `json:"sortOrder"`
 	Items      []model.ProjectVolume `json:"items"`
 	Page       int                   `json:"page"`
 	PageSize   int                   `json:"pageSize"`
-	SortBy     string                `json:"sortBy"`
-	SortOrder  string                `json:"sortOrder"`
 	Total      int64                 `json:"total"`
 	TotalPages int                   `json:"totalPages"`
 }
 
 type ProjectVolumeDetail struct {
-	Volume             model.ProjectVolume           `json:"volume"`
 	Bindings           []model.DeploymentVolumeMount `json:"bindings"`
+	Transfers          []model.VolumeTransfer        `json:"transfers"`
+	Volume             model.ProjectVolume           `json:"volume"`
 	BindingPage        int                           `json:"bindingPage"`
 	BindingPageSize    int                           `json:"bindingPageSize"`
 	BindingTotal       int64                         `json:"bindingTotal"`
 	BindingTotalPages  int                           `json:"bindingTotalPages"`
-	Transfers          []model.VolumeTransfer        `json:"transfers"`
 	TransferPage       int                           `json:"transferPage"`
 	TransferPageSize   int                           `json:"transferPageSize"`
 	TransferTotal      int64                         `json:"transferTotal"`
@@ -58,12 +58,12 @@ type ProjectVolumeDetail struct {
 }
 
 type ProjectVolumeDeletionPreview struct {
-	Volume                model.ProjectVolume           `json:"volume"`
-	BlockingBindings      []model.DeploymentVolumeMount `json:"blockingBindings"`
-	BlockingBindingCount  int64                         `json:"blockingBindingCount"`
-	BlockingTransfers     []model.VolumeTransfer        `json:"blockingTransfers"`
-	BlockingTransferCount int64                         `json:"blockingTransferCount"`
 	RequiredDataAction    string                        `json:"requiredDataAction"`
+	BlockingBindings      []model.DeploymentVolumeMount `json:"blockingBindings"`
+	BlockingTransfers     []model.VolumeTransfer        `json:"blockingTransfers"`
+	Volume                model.ProjectVolume           `json:"volume"`
+	BlockingBindingCount  int64                         `json:"blockingBindingCount"`
+	BlockingTransferCount int64                         `json:"blockingTransferCount"`
 	CanDelete             bool                          `json:"canDelete"`
 }
 
@@ -77,7 +77,6 @@ type CreateProjectVolumeInput struct {
 	SourceKind               string
 	SourceSnapshotName       string
 	CapacityRequest          string
-	CapacityBytes            int64
 	StorageClassName         string
 	AccessMode               string
 	VolumeMode               string
@@ -86,6 +85,7 @@ type CreateProjectVolumeInput struct {
 	SourceDeploymentTargetID string
 	ActorID                  string
 	IdempotencyKey           string
+	CapacityBytes            int64
 }
 
 type CreateProjectVolumeResult struct {
@@ -94,18 +94,18 @@ type CreateProjectVolumeResult struct {
 }
 
 type UpdateProjectVolumeInput struct {
-	ActorID         string
 	DisplayName     *string
 	CapacityRequest *string
 	CapacityBytes   *int64
+	ActorID         string
 }
 
 type DeleteProjectVolumeInput struct {
 	ProjectID        string
 	VolumeID         string
 	ActorID          string
-	ExpectedRevision int64
 	DataAction       string
+	ExpectedRevision int64
 }
 
 type ReserveMountInput struct {
@@ -117,51 +117,51 @@ type ReserveMountInput struct {
 	LogicalName        string
 	MountPath          string
 	DevicePath         string
-	ReadOnly           bool
 	EmptyDirMedium     string
 	EmptyDirSizeLimit  string
+	ReadOnly           bool
 }
 
 type VolumeTransferListOptions struct {
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
 	Direction string
 	State     string
 	VolumeID  string
 	CreatedBy string
+	Page      int
+	PageSize  int
 }
 
 type VolumeTransferListResult struct {
+	SortBy     string                 `json:"sortBy"`
+	SortOrder  string                 `json:"sortOrder"`
 	Items      []model.VolumeTransfer `json:"items"`
 	Page       int                    `json:"page"`
 	PageSize   int                    `json:"pageSize"`
-	SortBy     string                 `json:"sortBy"`
-	SortOrder  string                 `json:"sortOrder"`
 	Total      int64                  `json:"total"`
 	TotalPages int                    `json:"totalPages"`
 }
 
 type CreateVolumeTransferInput struct {
+	ExpiresAt       time.Time
 	ProjectID       string
 	ProjectVolumeID string
 	Direction       string
 	Format          string
 	ConsistencyMode string
 	SourceFilename  string
-	ExpectedBytes   int64
 	ActorID         string
-	ExpiresAt       time.Time
 	// IdempotencyKey is hashed into an internal transfer identity and is never
 	// persisted or exposed. It is used to make one transfer request idempotent.
 	IdempotencyKey string
+	ExpectedBytes  int64
 }
 
 type TransferProgress struct {
+	Phase            string
 	TransferredBytes int64
 	ProcessedFiles   int64
-	Phase            string
 }
 
 // TransferCompletion contains only execution results observed by the transfer
@@ -169,11 +169,11 @@ type TransferProgress struct {
 // accepted from a public import request.
 type TransferCompletion struct {
 	ExpectedState    string
+	SHA256           string
+	DataSHA256       string
 	TransferredBytes int64
 	ProcessedFiles   int64
-	SHA256           string
 	LogicalBytes     int64
-	DataSHA256       string
 }
 
 type MaintenanceScanOptions struct {
@@ -206,13 +206,13 @@ type ExistingClaimInspectionInput struct {
 
 type ExistingClaimInspection struct {
 	CapacityRequest     string
-	CapacityBytes       int64
 	StorageClassName    string
 	AccessMode          string
 	VolumeMode          string
 	ManagedBy           string
 	OwnerProjectID      string
 	OwnerVolumeID       string
+	CapacityBytes       int64
 	ActivePodReferences int
 }
 

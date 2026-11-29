@@ -17,8 +17,8 @@ import (
 const controlRecordPrefix = "LUNA_VOLUME_TRANSFER_RESULT "
 
 type controlRecord struct {
-	Result    transferjob.Result `json:"result"`
 	ErrorCode string             `json:"errorCode,omitempty"`
+	Result    transferjob.Result `json:"result"`
 }
 
 func main() { os.Exit(runMain(os.Args[1:])) }

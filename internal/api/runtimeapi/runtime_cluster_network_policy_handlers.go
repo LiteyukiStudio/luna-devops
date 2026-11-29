@@ -19,17 +19,17 @@ import (
 
 // runtimeClusterNetworkPolicyResponse 是项目空间网络隔离的实时比对结果，不读取数据库中的同步记录。
 type runtimeClusterNetworkPolicyResponse struct {
-	ClusterID       string    `json:"clusterId"`
-	Status          string    `json:"status"`
-	ObservationCode string    `json:"observationCode,omitempty"`
-	ObservedAt      time.Time `json:"observedAt"`
-	NamespaceCount  int       `json:"namespaceCount"`
-	SyncedCount     int       `json:"syncedCount"`
-	DriftedCount    int       `json:"driftedCount"`
-	// 以下为最近一次主动探测的工作流结果（非实时），说明集群网络插件是否执行 NetworkPolicy。
-	Enforcement     string     `json:"enforcement"`
-	EnforcementCode string     `json:"enforcementCode,omitempty"`
+	ObservedAt      time.Time  `json:"observedAt"`
 	ProbedAt        *time.Time `json:"probedAt,omitempty"`
+	ClusterID       string     `json:"clusterId"`
+	Status          string     `json:"status"`
+	ObservationCode string     `json:"observationCode,omitempty"`
+	// 以下为最近一次主动探测的工作流结果（非实时），说明集群网络插件是否执行 NetworkPolicy。
+	Enforcement     string `json:"enforcement"`
+	EnforcementCode string `json:"enforcementCode,omitempty"`
+	NamespaceCount  int    `json:"namespaceCount"`
+	SyncedCount     int    `json:"syncedCount"`
+	DriftedCount    int    `json:"driftedCount"`
 }
 
 type workloadNetworkPolicyObserver interface {

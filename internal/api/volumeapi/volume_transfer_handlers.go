@@ -48,6 +48,11 @@ type volumeExportCreateInput struct {
 }
 
 type volumeTransferResponse struct {
+	ExpiresAt        time.Time  `json:"expiresAt"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	UpdatedAt        time.Time  `json:"updatedAt"`
+	StartedAt        *time.Time `json:"startedAt,omitempty"`
+	FinishedAt       *time.Time `json:"finishedAt,omitempty"`
 	ID               string     `json:"id"`
 	ProjectID        string     `json:"projectId"`
 	ProjectVolumeID  string     `json:"projectVolumeId"`
@@ -56,25 +61,20 @@ type volumeTransferResponse struct {
 	ConsistencyMode  string     `json:"consistencyMode"`
 	State            string     `json:"state"`
 	SourceFilename   string     `json:"sourceFilename,omitempty"`
+	Phase            string     `json:"phase,omitempty"`
+	SHA256           string     `json:"sha256"`
+	DataSHA256       string     `json:"dataSHA256"`
+	ActorID          string     `json:"actorId"`
+	LastErrorCode    string     `json:"lastErrorCode"`
 	ExpectedBytes    int64      `json:"expectedBytes"`
 	TransferredBytes int64      `json:"transferredBytes"`
 	ProcessedFiles   int64      `json:"processedFiles"`
-	Phase            string     `json:"phase,omitempty"`
-	SHA256           string     `json:"sha256"`
 	LogicalBytes     int64      `json:"logicalBytes"`
-	DataSHA256       string     `json:"dataSHA256"`
-	ActorID          string     `json:"actorId"`
-	ExpiresAt        time.Time  `json:"expiresAt"`
-	StartedAt        *time.Time `json:"startedAt,omitempty"`
-	FinishedAt       *time.Time `json:"finishedAt,omitempty"`
-	LastErrorCode    string     `json:"lastErrorCode"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	UpdatedAt        time.Time  `json:"updatedAt"`
 }
 
 type volumeDownloadAuthorizationResponse struct {
-	Ticket    string    `json:"ticket"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	Ticket    string    `json:"ticket"`
 }
 
 type volumeDownloadBinding = projectapi.ContinuousAuthorizationBinding
@@ -547,8 +547,8 @@ func (h *Handlers) volumeTransferDownloadAuthorizationAllowed(ctx context.Contex
 
 type closeOnceReadCloser struct {
 	body io.ReadCloser
-	once sync.Once
 	err  error
+	once sync.Once
 }
 
 func (reader *closeOnceReadCloser) Read(buffer []byte) (int, error) {

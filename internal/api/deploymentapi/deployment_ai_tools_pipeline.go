@@ -18,9 +18,9 @@ import (
 )
 
 type aiHookBindingUpsertInput struct {
+	RunOrder *int   `json:"runOrder,omitempty" min:"0" desc:"阶段内执行顺序（显式传入时严格保留；省略默认取当前阶段 max(runOrder)+1）"`
 	Hook     string `json:"hook" required:"true" desc:"项目生命周期 Hook ID（hook_xxx）或唯一名称"`
 	Phase    string `json:"phase" required:"true" enum:"prePull|postPull|preBuild|postBuild|prePush|postPush|preDeployment|postDeployment" desc:"生命周期执行阶段"`
-	RunOrder *int   `json:"runOrder,omitempty" min:"0" desc:"阶段内执行顺序（显式传入时严格保留；省略默认取当前阶段 max(runOrder)+1）"`
 }
 
 type aiHookBindingRemoveInput struct {
@@ -85,10 +85,10 @@ type buildConfigureTargetPipelineOutput struct {
 	TargetRepository    string                              `json:"targetRepository,omitempty"`
 	TargetTag           string                              `json:"targetTag,omitempty"`
 	BuildVariableSetIDs []string                            `json:"buildVariableSetIds"`
+	BuildHookBindings   []model.DeploymentTargetHookBinding `json:"buildHookBindings"`
 	AutoDeploy          bool                                `json:"autoDeploy"`
 	RequireApproval     bool                                `json:"requireApproval"`
 	BuildHooksEnabled   bool                                `json:"buildHooksEnabled"`
-	BuildHookBindings   []model.DeploymentTargetHookBinding `json:"buildHookBindings"`
 	RequiresRelease     bool                                `json:"requiresRelease"`
 }
 
@@ -112,16 +112,16 @@ func (h *Handler) registerBuildTargetPipelineAITool(reg *aitool.Registry) {
 }
 
 type preparedPipelinePatchPlan struct {
-	user            model.User
-	project         model.Project
 	app             model.Application
+	user            model.User
+	nextHookInputs  []deploymentTargetHookBindingInput
+	changes         []aitool.PreviewChange
+	warnings        []string
+	project         model.Project
 	existing        model.DeploymentTarget
 	next            model.DeploymentTarget
 	hooksChanged    bool
-	nextHookInputs  []deploymentTargetHookBindingInput
 	requiresRelease bool
-	changes         []aitool.PreviewChange
-	warnings        []string
 }
 
 func (h *Handler) preparePipelinePatchPlan(tc *aitool.ToolContext, in buildConfigureTargetPipelineInput) (preparedPipelinePatchPlan, error) {

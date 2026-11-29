@@ -181,16 +181,16 @@ func cardLabelsForLocale(locale string) mcpCardLabels {
 }
 
 type mcpNormalizedCard struct {
-	Template     string                        `json:"template"`
-	TemplateTag  string                        `json:"templateTag"`
-	Locale       string                        `json:"locale"`
-	Labels       mcpCardLabels                 `json:"labels"`
-	Title        string                        `json:"title"`
-	Subtitle     string                        `json:"subtitle,omitempty"`
 	Diagnostics  *mcpDiagnosticsCardViewModel  `json:"diagnostics,omitempty"`
 	ChangeReview *mcpChangeReviewCardViewModel `json:"changeReview,omitempty"`
 	Inventory    *mcpInventoryCardViewModel    `json:"inventory,omitempty"`
 	Topology     *mcpTopologyCardViewModel     `json:"topology,omitempty"`
+	Labels       mcpCardLabels                 `json:"labels"`
+	Template     string                        `json:"template"`
+	TemplateTag  string                        `json:"templateTag"`
+	Locale       string                        `json:"locale"`
+	Title        string                        `json:"title"`
+	Subtitle     string                        `json:"subtitle,omitempty"`
 }
 
 type mcpDiagnosticsCardInput struct {
@@ -207,11 +207,11 @@ type mcpDiagnosticsCardInput struct {
 }
 
 type mcpFlexibleReplicasIn struct {
+	Updated   *int
+	Available *int
 	Text      string
 	Ready     int
 	Desired   int
-	Updated   *int
-	Available *int
 	Restarts  int
 	IsObject  bool
 }
@@ -263,8 +263,8 @@ type mcpFlexibleDiagWarningItem struct {
 	Object   string
 	Pod      string
 	Message  string
-	Count    int
 	LastSeen string
+	Count    int
 }
 
 func (w *mcpFlexibleDiagWarningItem) UnmarshalJSON(data []byte) error {
@@ -303,9 +303,9 @@ func (w *mcpFlexibleDiagWarningItem) UnmarshalJSON(data []byte) error {
 }
 
 type mcpDiagnosticsMeterIn struct {
+	Percent *float64 `json:"percent"`
 	Usage   string   `json:"usage"`
 	Limit   string   `json:"limit"`
-	Percent *float64 `json:"percent"`
 }
 
 type mcpDiagnosticsPVCIn struct {
@@ -331,18 +331,18 @@ type mcpDiagnosticsCardViewModel struct {
 
 type mcpDiagnosticsReplicasView struct {
 	ReadyText   string `json:"readyText"`
-	Restarts    int    `json:"restarts"`
-	HasRestarts bool   `json:"hasRestarts"`
 	ExtraDetail string `json:"extraDetail,omitempty"`
 	Tone        string `json:"tone"`
+	Restarts    int    `json:"restarts"`
+	HasRestarts bool   `json:"hasRestarts"`
 }
 
 type mcpDiagnosticsMeterView struct {
 	Label      string `json:"label"`
 	ValueText  string `json:"valueText"`
+	Tone       string `json:"tone"`
 	PercentInt int    `json:"percentInt"`
 	HasPercent bool   `json:"hasPercent"`
-	Tone       string `json:"tone"`
 }
 
 type mcpDiagnosticsPVCView struct {
@@ -357,8 +357,8 @@ type mcpDiagnosticsWarningView struct {
 	Reason   string `json:"reason,omitempty"`
 	Source   string `json:"source,omitempty"`
 	Message  string `json:"message"`
-	Count    int    `json:"count,omitempty"`
 	LastSeen string `json:"lastSeen,omitempty"`
+	Count    int    `json:"count,omitempty"`
 }
 
 type mcpChangeReviewCardInput struct {
@@ -368,11 +368,11 @@ type mcpChangeReviewCardInput struct {
 	TargetID         string                       `json:"targetId"`
 	ProjectID        string                       `json:"projectId"`
 	Summary          string                       `json:"summary"`
+	ConfirmationNote string                       `json:"confirmationNote"`
 	Changes          []mcpChangeDiffItemIn        `json:"changes"`
 	SensitiveKeys    []string                     `json:"sensitiveKeys"`
 	Impact           []string                     `json:"impact"`
 	Warnings         []mcpFlexibleDiagWarningItem `json:"warnings"`
-	ConfirmationNote string                       `json:"confirmationNote"`
 }
 
 type mcpChangeDiffItemIn struct {
@@ -389,19 +389,19 @@ type mcpChangeReviewCardViewModel struct {
 	TargetResource   string                  `json:"targetResource"`
 	ProjectID        string                  `json:"projectId,omitempty"`
 	Summary          string                  `json:"summary,omitempty"`
+	ConfirmationNote string                  `json:"confirmationNote"`
 	Changes          []mcpChangeDiffItemView `json:"changes,omitempty"`
 	SensitiveKeys    []string                `json:"sensitiveKeys,omitempty"`
 	Impact           []string                `json:"impact,omitempty"`
 	Warnings         []string                `json:"warnings,omitempty"`
-	ConfirmationNote string                  `json:"confirmationNote"`
 }
 
 type mcpChangeDiffItemView struct {
 	Field     string `json:"field"`
 	Before    string `json:"before"`
 	After     string `json:"after"`
-	HasBefore bool   `json:"hasBefore"`
 	Action    string `json:"action,omitempty"`
+	HasBefore bool   `json:"hasBefore"`
 }
 
 type mcpInventoryCardInput struct {
@@ -479,9 +479,9 @@ type mcpTopologyBindingIn struct {
 	From      string `json:"from"`
 	To        string `json:"to"`
 	Protocol  string `json:"protocol"`
-	Port      int    `json:"port"`
 	Injection string `json:"injection"`
 	Status    string `json:"status"`
+	Port      int    `json:"port"`
 }
 
 type mcpTopologyCardViewModel struct {

@@ -24,7 +24,7 @@ type Application struct {
 }
 
 type AppConfig struct {
+	UpdatedAt time.Time `json:"updatedAt"`
 	Key       string    `gorm:"primaryKey" json:"key"`
 	Value     string    `gorm:"not null" json:"value"`
-	UpdatedAt time.Time `json:"updatedAt"`
 }

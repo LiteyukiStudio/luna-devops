@@ -120,11 +120,11 @@ func aiDefaultIntegerConfig(key string, definitionForKey func(string) *ConfigDef
 type aiProviderModel struct {
 	ID                           string `json:"id"`
 	Name                         string `json:"name"`
-	MaxContextTokens             int64  `json:"maxContextTokens"`
-	MaxOutputTokens              int64  `json:"maxOutputTokens"`
 	InputCreditsPerMillion       string `json:"inputCreditsPerMillion"`
 	OutputCreditsPerMillion      string `json:"outputCreditsPerMillion"`
 	CachedInputCreditsPerMillion string `json:"cachedInputCreditsPerMillion"`
+	MaxContextTokens             int64  `json:"maxContextTokens"`
+	MaxOutputTokens              int64  `json:"maxOutputTokens"`
 }
 
 func aiProviderModels(configured []model.AIModel) []aiProviderModel {

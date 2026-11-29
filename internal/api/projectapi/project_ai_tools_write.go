@@ -17,20 +17,20 @@ import (
 )
 
 type workspaceCreateProjectInput struct {
-	Identifier          string  `json:"identifier" desc:"项目唯一英文标识（创建后不可修改，映射 K8s Namespace）"`
-	Name                string  `json:"name" desc:"项目显示名称"`
 	Description         *string `json:"description,omitempty" desc:"项目描述"`
 	MaxConcurrentBuilds *int    `json:"maxConcurrentBuilds,omitempty" min:"1" desc:"最大并发构建数"`
 	WebConsoleEnabled   *bool   `json:"webConsoleEnabled,omitempty" desc:"项目级 Web 控制台/Exec 安全开关"`
+	Identifier          string  `json:"identifier" desc:"项目唯一英文标识（创建后不可修改，映射 K8s Namespace）"`
+	Name                string  `json:"name" desc:"项目显示名称"`
 }
 
 type workspaceUpdateProjectInput struct {
-	Project             string  `json:"project" desc:"项目 ID 或 identifier"`
 	Name                *string `json:"name,omitempty" desc:"新项目显示名称"`
 	Description         *string `json:"description,omitempty" desc:"新项目描述（空串或省略保持原值；清空请传 clearDescription: true）"`
 	ClearDescription    *bool   `json:"clearDescription,omitempty" desc:"显式清空项目描述"`
 	MaxConcurrentBuilds *int    `json:"maxConcurrentBuilds,omitempty" min:"1" desc:"构建并发上限"`
 	WebConsoleEnabled   *bool   `json:"webConsoleEnabled,omitempty" desc:"项目级容器远程执行/终端总开关"`
+	Project             string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type workspacePinProjectInput struct {

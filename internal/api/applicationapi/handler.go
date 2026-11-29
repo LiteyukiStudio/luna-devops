@@ -21,13 +21,13 @@ type DeploymentTargetEmptyDirInput struct {
 }
 
 type DeploymentTargetDataVolumeInput struct {
+	EmptyDir        *DeploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 	LogicalName     string                         `json:"logicalName"`
 	SourceType      string                         `json:"sourceType"`
 	ProjectVolumeID string                         `json:"projectVolumeId,omitempty"`
 	MountPath       string                         `json:"mountPath,omitempty"`
 	DevicePath      string                         `json:"devicePath,omitempty"`
 	ReadOnly        bool                           `json:"readOnly,omitempty"`
-	EmptyDir        *DeploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 }
 
 type DeploymentVolumeAuditRecord struct {

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly BETTERALIGN_VERSION="v0.14.4"
 cd "${ROOT_DIR}"
 
 unformatted_files=""
@@ -19,3 +20,4 @@ fi
 
 AUTH_TEST_DATABASE_URL="" AGENT_OBSERVABILITY_TEST_DATABASE_URL="" go test ./...
 go vet ./...
+go run "github.com/dkorunic/betteralign/cmd/betteralign@${BETTERALIGN_VERSION}" ./...

@@ -10,8 +10,8 @@ import (
 )
 
 type deploymentBundleErrorSpec struct {
-	Status  int
 	Message string
+	Status  int
 }
 
 // deploymentBundleErrorCatalog is the public contract for deployment bundle

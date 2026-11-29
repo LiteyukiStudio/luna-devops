@@ -40,12 +40,12 @@ type gitListSourcesInput struct {
 }
 
 type gitSearchRepositoriesInput struct {
-	GitAccount    string  `json:"gitAccount" desc:"必填，可见 Git 账号 ID（gita_xxx）、唯一用户名，或传 anonymous 搜索公开仓库"`
 	Provider      *string `json:"provider,omitempty" desc:"可选，GitProvider ID 或名称；gitAccount=anonymous 时必填，或用于跨平台同名账号消歧"`
 	Search        *string `json:"search,omitempty" desc:"可选（gitAccount=anonymous 时必填），仓库名称关键词"`
 	IncludePublic *bool   `json:"includePublic,omitempty" default:"false" desc:"账号仓库无匹配时是否回退搜索公开仓库，默认 false"`
 	Page          *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码，默认 1"`
 	PageSize      *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数，默认 20，最大 50"`
+	GitAccount    string  `json:"gitAccount" desc:"必填，可见 Git 账号 ID（gita_xxx）、唯一用户名，或传 anonymous 搜索公开仓库"`
 }
 
 type gitInspectRepositoryCodeInput struct {
@@ -65,7 +65,6 @@ type gitInspectRepositoryCodeInput struct {
 }
 
 type gitListRepositoryBindingsInput struct {
-	Project     string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application *string `json:"application,omitempty" desc:"可选，应用 ID、identifier 或唯一名称"`
 	Binding     *string `json:"binding,omitempty" desc:"可选，按仓库绑定 ID（rpb_xxx）或 owner/repo 精确过滤"`
 	Search      *string `json:"search,omitempty" desc:"可选，按 owner/repo、应用名或账号搜索"`
@@ -73,6 +72,7 @@ type gitListRepositoryBindingsInput struct {
 	SortOrder   *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page        *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码，默认 1"`
 	PageSize    *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数，默认 20，最大 50"`
+	Project     string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 }
 
 type adminListGitProvidersInput struct {

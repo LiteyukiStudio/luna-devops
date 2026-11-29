@@ -29,25 +29,23 @@ type gitSaveAccountInput struct {
 }
 
 type gitDeleteAccountInput struct {
-	GitAccount string  `json:"gitAccount" desc:"必填，待删除的 Git 账号 ID（gita_xxx）或可管理范围内唯一用户名"`
 	Provider   *string `json:"provider,omitempty" desc:"可选，跨平台同名账号删除消歧（GitProvider ID 或名称）"`
+	GitAccount string  `json:"gitAccount" desc:"必填，待删除的 Git 账号 ID（gita_xxx）或可管理范围内唯一用户名"`
 }
 
 type gitBindRepositoryInput struct {
+	CloneURL       *string `json:"cloneUrl,omitempty" desc:"可选，克隆地址（省略时自动推导；gitlab 必填；必须与所属 GitProvider BaseURL 同源且禁内嵌凭据）"`
+	DefaultBranch  *string `json:"defaultBranch,omitempty" default:"main" desc:"可选，默认分支，默认 main（禁止以 - 开头）"`
+	WebhookEnabled *bool   `json:"webhookEnabled,omitempty" desc:"可选，是否注册远端自动构建 Webhook（GitHub/Gitea 默认 true；gitlab 必须显式传 false）"`
 	Project        string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application    string  `json:"application" desc:"必填，应用 ID、identifier 或唯一名称"`
 	GitAccount     string  `json:"gitAccount" desc:"必填，可见 Git 账号 ID（gita_xxx）或唯一用户名"`
 	Owner          string  `json:"owner" desc:"必填，仓库组织或用户名（禁止包含 / 或以 - 开头）"`
 	Repo           string  `json:"repo" desc:"必填，仓库名称（禁止包含 / 或以 - 开头）"`
-	CloneURL       *string `json:"cloneUrl,omitempty" desc:"可选，克隆地址（省略时自动推导；gitlab 必填；必须与所属 GitProvider BaseURL 同源且禁内嵌凭据）"`
-	DefaultBranch  *string `json:"defaultBranch,omitempty" default:"main" desc:"可选，默认分支，默认 main（禁止以 - 开头）"`
-	WebhookEnabled *bool   `json:"webhookEnabled,omitempty" desc:"可选，是否注册远端自动构建 Webhook（GitHub/Gitea 默认 true；gitlab 必须显式传 false）"`
 }
 
 type gitUpdateRepositoryBindingInput struct {
-	Project            string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application        *string `json:"application,omitempty" desc:"可选，同项目多应用绑定同一仓库时传入应用消歧"`
-	Binding            string  `json:"binding" desc:"必填，仓库绑定 ID（rpb_xxx）或唯一 owner/repo"`
 	GitAccount         *string `json:"gitAccount,omitempty" desc:"可选，切换关联的可见 Git 账号 ID 或用户名"`
 	Owner              *string `json:"owner,omitempty" desc:"可选，仓库迁移时更新组织或用户名"`
 	Repo               *string `json:"repo,omitempty" desc:"可选，仓库改名时更新仓库名"`
@@ -55,6 +53,8 @@ type gitUpdateRepositoryBindingInput struct {
 	DefaultBranch      *string `json:"defaultBranch,omitempty" desc:"可选，更新默认分支（禁止以 - 开头）"`
 	WebhookEnabled     *bool   `json:"webhookEnabled,omitempty" desc:"可选，启用或关闭远端 Webhook"`
 	ReconfigureWebhook *bool   `json:"reconfigureWebhook,omitempty" desc:"可选，设为 true 时旋转密钥并重建远端 Webhook"`
+	Project            string  `json:"project" desc:"必填，项目 ID 或 identifier"`
+	Binding            string  `json:"binding" desc:"必填，仓库绑定 ID（rpb_xxx）或唯一 owner/repo"`
 }
 
 type gitUnbindRepositoryInput struct {
@@ -70,13 +70,13 @@ type adminSaveGitProviderInput struct {
 	BaseURL                *string  `json:"baseUrl,omitempty" desc:"gitea/gitlab 新建必填；服务根地址（github 固定 https://github.com）"`
 	Scope                  *string  `json:"scope,omitempty" enum:"global|project|user" desc:"可选，新建默认 global；更新省略时严格保留原 scope"`
 	OwnerUser              *string  `json:"ownerUser,omitempty" desc:"可选，scope=user 时指定归属用户 ID 或邮箱（省略时新建默认当前管理员，更新保留原归属）"`
-	AddProjects            []string `json:"addProjects,omitempty" desc:"可选，scope=project 时增量授权项目"`
-	RemoveProjects         []string `json:"removeProjects,omitempty" desc:"可选，scope=project 时增量移除项目"`
 	AuthType               *string  `json:"authType,omitempty" enum:"oauth|pat|github-app" desc:"可选，认证方式，新建默认 oauth（gitlab 仅支持 pat）"`
 	ClientID               *string  `json:"clientId,omitempty" desc:"可选，OAuth Client ID（更新省略时保留原值，清空传 clearClientCredentials=true）"`
 	ClientSecret           *string  `json:"clientSecret,omitempty" sensitive:"true" desc:"可选，OAuth Client Secret（更新省略时保留原密钥）"`
 	ClearClientCredentials *bool    `json:"clearClientCredentials,omitempty" desc:"可选，显式清空 OAuth clientId 与 clientSecret"`
 	Enabled                *bool    `json:"enabled,omitempty" desc:"可选，是否启用，新建默认 true"`
+	AddProjects            []string `json:"addProjects,omitempty" desc:"可选，scope=project 时增量授权项目"`
+	RemoveProjects         []string `json:"removeProjects,omitempty" desc:"可选，scope=project 时增量移除项目"`
 }
 
 type adminDeleteGitProviderInput struct {
@@ -265,11 +265,11 @@ func (h *Handler) registerGitAdminAITools(reg *aitool.Registry) {
 // --- 5. build_save_git_account ---
 
 type preparedGitAccountSave struct {
-	isCreate     bool
-	existing     model.GitAccount
-	provider     model.GitProvider
-	target       model.GitAccount
 	accessToken  string
+	existing     model.GitAccount
+	target       model.GitAccount
+	provider     model.GitProvider
+	isCreate     bool
 	refreshOAuth bool
 }
 
@@ -902,9 +902,9 @@ func (h *Handler) aiExecuteBindRepository(tc *aitool.ToolContext, in gitBindRepo
 // --- 8. build_update_repository_binding ---
 
 type preparedRepoBindingUpdate struct {
-	project            model.Project
 	existing           model.RepositoryBinding
 	next               model.RepositoryBinding
+	project            model.Project
 	targetChanged      bool
 	reconfigureWebhook bool
 }
@@ -1249,10 +1249,10 @@ func (h *Handler) aiExecuteUnbindRepository(tc *aitool.ToolContext, in gitUnbind
 // --- 11 & 12. admin_save_git_provider & admin_delete_git_provider ---
 
 type preparedAdminGitProviderSave struct {
-	isCreate               bool
+	clientSecret           string
 	existing               model.GitProvider
 	target                 model.GitProvider
-	clientSecret           string
+	isCreate               bool
 	clearClientCredentials bool
 }
 

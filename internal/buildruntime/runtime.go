@@ -26,8 +26,8 @@ type Resolver struct {
 }
 
 type ResolvedTask struct {
-	Task            builder.Task
 	SensitiveValues []string
+	Task            builder.Task
 }
 
 func (r Resolver) ResolveBuildTask(ctx context.Context, tx *gorm.DB, run model.BuildRun, job model.BuildJob) (ResolvedTask, error) {

@@ -41,13 +41,13 @@ const (
 )
 
 type WriteInput struct {
+	Enabled                      *bool  `json:"enabled"`
 	Name                         string `json:"name"`
-	MaxContextTokens             int64  `json:"maxContextTokens"`
-	MaxOutputTokens              int64  `json:"maxOutputTokens"`
 	InputCreditsPerMillion       string `json:"inputCreditsPerMillion"`
 	OutputCreditsPerMillion      string `json:"outputCreditsPerMillion"`
 	CachedInputCreditsPerMillion string `json:"cachedInputCreditsPerMillion"`
-	Enabled                      *bool  `json:"enabled"`
+	MaxContextTokens             int64  `json:"maxContextTokens"`
+	MaxOutputTokens              int64  `json:"maxOutputTokens"`
 }
 
 type Service struct {

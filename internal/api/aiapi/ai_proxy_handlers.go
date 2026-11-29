@@ -33,11 +33,11 @@ var (
 )
 
 type aiProxyRoute struct {
+	validate func(*Handler, *gin.Context, model.User, []byte) bool
 	method   string
 	internal string
-	stream   bool
 	status   int
-	validate func(*Handler, *gin.Context, model.User, []byte) bool
+	stream   bool
 }
 
 type aiCapabilitiesResponse struct {

@@ -39,36 +39,36 @@ type ClusterTargetKey struct {
 // ContainerRuntimeStatsSample holds one running container's Kubelet Summary CPU
 // counter watermark, fallback instantaneous rate, and memory working set.
 type ContainerRuntimeStatsSample struct {
-	PodUID                string
-	PodName               string
-	ContainerName         string
-	ContainerStartAt      *time.Time
 	CPUTime               time.Time
+	ContainerStartAt      *time.Time
 	UsageNanoCores        *uint64
 	UsageCoreNanoSeconds  *uint64
 	MemoryWorkingSetBytes *uint64
+	PodUID                string
+	PodName               string
+	ContainerName         string
 }
 
 // TargetWorkloadStatsSnapshot aggregates Kubelet Summary observations across all
 // scheduled non-terminal workload Pods belonging to a single DeploymentTarget.
 type TargetWorkloadStatsSnapshot struct {
-	Available        bool
+	ObservedAt       time.Time
 	Reason           string
+	Containers       []ContainerRuntimeStatsSample
 	PodCount         int
 	ContainerCount   int
 	MemoryUsageBytes int64
-	Containers       []ContainerRuntimeStatsSample
-	ObservedAt       time.Time
+	Available        bool
 }
 
 // ClusterRuntimeUsageSnapshot contains batch-observed workload snapshots and
 // namespace-isolated per-target Kubelet Summary container stats for one RuntimeCluster.
 type ClusterRuntimeUsageSnapshot struct {
 	ObservedAt     time.Time
-	NodesReachable bool
 	NodeErrors     map[string]error
 	Workloads      map[ClusterWorkloadKey]DeploymentSnapshot
 	TargetStats    map[ClusterTargetKey]TargetWorkloadStatsSnapshot
+	NodesReachable bool
 }
 
 type kubeletSummaryPayload struct {
@@ -88,10 +88,10 @@ type kubeletPodRefPayload struct {
 }
 
 type kubeletContainerStatsPayload struct {
-	Name      string                     `json:"name"`
 	StartTime *time.Time                 `json:"startTime"`
 	CPU       *kubeletCPUStatsPayload    `json:"cpu"`
 	Memory    *kubeletMemoryStatsPayload `json:"memory"`
+	Name      string                     `json:"name"`
 }
 
 type kubeletCPUStatsPayload struct {
@@ -106,13 +106,13 @@ type kubeletMemoryStatsPayload struct {
 }
 
 type trackedWorkloadPod struct {
+	regularContainers  map[string]struct{}
+	runningContainers  map[string]struct{}
 	uid                string
 	namespace          string
 	name               string
 	nodeName           string
 	deploymentTargetID string
-	regularContainers  map[string]struct{}
-	runningContainers  map[string]struct{}
 }
 
 func runtimeClusterWorkloadPodLabelSelector() string {

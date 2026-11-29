@@ -26,20 +26,20 @@ type AIActionProposalPreviewInput struct {
 
 type AIActionProposalExecuteInput struct {
 	ToolName    string          `json:"toolName"`
-	Arguments   json.RawMessage `json:"arguments"`
 	PreviewLock string          `json:"previewLock"`
+	Arguments   json.RawMessage `json:"arguments"`
 }
 
 type AIActionProposalPreviewOutput struct {
 	ToolName        string                 `json:"toolName"`
 	ApprovalTier    string                 `json:"approvalTier"`
-	ApprovalPreview aitool.ApprovalPreview `json:"approvalPreview"`
 	PreviewLock     string                 `json:"previewLock"`
+	ApprovalPreview aitool.ApprovalPreview `json:"approvalPreview"`
 }
 
 type AIActionProposalExecuteOutput struct {
-	ToolName string `json:"toolName"`
 	Result   any    `json:"result"`
+	ToolName string `json:"toolName"`
 }
 
 func isAllowedProjectProposalTool(tool *aitool.RegisteredTool) bool {

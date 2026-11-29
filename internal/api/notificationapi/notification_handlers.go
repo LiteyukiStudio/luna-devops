@@ -18,14 +18,14 @@ import (
 )
 
 type notificationChannelInput struct {
-	Name        string            `json:"name"`
-	Scope       string            `json:"scope"`
-	ProjectIDs  []string          `json:"projectIds"`
-	PresetID    string            `json:"presetId"`
-	AdapterKind string            `json:"adapterKind"`
-	Config      json.RawMessage   `json:"config"`
 	Secrets     map[string]string `json:"secrets"`
 	Enabled     *bool             `json:"enabled"`
+	Name        string            `json:"name"`
+	Scope       string            `json:"scope"`
+	PresetID    string            `json:"presetId"`
+	AdapterKind string            `json:"adapterKind"`
+	ProjectIDs  []string          `json:"projectIds"`
+	Config      json.RawMessage   `json:"config"`
 }
 
 type notificationChannelTestInput struct {
@@ -33,6 +33,7 @@ type notificationChannelTestInput struct {
 }
 
 type notificationTemplateInput struct {
+	Enabled          *bool  `json:"enabled"`
 	Name             string `json:"name"`
 	EventType        string `json:"eventType"`
 	AdapterKind      string `json:"adapterKind"`
@@ -40,35 +41,34 @@ type notificationTemplateInput struct {
 	SubjectTemplate  string `json:"subjectTemplate"`
 	BodyTemplate     string `json:"bodyTemplate"`
 	JSONBodyTemplate string `json:"jsonBodyTemplate"`
-	Enabled          *bool  `json:"enabled"`
 }
 
 type NotificationRuleInput struct {
-	Name                  string          `json:"name"`
-	EventTypes            []string        `json:"eventTypes"`
-	Filter                json.RawMessage `json:"filter"`
-	ChannelIDs            []string        `json:"channelIds"`
-	ChannelTargets        json.RawMessage `json:"channelTargets"`
-	TemplateID            string          `json:"templateId"`
-	Locale                string          `json:"locale"`
-	TimeZone              string          `json:"timeZone"`
 	RemindIntervalMinutes *int            `json:"remindIntervalMinutes"`
 	MaxReminders          *int            `json:"maxReminders"`
 	NotifyOnRecovery      *bool           `json:"notifyOnRecovery"`
 	Enabled               *bool           `json:"enabled"`
+	Name                  string          `json:"name"`
+	TemplateID            string          `json:"templateId"`
+	Locale                string          `json:"locale"`
+	TimeZone              string          `json:"timeZone"`
+	EventTypes            []string        `json:"eventTypes"`
+	Filter                json.RawMessage `json:"filter"`
+	ChannelIDs            []string        `json:"channelIds"`
+	ChannelTargets        json.RawMessage `json:"channelTargets"`
 }
 
 type notificationPresetChannelInput struct {
-	Name    string            `json:"name"`
 	Secrets map[string]string `json:"secrets"`
 	Enabled *bool             `json:"enabled"`
+	Name    string            `json:"name"`
 }
 
 type notificationChannelResponse struct {
-	model.NotificationChannel
 	Config    any             `json:"config"`
 	SecretSet map[string]bool `json:"secretSet"`
-	CanManage bool            `json:"canManage"`
+	model.NotificationChannel
+	CanManage bool `json:"canManage"`
 }
 
 func (h *Handler) ListNotificationPresets(ctx *gin.Context) {
@@ -326,10 +326,10 @@ func (h *Handler) TestNotificationChannel(ctx *gin.Context) {
 }
 
 type latestNotificationDelivery struct {
+	FinishedAt   *time.Time
 	ChannelID    string
 	Status       string
 	ErrorMessage string
-	FinishedAt   *time.Time
 }
 
 func (h *Handler) populateLatestNotificationDeliveries(channels []model.NotificationChannel, ctx context.Context) error {

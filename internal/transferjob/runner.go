@@ -15,11 +15,11 @@ import (
 )
 
 type Result struct {
+	SHA256           string `json:"sha256"`
+	DataSHA256       string `json:"dataSha256,omitempty"`
 	TransferredBytes int64  `json:"transferredBytes"`
 	ProcessedFiles   int64  `json:"processedFiles"`
-	SHA256           string `json:"sha256"`
 	LogicalBytes     int64  `json:"logicalBytes"`
-	DataSHA256       string `json:"dataSha256,omitempty"`
 }
 
 type Runner struct{ config Config }

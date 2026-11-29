@@ -20,12 +20,12 @@ import (
 )
 
 type aiListConfigSetsInput struct {
-	Project   string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 	Search    *string `json:"search,omitempty" desc:"按配置集名称、变量或文件路径模糊搜索"`
 	SortBy    *string `json:"sortBy,omitempty" enum:"createdAt|name" default:"createdAt" desc:"排序字段"`
 	SortOrder *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page      *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize  *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project   string  `json:"project" desc:"项目 ID 或唯一 identifier"`
 }
 
 type aiGetConfigSetInput struct {
@@ -39,19 +39,19 @@ type aiConfigSetPublicEnvItem struct {
 }
 
 type aiConfigSetCreateSecretItem struct {
-	Key       string  `json:"key" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" desc:"加密环境变量键名"`
 	Operation *string `json:"operation,omitempty" enum:"set|generate" default:"set" desc:"密钥操作（默认 set）"`
 	Value     *string `json:"value,omitempty" sensitive:"true" desc:"密钥明文（operation=set 时必填非空）"`
 	Encoding  *string `json:"encoding,omitempty" enum:"base64|hex|alphanumeric|numeric" desc:"随机生成编码（仅 operation=generate）"`
 	Length    *int    `json:"length,omitempty" min:"8" max:"256" default:"32" desc:"随机生成长度 8..256（仅 operation=generate）"`
+	Key       string  `json:"key" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" desc:"加密环境变量键名"`
 }
 
 type aiConfigSetSecretActionItem struct {
-	Key       string  `json:"key" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" desc:"加密环境变量键名"`
 	Operation *string `json:"operation,omitempty" enum:"set|generate|clear" default:"set" desc:"密钥操作（默认 set）"`
 	Value     *string `json:"value,omitempty" sensitive:"true" desc:"密钥明文（operation=set 时必填非空）"`
 	Encoding  *string `json:"encoding,omitempty" enum:"base64|hex|alphanumeric|numeric" desc:"随机生成编码（仅 operation=generate）"`
 	Length    *int    `json:"length,omitempty" min:"8" max:"256" default:"32" desc:"随机生成长度 8..256（仅 operation=generate）"`
+	Key       string  `json:"key" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" desc:"加密环境变量键名"`
 }
 
 type aiConfigSetPlainFileItem struct {
@@ -65,9 +65,9 @@ type aiConfigSetCreateSecretFileItem struct {
 }
 
 type aiConfigSetSecretFileActionItem struct {
-	Path      string  `json:"path" desc:"容器内非根绝对路径"`
 	Operation *string `json:"operation,omitempty" enum:"set|clear" default:"set" desc:"加密文件操作（默认 set）"`
 	Content   *string `json:"content,omitempty" sensitive:"true" desc:"加密文件内容（operation=set 时必填非空）"`
+	Path      string  `json:"path" desc:"容器内非根绝对路径"`
 }
 
 type aiCreateConfigSetInput struct {
@@ -406,19 +406,19 @@ func (h *Handler) execGetConfigSetAI(tc *aitool.ToolContext, in aiGetConfigSetIn
 }
 
 type preparedConfigSetPatch struct {
-	name             string
-	enabled          bool
 	publicEnv        map[string]string
-	encodedPublicEnv string
-	secretInput      runtimeSecretMutationInput
-	hasSecretChanges bool
 	nextSecretKeys   map[string]struct{}
-	plainFiles       []runtimeConfigFileInput
-	encodedPlain     string
 	setSecretFiles   map[string]string
+	name             string
+	encodedPublicEnv string
+	encodedPlain     string
+	secretInput      runtimeSecretMutationInput
+	plainFiles       []runtimeConfigFileInput
 	clearSecretFiles []string
 	nextSecretPaths  []string
 	sensitiveKeys    []string
+	enabled          bool
+	hasSecretChanges bool
 }
 
 func validateConfigSetFileIsolation(plainFiles []runtimeConfigFileInput, secretPaths []string) error {

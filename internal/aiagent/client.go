@@ -29,28 +29,28 @@ type ActorContext struct {
 	RunID            string `json:"runId,omitempty"`
 	ProjectID        string `json:"projectId,omitempty"`
 	Locale           string `json:"locale"`
+	RequestID        string `json:"requestId"`
 	IssuedAt         int64  `json:"issuedAt"`
 	ExpiresAt        int64  `json:"expiresAt"`
-	RequestID        string `json:"requestId"`
 	SessionExpiresAt int64  `json:"-"`
 }
 
 type Request struct {
+	Query              url.Values
 	Method             string
 	Path               string
-	Query              url.Values
-	Body               []byte
 	ContentType        string
 	LastEventID        string
 	IdempotencyKey     string
+	Body               []byte
 	Stream             bool
 	UseContextDeadline bool
 }
 
 type Response struct {
-	StatusCode int
-	Header     http.Header
 	Body       io.ReadCloser
+	Header     http.Header
+	StatusCode int
 }
 
 type Client interface {
@@ -61,9 +61,9 @@ type HTTPClient struct {
 	baseURL      *url.URL
 	httpClient   *http.Client
 	streamClient *http.Client
+	now          func() time.Time
 	serviceToken string
 	actorSignKey []byte
-	now          func() time.Time
 }
 
 func NewHTTPClient(baseURL, serviceToken, actorSigningKey string) (*HTTPClient, error) {

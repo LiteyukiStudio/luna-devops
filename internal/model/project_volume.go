@@ -45,6 +45,11 @@ type ProjectVolumeBindingSummary struct {
 // Kubernetes PersistentVolumeClaim. Runtime phase and capacity observations
 // are intentionally not persisted here.
 type ProjectVolume struct {
+	CreatedAt                time.Time                   `json:"createdAt"`
+	UpdatedAt                time.Time                   `json:"updatedAt"`
+	SourceApplicationID      *string                     `gorm:"index" json:"sourceApplicationId,omitempty"`
+	SourceDeploymentTargetID *string                     `gorm:"index" json:"sourceDeploymentTargetId,omitempty"`
+	DeletedAt                gorm.DeletedAt              `gorm:"index" json:"-"`
 	ID                       string                      `gorm:"primaryKey" json:"id"`
 	ProjectID                string                      `gorm:"index;not null" json:"projectId"`
 	DisplayName              string                      `gorm:"not null" json:"displayName"`
@@ -57,22 +62,17 @@ type ProjectVolume struct {
 	LifecycleState           string                      `gorm:"index;not null;default:provisioning" json:"lifecycleState"`
 	PendingOperation         string                      `gorm:"not null;default:provision" json:"pendingOperation,omitempty"`
 	CapacityRequest          string                      `gorm:"not null" json:"capacity"`
-	CapacityBytes            int64                       `gorm:"not null" json:"capacityBytes"`
 	StorageClassName         string                      `gorm:"not null;default:''" json:"storageClassName"`
 	AccessMode               string                      `gorm:"not null" json:"accessMode"`
 	VolumeMode               string                      `gorm:"not null" json:"volumeMode"`
-	SourceApplicationID      *string                     `gorm:"index" json:"sourceApplicationId,omitempty"`
 	SourceApplicationName    string                      `gorm:"not null;default:''" json:"sourceApplicationName,omitempty"`
-	SourceDeploymentTargetID *string                     `gorm:"index" json:"sourceDeploymentTargetId,omitempty"`
 	CreatedBy                string                      `gorm:"index;not null" json:"createdBy"`
-	Revision                 int64                       `gorm:"not null;default:1" json:"revision"`
 	IdempotencyKeyHash       string                      `gorm:"column:idempotency_key_hash;not null;default:''" json:"-"`
 	IdempotencyRequestHash   string                      `gorm:"column:idempotency_request_hash;not null;default:''" json:"-"`
 	LastErrorCode            string                      `gorm:"not null;default:''" json:"lastErrorCode,omitempty"`
 	LastErrorMessage         string                      `gorm:"type:text;not null;default:''" json:"-"`
 	Availability             string                      `gorm:"-" json:"availability"`
 	BindingSummary           ProjectVolumeBindingSummary `gorm:"-" json:"bindingSummary"`
-	CreatedAt                time.Time                   `json:"createdAt"`
-	UpdatedAt                time.Time                   `json:"updatedAt"`
-	DeletedAt                gorm.DeletedAt              `gorm:"index" json:"-"`
+	CapacityBytes            int64                       `gorm:"not null" json:"capacityBytes"`
+	Revision                 int64                       `gorm:"not null;default:1" json:"revision"`
 }

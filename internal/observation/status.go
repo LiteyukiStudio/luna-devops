@@ -20,7 +20,7 @@ const (
 // Result describes a point-in-time observation from an upstream system.
 // It is response-only data and must never be persisted as current state.
 type Result struct {
+	ObservedAt time.Time `json:"observedAt"`
 	Status     string    `json:"status"`
 	Code       string    `json:"observationCode,omitempty"`
-	ObservedAt time.Time `json:"observedAt"`
 }

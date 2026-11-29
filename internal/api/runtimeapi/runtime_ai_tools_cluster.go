@@ -94,14 +94,14 @@ type aiSaveClusterInput struct {
 	Name                *string                        `json:"name,omitempty" desc:"集群名称（新建必填）"`
 	Endpoint            *string                        `json:"endpoint,omitempty" desc:"集群展示或 API Endpoint"`
 	Scope               *string                        `json:"scope,omitempty" enum:"user|project|global" desc:"集群可见作用域（更新省略保留原作用域）"`
-	AddProjects         []string                       `json:"addProjects,omitempty" desc:"scope=project 时增量授权的项目 ID 或 identifier 列表"`
-	RemoveProjects      []string                       `json:"removeProjects,omitempty" desc:"scope=project 时增量移除授权的项目 ID 或 identifier 列表"`
 	Kubeconfig          *string                        `json:"kubeconfig,omitempty" sensitive:"true" desc:"内联安全 HTTPS Kubeconfig（更新省略保留原凭据）"`
 	IsDefault           *bool                          `json:"isDefault,omitempty" desc:"是否设为平台默认集群（仅 global 集群可用）"`
 	MaxConcurrentBuilds *int                           `json:"maxConcurrentBuilds,omitempty" min:"1" desc:"最大并发构建任务数"`
 	ResourcePolicy      *aiClusterResourcePolicyInput  `json:"resourcePolicy,omitempty" desc:"算力超卖与请求/上限比例策略"`
 	GatewayConfig       *aiClusterGatewayConfigInput   `json:"gatewayConfig,omitempty" desc:"网关域名后缀、TLS 与默认头增量配置"`
 	NetworkSecurity     *aiClusterNetworkSecurityInput `json:"networkSecurity,omitempty" desc:"网络隔离与构建私网出站增量配置"`
+	AddProjects         []string                       `json:"addProjects,omitempty" desc:"scope=project 时增量授权的项目 ID 或 identifier 列表"`
+	RemoveProjects      []string                       `json:"removeProjects,omitempty" desc:"scope=project 时增量移除授权的项目 ID 或 identifier 列表"`
 }
 
 type aiTestClusterInput struct {
@@ -646,10 +646,10 @@ func mergeBuildEgressPorts(existingRaw string, add, remove []string) (string, er
 }
 
 type preparedClusterSave struct {
-	isUpdate            bool
+	flattenedKubeconfig string
 	existing            model.RuntimeCluster
 	next                model.RuntimeCluster
-	flattenedKubeconfig string
+	isUpdate            bool
 	kubeconfigProvided  bool
 }
 

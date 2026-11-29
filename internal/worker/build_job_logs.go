@@ -196,10 +196,10 @@ func buildPodStartupError(pod corev1.Pod) error {
 const buildStepProgressInterval = time.Second
 
 type buildStepProgress struct {
+	writtenAt       time.Time
 	counter         *builder.StepCounter
 	sensitiveValues []string
 	dirty           bool
-	writtenAt       time.Time
 }
 
 // maxBuildCurrentStepBytes 限制保存的当前指令长度；超长指令截断并以省略号结尾。

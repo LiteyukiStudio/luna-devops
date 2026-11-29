@@ -14,8 +14,8 @@ type Repository struct {
 	FullName      string `json:"fullName"`
 	CloneURL      string `json:"cloneUrl"`
 	DefaultBranch string `json:"defaultBranch"`
-	Private       bool   `json:"private"`
 	Source        string `json:"source"`
+	Private       bool   `json:"private"`
 }
 
 type Branch struct {
@@ -40,11 +40,11 @@ type ContentItem struct {
 }
 
 type BuildOptions struct {
+	ExposedPorts  map[string][]int `json:"exposedPorts"`
+	Strategy      string           `json:"strategy"`
 	Dockerfiles   []string         `json:"dockerfiles"`
 	Directories   []string         `json:"directories"`
 	DetectedFiles []string         `json:"detectedFiles"`
-	ExposedPorts  map[string][]int `json:"exposedPorts"`
-	Strategy      string           `json:"strategy"`
 	Truncated     bool             `json:"truncated"`
 }
 
@@ -111,10 +111,10 @@ type githubRepositoryResponse struct {
 	FullName      string `json:"full_name"`
 	CloneURL      string `json:"clone_url"`
 	DefaultBranch string `json:"default_branch"`
-	Private       bool   `json:"private"`
 	Owner         struct {
 		Login string `json:"login"`
 	} `json:"owner"`
+	Private bool `json:"private"`
 }
 
 type githubRepositorySearchResponse struct {
@@ -126,10 +126,10 @@ type giteaRepositoryResponse struct {
 	FullName      string `json:"full_name"`
 	CloneURL      string `json:"clone_url"`
 	DefaultBranch string `json:"default_branch"`
-	Private       bool   `json:"private"`
 	Owner         struct {
 		UserName string `json:"username"`
 	} `json:"owner"`
+	Private bool `json:"private"`
 }
 
 type giteaRepositorySearchResponse struct {
@@ -153,13 +153,13 @@ type gitContentResponse struct {
 }
 
 type gitTreeResponse struct {
-	SHA       string `json:"sha"`
-	Truncated bool   `json:"truncated"`
-	Tree      []struct {
+	SHA  string `json:"sha"`
+	Tree []struct {
 		Path string `json:"path"`
 		Type string `json:"type"`
 		SHA  string `json:"sha"`
 	} `json:"tree"`
+	Truncated bool `json:"truncated"`
 }
 
 func normalizeContentType(value string) string {
@@ -174,17 +174,17 @@ func normalizeContentType(value string) string {
 }
 
 type githubWebhookResponse struct {
-	ID     int64 `json:"id"`
-	Active bool  `json:"active"`
 	Config struct {
 		URL string `json:"url"`
 	} `json:"config"`
+	ID     int64 `json:"id"`
+	Active bool  `json:"active"`
 }
 
 type giteaWebhookResponse struct {
-	ID     int64 `json:"id"`
-	Active bool  `json:"active"`
 	Config struct {
 		URL string `json:"url"`
 	} `json:"config"`
+	ID     int64 `json:"id"`
+	Active bool  `json:"active"`
 }

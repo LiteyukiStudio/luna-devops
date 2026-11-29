@@ -11,6 +11,11 @@ import (
 )
 
 type deploymentTargetResponse struct {
+	CreatedAt                 time.Time                            `json:"createdAt"`
+	WebConsoleEnabled         *bool                                `json:"webConsoleEnabled"`
+	LastCheckedAt             *time.Time                           `json:"lastCheckedAt,omitempty"`
+	DeleteStartedAt           *time.Time                           `json:"deleteStartedAt"`
+	DeleteFinishedAt          *time.Time                           `json:"deleteFinishedAt"`
 	ID                        string                               `json:"id"`
 	ProjectID                 string                               `json:"projectId"`
 	ApplicationID             string                               `json:"applicationId"`
@@ -18,10 +23,8 @@ type deploymentTargetResponse struct {
 	Stage                     string                               `json:"stage"`
 	KubernetesName            string                               `json:"kubernetesName"`
 	ClusterID                 string                               `json:"clusterId"`
-	InternalOnly              bool                                 `json:"internalOnly"`
 	EffectiveClusterID        string                               `json:"effectiveClusterId"`
 	WorkloadType              string                               `json:"workloadType"`
-	Replicas                  int                                  `json:"replicas"`
 	CPURequest                string                               `json:"cpuRequest"`
 	MemoryRequest             string                               `json:"memoryRequest"`
 	ImagePullPolicy           string                               `json:"imagePullPolicy"`
@@ -37,7 +40,6 @@ type deploymentTargetResponse struct {
 	RunAsGroup                string                               `json:"runAsGroup"`
 	FSGroup                   string                               `json:"fsGroup"`
 	FSGroupChangePolicy       string                               `json:"fsGroupChangePolicy"`
-	ReadOnlyRootFilesystem    bool                                 `json:"readOnlyRootFilesystem"`
 	CapabilityDrop            string                               `json:"capabilityDrop"`
 	NodeSelector              string                               `json:"nodeSelector"`
 	Tolerations               string                               `json:"tolerations"`
@@ -46,13 +48,7 @@ type deploymentTargetResponse struct {
 	PriorityClassName         string                               `json:"priorityClassName"`
 	ServiceAnnotations        string                               `json:"serviceAnnotations"`
 	ServiceSessionAffinity    string                               `json:"serviceSessionAffinity"`
-	AutoScalingEnabled        bool                                 `json:"autoScalingEnabled"`
-	AutoScalingMinReplicas    int                                  `json:"autoScalingMinReplicas"`
-	AutoScalingMaxReplicas    int                                  `json:"autoScalingMaxReplicas"`
-	AutoScalingCPUPercent     int                                  `json:"autoScalingCpuPercent"`
-	AutoScalingMemoryPercent  int                                  `json:"autoScalingMemoryPercent"`
 	AutoScalingBehavior       string                               `json:"autoScalingBehavior"`
-	ServicePorts              []model.DeploymentServicePort        `json:"servicePorts"`
 	SourceType                string                               `json:"sourceType"`
 	RepositoryBindingID       string                               `json:"repositoryBindingId"`
 	BuildDefinitionMode       string                               `json:"buildDefinitionMode"`
@@ -66,40 +62,44 @@ type deploymentTargetResponse struct {
 	BuildEnvironmentID        string                               `json:"buildEnvironmentId"`
 	BuildCPURequest           string                               `json:"buildCpuRequest"`
 	BuildMemoryRequest        string                               `json:"buildMemoryRequest"`
-	BuildTimeoutSeconds       int                                  `json:"buildTimeoutSeconds"`
 	TargetRegistryID          string                               `json:"targetRegistryId"`
 	TargetRepository          string                               `json:"targetRepository"`
 	TargetTag                 string                               `json:"targetTag"`
 	ImageRef                  string                               `json:"imageRef"`
-	BuildVariableSetIDs       []string                             `json:"buildVariableSetIds"`
-	BuildHooksEnabled         bool                                 `json:"buildHooksEnabled"`
-	BuildHookBindings         []model.DeploymentTargetHookBinding  `json:"buildHookBindings"`
-	AutoDeploy                bool                                 `json:"autoDeploy"`
 	BuildConcurrencyPolicy    string                               `json:"buildConcurrencyPolicy"`
 	BranchPattern             string                               `json:"branchPattern"`
 	TagPattern                string                               `json:"tagPattern"`
-	RuntimeConfigRefs         []deploymentRuntimeConfigRefResponse `json:"runtimeConfigRefs"`
-	EnvironmentVariables      []runtimeEnvironmentVariableResponse `json:"environmentVariables"`
 	ConfigFiles               string                               `json:"configFiles"`
-	SecretFilesSet            bool                                 `json:"secretFilesSet"`
-	DataVolumes               []deploymentTargetDataVolumeResponse `json:"dataVolumes"`
-	RequireApproval           bool                                 `json:"requireApproval"`
-	WebConsoleEnabled         *bool                                `json:"webConsoleEnabled"`
-	Enabled                   bool                                 `json:"enabled"`
 	Status                    string                               `json:"status"`
 	ObservationCode           string                               `json:"observationCode,omitempty"`
-	LastCheckedAt             *time.Time                           `json:"lastCheckedAt,omitempty"`
+	DeleteStatus              string                               `json:"deleteStatus"`
+	DeleteMessage             string                               `json:"deleteMessage"`
+	DeleteCode                string                               `json:"deleteCode"`
+	CreatedBy                 string                               `json:"createdBy"`
+	ServicePorts              []model.DeploymentServicePort        `json:"servicePorts"`
+	BuildVariableSetIDs       []string                             `json:"buildVariableSetIds"`
+	BuildHookBindings         []model.DeploymentTargetHookBinding  `json:"buildHookBindings"`
+	RuntimeConfigRefs         []deploymentRuntimeConfigRefResponse `json:"runtimeConfigRefs"`
+	EnvironmentVariables      []runtimeEnvironmentVariableResponse `json:"environmentVariables"`
+	DataVolumes               []deploymentTargetDataVolumeResponse `json:"dataVolumes"`
+	Replicas                  int                                  `json:"replicas"`
+	AutoScalingMinReplicas    int                                  `json:"autoScalingMinReplicas"`
+	AutoScalingMaxReplicas    int                                  `json:"autoScalingMaxReplicas"`
+	AutoScalingCPUPercent     int                                  `json:"autoScalingCpuPercent"`
+	AutoScalingMemoryPercent  int                                  `json:"autoScalingMemoryPercent"`
+	BuildTimeoutSeconds       int                                  `json:"buildTimeoutSeconds"`
 	DesiredReplicas           int32                                `json:"desiredReplicas"`
 	UpdatedReplicas           int32                                `json:"updatedReplicas"`
 	ReadyReplicas             int32                                `json:"readyReplicas"`
 	AvailableReplicas         int32                                `json:"availableReplicas"`
-	DeleteStatus              string                               `json:"deleteStatus"`
-	DeleteMessage             string                               `json:"deleteMessage"`
-	DeleteCode                string                               `json:"deleteCode"`
-	DeleteStartedAt           *time.Time                           `json:"deleteStartedAt"`
-	DeleteFinishedAt          *time.Time                           `json:"deleteFinishedAt"`
-	CreatedBy                 string                               `json:"createdBy"`
-	CreatedAt                 time.Time                            `json:"createdAt"`
+	InternalOnly              bool                                 `json:"internalOnly"`
+	ReadOnlyRootFilesystem    bool                                 `json:"readOnlyRootFilesystem"`
+	AutoScalingEnabled        bool                                 `json:"autoScalingEnabled"`
+	BuildHooksEnabled         bool                                 `json:"buildHooksEnabled"`
+	AutoDeploy                bool                                 `json:"autoDeploy"`
+	SecretFilesSet            bool                                 `json:"secretFilesSet"`
+	RequireApproval           bool                                 `json:"requireApproval"`
+	Enabled                   bool                                 `json:"enabled"`
 }
 
 func deploymentTargetResponses(targets []model.DeploymentTarget, mountsByTarget map[string][]model.DeploymentVolumeMount) []deploymentTargetResponse {
@@ -230,13 +230,16 @@ func buildArgsResponseText(raw string) string {
 }
 
 type deploymentTargetInput struct {
+	Replicas                     *int                               `json:"replicas"`
+	BuildVariables               *map[string]string                 `json:"buildVariables"`
+	BuildSecrets                 *map[string]string                 `json:"buildSecrets"`
+	BuildHooksEnabled            *bool                              `json:"buildHooksEnabled"`
+	WebConsoleEnabled            *bool                              `json:"webConsoleEnabled"`
 	Name                         string                             `json:"name"`
 	Stage                        string                             `json:"stage"`
 	ClusterID                    string                             `json:"clusterId"`
-	InternalOnly                 bool                               `json:"internalOnly"`
 	Namespace                    string                             `json:"namespace"`
 	WorkloadType                 string                             `json:"workloadType"`
-	Replicas                     *int                               `json:"replicas"`
 	CPURequest                   string                             `json:"cpuRequest"`
 	MemoryRequest                string                             `json:"memoryRequest"`
 	ImagePullPolicy              string                             `json:"imagePullPolicy"`
@@ -252,7 +255,6 @@ type deploymentTargetInput struct {
 	RunAsGroup                   string                             `json:"runAsGroup"`
 	FSGroup                      string                             `json:"fsGroup"`
 	FSGroupChangePolicy          string                             `json:"fsGroupChangePolicy"`
-	ReadOnlyRootFilesystem       bool                               `json:"readOnlyRootFilesystem"`
 	AllowPrivilegeEscalation     string                             `json:"allowPrivilegeEscalation"`
 	CapabilityAdd                string                             `json:"capabilityAdd"`
 	CapabilityDrop               string                             `json:"capabilityDrop"`
@@ -267,13 +269,7 @@ type deploymentTargetInput struct {
 	ServiceAnnotations           string                             `json:"serviceAnnotations"`
 	ServiceExternalTrafficPolicy string                             `json:"serviceExternalTrafficPolicy"`
 	ServiceSessionAffinity       string                             `json:"serviceSessionAffinity"`
-	AutoScalingEnabled           bool                               `json:"autoScalingEnabled"`
-	AutoScalingMinReplicas       int                                `json:"autoScalingMinReplicas"`
-	AutoScalingMaxReplicas       int                                `json:"autoScalingMaxReplicas"`
-	AutoScalingCPUPercent        int                                `json:"autoScalingCpuPercent"`
-	AutoScalingMemoryPercent     int                                `json:"autoScalingMemoryPercent"`
 	AutoScalingBehavior          string                             `json:"autoScalingBehavior"`
-	ServicePorts                 []model.DeploymentServicePort      `json:"servicePorts"`
 	SourceType                   string                             `json:"sourceType"`
 	RepositoryBindingID          string                             `json:"repositoryBindingId"`
 	BuildDefinitionMode          string                             `json:"buildDefinitionMode"`
@@ -287,28 +283,32 @@ type deploymentTargetInput struct {
 	BuildEnvironmentID           string                             `json:"buildEnvironmentId"`
 	BuildCPURequest              string                             `json:"buildCpuRequest"`
 	BuildMemoryRequest           string                             `json:"buildMemoryRequest"`
-	BuildTimeoutSeconds          int                                `json:"buildTimeoutSeconds"`
 	TargetRegistryID             string                             `json:"targetRegistryId"`
 	TargetImageRef               string                             `json:"targetImageRef"`
 	TargetRepository             string                             `json:"targetRepository"`
 	TargetTag                    string                             `json:"targetTag"`
 	ImageRef                     string                             `json:"imageRef"`
-	BuildVariableSetIDs          []string                           `json:"buildVariableSetIds"`
-	BuildVariables               *map[string]string                 `json:"buildVariables"`
-	BuildSecrets                 *map[string]string                 `json:"buildSecrets"`
-	BuildHooksEnabled            *bool                              `json:"buildHooksEnabled"`
-	BuildHookBindings            []deploymentTargetHookBindingInput `json:"buildHookBindings"`
-	AutoDeploy                   bool                               `json:"autoDeploy"`
 	BuildConcurrencyPolicy       string                             `json:"buildConcurrencyPolicy"`
 	BranchPattern                string                             `json:"branchPattern"`
 	TagPattern                   string                             `json:"tagPattern"`
-	RuntimeConfigRefs            []deploymentRuntimeConfigRefInput  `json:"runtimeConfigRefs"`
-	EnvironmentVariables         []runtimeEnvironmentVariableInput  `json:"environmentVariables"`
 	ConfigFiles                  string                             `json:"configFiles"`
 	SecretFiles                  string                             `json:"secretFiles"`
+	ServicePorts                 []model.DeploymentServicePort      `json:"servicePorts"`
+	BuildVariableSetIDs          []string                           `json:"buildVariableSetIds"`
+	BuildHookBindings            []deploymentTargetHookBindingInput `json:"buildHookBindings"`
+	RuntimeConfigRefs            []deploymentRuntimeConfigRefInput  `json:"runtimeConfigRefs"`
+	EnvironmentVariables         []runtimeEnvironmentVariableInput  `json:"environmentVariables"`
 	DataVolumes                  []deploymentTargetDataVolumeInput  `json:"dataVolumes"`
+	AutoScalingMinReplicas       int                                `json:"autoScalingMinReplicas"`
+	AutoScalingMaxReplicas       int                                `json:"autoScalingMaxReplicas"`
+	AutoScalingCPUPercent        int                                `json:"autoScalingCpuPercent"`
+	AutoScalingMemoryPercent     int                                `json:"autoScalingMemoryPercent"`
+	BuildTimeoutSeconds          int                                `json:"buildTimeoutSeconds"`
+	InternalOnly                 bool                               `json:"internalOnly"`
+	ReadOnlyRootFilesystem       bool                               `json:"readOnlyRootFilesystem"`
+	AutoScalingEnabled           bool                               `json:"autoScalingEnabled"`
+	AutoDeploy                   bool                               `json:"autoDeploy"`
 	RequireApproval              bool                               `json:"requireApproval"`
-	WebConsoleEnabled            *bool                              `json:"webConsoleEnabled"`
 	Enabled                      bool                               `json:"enabled"`
 }
 
@@ -326,25 +326,25 @@ type deploymentTargetEmptyDirInput struct {
 }
 
 type deploymentTargetDataVolumeInput struct {
+	EmptyDir        *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 	LogicalName     string                         `json:"logicalName"`
 	SourceType      string                         `json:"sourceType"`
 	ProjectVolumeID string                         `json:"projectVolumeId,omitempty"`
 	MountPath       string                         `json:"mountPath,omitempty"`
 	DevicePath      string                         `json:"devicePath,omitempty"`
 	ReadOnly        bool                           `json:"readOnly,omitempty"`
-	EmptyDir        *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 }
 
 type deploymentTargetDataVolumeResponse struct {
+	EmptyDir        *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 	BindingID       string                         `json:"bindingId"`
 	LogicalName     string                         `json:"logicalName"`
 	SourceType      string                         `json:"sourceType"`
 	ProjectVolumeID string                         `json:"projectVolumeId,omitempty"`
 	MountPath       string                         `json:"mountPath,omitempty"`
 	DevicePath      string                         `json:"devicePath,omitempty"`
-	ReadOnly        bool                           `json:"readOnly"`
-	EmptyDir        *deploymentTargetEmptyDirInput `json:"emptyDir,omitempty"`
 	ActivationState string                         `json:"activationState"`
+	ReadOnly        bool                           `json:"readOnly"`
 }
 
 type deploymentTargetHookBindingInput struct {

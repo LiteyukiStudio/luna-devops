@@ -11,9 +11,9 @@ import (
 )
 
 type TopologyFilter struct {
+	Origins       map[string]bool
 	Stage         string
 	ApplicationID string
-	Origins       map[string]bool
 }
 
 type Topology struct {
@@ -37,9 +37,9 @@ type TopologyDeploymentTarget struct {
 	Name      string `json:"name"`
 	Stage     string `json:"stage"`
 	ClusterID string `json:"clusterId"`
-	Enabled   bool   `json:"enabled"`
 	// DeleteStatus 让选择部署配置的界面排除删除中的部署配置。
 	DeleteStatus string `json:"deleteStatus"`
+	Enabled      bool   `json:"enabled"`
 }
 
 type TopologyLink struct {
@@ -52,12 +52,12 @@ type TopologyLink struct {
 	RelationType             string `json:"relationType"`
 	Status                   string `json:"status"`
 	Protocol                 string `json:"protocol,omitempty"`
-	Port                     int    `json:"port,omitempty"`
 	Description              string `json:"description,omitempty"`
 	InjectionMode            string `json:"injectionMode,omitempty"`
 	URLEnvVar                string `json:"urlEnvVar,omitempty"`
 	HostEnvVar               string `json:"hostEnvVar,omitempty"`
 	PortEnvVar               string `json:"portEnvVar,omitempty"`
+	Port                     int    `json:"port,omitempty"`
 }
 
 type TopologyWarning struct {

@@ -11,10 +11,10 @@ import (
 )
 
 type ServiceBackendSnapshot struct {
+	ServicePorts   []int32
+	ReadyEndpoints int
 	ServiceExists  bool
 	PortExists     bool
-	ReadyEndpoints int
-	ServicePorts   []int32
 }
 
 func (c *Client) GetServiceBackendSnapshot(ctx context.Context, namespace, name string, servicePort int32) (ServiceBackendSnapshot, error) {

@@ -24,9 +24,9 @@ type registrySaveInput struct {
 	Provider       *string  `json:"provider,omitempty" enum:"harbor|dockerhub|gitea-registry|generic-oci" desc:"可选，制品库类型，新建默认 harbor"`
 	Endpoint       *string  `json:"endpoint,omitempty" desc:"新建必填；制品库根地址如 https://registry.example.com（禁止内嵌用户名密码）"`
 	Scope          *string  `json:"scope,omitempty" enum:"user|project|global" desc:"可选，新建传非空 addProjects 默认 project 否则默认 user；更新省略时严格保留原 scope"`
+	IsDefault      *bool    `json:"isDefault,omitempty" desc:"可选，在对应 user/project/global 作用域内设为默认制品库"`
 	AddProjects    []string `json:"addProjects,omitempty" desc:"可选，scope=project 时增量授权项目 ID 或 identifier"`
 	RemoveProjects []string `json:"removeProjects,omitempty" desc:"可选，scope=project 时增量移除项目 ID 或 identifier"`
-	IsDefault      *bool    `json:"isDefault,omitempty" desc:"可选，在对应 user/project/global 作用域内设为默认制品库"`
 }
 
 type registryDeleteInput struct {
@@ -34,7 +34,6 @@ type registryDeleteInput struct {
 }
 
 type registrySaveCredentialInput struct {
-	Registry                string   `json:"registry" desc:"必填，所属制品库 ID（reg_xxx）或唯一名称"`
 	Credential              *string  `json:"credential,omitempty" desc:"可选，省略为新建；传入凭据 ID（regc_xxx）或唯一名称为增量更新"`
 	Name                    *string  `json:"name,omitempty" desc:"新建必填；凭据名称"`
 	Username                *string  `json:"username,omitempty" desc:"可选，登录用户名（清空传 clearUsername=true）"`
@@ -45,12 +44,13 @@ type registrySaveCredentialInput struct {
 	ClearToken              *bool    `json:"clearToken,omitempty" desc:"可选，显式清除令牌"`
 	Usage                   *string  `json:"usage,omitempty" enum:"push-pull|push|pull" desc:"可选，凭据用途，新建默认 push-pull"`
 	Scope                   *string  `json:"scope,omitempty" enum:"user|project|global" desc:"可选，新建传非空 addProjects 默认 project 否则默认 user；更新省略时严格保留原 scope"`
-	AddProjects             []string `json:"addProjects,omitempty" desc:"可选，scope=project 时增量授权项目"`
-	RemoveProjects          []string `json:"removeProjects,omitempty" desc:"可选，scope=project 时增量移除项目"`
 	RepositoryTemplate      *string  `json:"repositoryTemplate,omitempty" desc:"可选，自定义镜像仓库路径模板（重置默认传 resetRepositoryTemplate=true）"`
 	ResetRepositoryTemplate *bool    `json:"resetRepositoryTemplate,omitempty" desc:"可选，重置镜像仓库路径模板为默认"`
 	TagTemplate             *string  `json:"tagTemplate,omitempty" desc:"可选，自定义镜像 Tag 模板（重置默认传 resetTagTemplate=true）"`
 	ResetTagTemplate        *bool    `json:"resetTagTemplate,omitempty" desc:"可选，重置镜像 Tag 模板为默认"`
+	Registry                string   `json:"registry" desc:"必填，所属制品库 ID（reg_xxx）或唯一名称"`
+	AddProjects             []string `json:"addProjects,omitempty" desc:"可选，scope=project 时增量授权项目"`
+	RemoveProjects          []string `json:"removeProjects,omitempty" desc:"可选，scope=project 时增量移除项目"`
 }
 
 type registryDeleteCredentialInput struct {
@@ -59,13 +59,13 @@ type registryDeleteCredentialInput struct {
 }
 
 type registryRegisterImageInput struct {
-	Project      string  `json:"project" desc:"必填，项目 ID 或 identifier"`
 	Application  *string `json:"application,omitempty" desc:"可选，关联应用 ID、identifier 或唯一名称"`
-	Registry     string  `json:"registry" desc:"必填，制品库 ID（reg_xxx）或唯一名称"`
-	Repository   string  `json:"repository" desc:"必填，镜像仓库路径（如 team/api）"`
 	Tag          *string `json:"tag,omitempty" default:"latest" desc:"可选，镜像 Tag，默认 latest"`
 	Digest       *string `json:"digest,omitempty" desc:"可选，镜像摘要（如 sha256:...）"`
 	SourceCommit *string `json:"sourceCommit,omitempty" desc:"可选，关联源码 Commit SHA"`
+	Project      string  `json:"project" desc:"必填，项目 ID 或 identifier"`
+	Registry     string  `json:"registry" desc:"必填，制品库 ID（reg_xxx）或唯一名称"`
+	Repository   string  `json:"repository" desc:"必填，镜像仓库路径（如 team/api）"`
 }
 
 func (h *Handler) registerRegistryWriteAITools(reg *aitool.Registry) {
@@ -242,11 +242,11 @@ func validateCleanRegistryEndpoint(raw string) (string, error) {
 // --- 15. build_save_registry ---
 
 type preparedRegistrySave struct {
-	isCreate          bool
-	existing          model.ArtifactRegistry
-	target            model.ArtifactRegistry
 	explicitIsDefault *bool
 	defaultProjectIDs []string
+	existing          model.ArtifactRegistry
+	target            model.ArtifactRegistry
+	isCreate          bool
 }
 
 func (h *Handler) prepareSaveRegistry(tc *aitool.ToolContext, in registrySaveInput) (preparedRegistrySave, error) {
@@ -643,12 +643,12 @@ func (h *Handler) aiExecuteDeleteRegistry(tc *aitool.ToolContext, in registryDel
 // --- 17. build_save_registry_credential ---
 
 type preparedCredentialSave struct {
-	isCreate      bool
-	registry      model.ArtifactRegistry
-	existing      model.RegistryCredential
-	target        model.RegistryCredential
 	newPassword   string
 	newToken      string
+	existing      model.RegistryCredential
+	target        model.RegistryCredential
+	registry      model.ArtifactRegistry
+	isCreate      bool
 	clearPassword bool
 	clearToken    bool
 }

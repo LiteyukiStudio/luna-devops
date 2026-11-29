@@ -17,6 +17,10 @@ type updateBillingRateRuleInput struct {
 }
 
 type billingLedgerEntryItem struct {
+	CreatedAt time.Time `json:"createdAt"`
+	// OccurredAt is the billing occurrence time used by period filters.
+	OccurredAt            time.Time        `json:"occurredAt"`
+	UsageQuantity         *decimal.Decimal `json:"usageQuantity,omitempty"`
 	ID                    string           `json:"id"`
 	UserID                string           `json:"userId"`
 	ProjectID             string           `json:"projectId"`
@@ -29,18 +33,19 @@ type billingLedgerEntryItem struct {
 	Reason                string           `json:"reason"`
 	Meter                 string           `json:"meter"`
 	UsageRecordID         string           `json:"usageRecordId"`
-	UsageQuantity         *decimal.Decimal `json:"usageQuantity,omitempty"`
 	UsageUnit             string           `json:"usageUnit,omitempty"`
 	ResourceType          string           `json:"resourceType"`
 	ResourceID            string           `json:"resourceId"`
 	Description           string           `json:"description"`
 	CreatedBy             string           `json:"createdBy"`
-	CreatedAt             time.Time        `json:"createdAt"`
-	// OccurredAt is the billing occurrence time used by period filters.
-	OccurredAt time.Time `json:"occurredAt"`
 }
 
 type billingUsageRecordItem struct {
+	PeriodStart           time.Time       `json:"periodStart"`
+	PeriodEnd             time.Time       `json:"periodEnd"`
+	CreatedAt             time.Time       `json:"createdAt"`
+	UpdatedAt             time.Time       `json:"updatedAt"`
+	SettledAt             *time.Time      `json:"settledAt"`
 	ID                    string          `json:"id"`
 	ProjectID             string          `json:"projectId"`
 	BilledUserID          string          `json:"billedUserId"`
@@ -53,13 +58,8 @@ type billingUsageRecordItem struct {
 	AmountCredits         decimal.Decimal `json:"amountCredits"`
 	ResourceType          string          `json:"resourceType"`
 	ResourceID            string          `json:"resourceId"`
-	PeriodStart           time.Time       `json:"periodStart"`
-	PeriodEnd             time.Time       `json:"periodEnd"`
 	Status                string          `json:"status"`
 	Metadata              string          `json:"metadata"`
-	SettledAt             *time.Time      `json:"settledAt"`
-	CreatedAt             time.Time       `json:"createdAt"`
-	UpdatedAt             time.Time       `json:"updatedAt"`
 }
 
 type billingDeploymentSpendItem struct {
@@ -98,8 +98,8 @@ type externalBillingTransactionInput struct {
 
 type gatewayTrafficUsageInput struct {
 	RouteID       string `json:"routeId"`
-	ResponseBytes int64  `json:"responseBytes"`
-	RequestCount  int64  `json:"requestCount"`
 	PeriodStart   string `json:"periodStart"`
 	PeriodEnd     string `json:"periodEnd"`
+	ResponseBytes int64  `json:"responseBytes"`
+	RequestCount  int64  `json:"requestCount"`
 }

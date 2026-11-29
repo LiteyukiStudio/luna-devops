@@ -121,6 +121,16 @@ type aiGatewayRequestRedirect struct {
 }
 
 type aiGatewayRouteDTO struct {
+	CreatedAt              time.Time                 `json:"createdAt"`
+	UpdatedAt              time.Time                 `json:"updatedAt"`
+	RequestHeaders         map[string]string         `json:"requestHeaders"`
+	ResponseHeaders        map[string]string         `json:"responseHeaders"`
+	URLRewrite             *aiGatewayURLRewrite      `json:"urlRewrite,omitempty"`
+	RequestRedirect        *aiGatewayRequestRedirect `json:"requestRedirect,omitempty"`
+	CertificateNotAfter    *time.Time                `json:"certificateNotAfter"`
+	ObservedAt             *time.Time                `json:"observedAt,omitempty"`
+	DeleteStartedAt        *time.Time                `json:"deleteStartedAt"`
+	DeleteFinishedAt       *time.Time                `json:"deleteFinishedAt"`
 	ID                     string                    `json:"id"`
 	RouteID                string                    `json:"routeId"`
 	ProjectID              string                    `json:"projectId"`
@@ -130,19 +140,12 @@ type aiGatewayRouteDTO struct {
 	DomainSuffix           string                    `json:"domainSuffix"`
 	Path                   string                    `json:"path"`
 	PathMatchType          string                    `json:"pathMatchType"`
-	ServicePort            int                       `json:"servicePort"`
 	TLSMode                string                    `json:"tlsMode"`
 	SectionName            string                    `json:"sectionName"`
 	ParentGatewayName      string                    `json:"parentGatewayName"`
 	ParentGatewayNamespace string                    `json:"parentGatewayNamespace"`
-	BackendWeight          int                       `json:"backendWeight"`
-	RequestHeaders         map[string]string         `json:"requestHeaders"`
-	ResponseHeaders        map[string]string         `json:"responseHeaders"`
-	URLRewrite             *aiGatewayURLRewrite      `json:"urlRewrite,omitempty"`
-	RequestRedirect        *aiGatewayRequestRedirect `json:"requestRedirect,omitempty"`
 	CertificateStatus      string                    `json:"certificateStatus"`
 	CertificateMessage     string                    `json:"certificateMessage"`
-	CertificateNotAfter    *time.Time                `json:"certificateNotAfter"`
 	CertificateIssuerKind  string                    `json:"certificateIssuerKind"`
 	CertificateIssuerName  string                    `json:"certificateIssuerName"`
 	CNAMEName              string                    `json:"cnameName"`
@@ -150,19 +153,16 @@ type aiGatewayRouteDTO struct {
 	DNSStatus              string                    `json:"dnsStatus"`
 	Status                 string                    `json:"status"`
 	ObservationCode        string                    `json:"observationCode,omitempty"`
-	ObservedAt             *time.Time                `json:"observedAt,omitempty"`
-	Enabled                bool                      `json:"enabled"`
 	DeleteStatus           string                    `json:"deleteStatus"`
 	DeleteMessage          string                    `json:"deleteMessage"`
-	DeleteStartedAt        *time.Time                `json:"deleteStartedAt"`
-	DeleteFinishedAt       *time.Time                `json:"deleteFinishedAt"`
-	IsDefault              bool                      `json:"isDefault"`
 	AccessURL              string                    `json:"accessUrl"`
 	RouteSummary           string                    `json:"routeSummary"`
-	Conditions             []model.RouteCondition    `json:"conditions"`
 	CreatedBy              string                    `json:"createdBy"`
-	CreatedAt              time.Time                 `json:"createdAt"`
-	UpdatedAt              time.Time                 `json:"updatedAt"`
+	Conditions             []model.RouteCondition    `json:"conditions"`
+	ServicePort            int                       `json:"servicePort"`
+	BackendWeight          int                       `json:"backendWeight"`
+	Enabled                bool                      `json:"enabled"`
+	IsDefault              bool                      `json:"isDefault"`
 }
 
 func decodeGatewayURLRewrite(raw string) *aiGatewayURLRewrite {
@@ -535,7 +535,6 @@ func mergeAndEncodeRequestRedirect(existingRaw string, patch *aiGatewayRequestRe
 // --- Input Structs for the 5 Gateway AI Tools ---
 
 type networkListGatewayRoutesInput struct {
-	Project     string  `json:"project" desc:"项目 ID 或 identifier"`
 	Application *string `json:"application,omitempty" desc:"可选应用 ID、identifier 或名称"`
 	Route       *string `json:"route,omitempty" desc:"可选路由 ID（gwr_xxx）或唯一 host 精确查看单条路由完整配置与实时状态"`
 	Search      *string `json:"search,omitempty" desc:"按 host 或 path 模糊搜索"`
@@ -543,21 +542,19 @@ type networkListGatewayRoutesInput struct {
 	SortOrder   *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page        *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize    *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project     string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type networkCheckGatewayDomainInput struct {
-	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
-	Host         string  `json:"host" desc:"待检查完整域名或子域名前缀"`
 	Application  *string `json:"application,omitempty" desc:"配合 target 定位运行集群"`
 	Target       *string `json:"target,omitempty" desc:"支持 targetId、stage 或唯一 name（application+target 与 route 至少传一组）"`
 	Route        *string `json:"route,omitempty" desc:"更新既有路由域名时传入 routeId 或唯一 host，将自身当前域名识别为 current"`
 	DomainSuffix *string `json:"domainSuffix,omitempty" desc:"指定集群允许的网关域名后缀"`
+	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
+	Host         string  `json:"host" desc:"待检查完整域名或子域名前缀"`
 }
 
 type networkCreateGatewayRouteInput struct {
-	Project                string  `json:"project" desc:"项目 ID 或 identifier"`
-	Application            string  `json:"application" desc:"应用 ID、identifier 或名称"`
-	Target                 string  `json:"target" desc:"支持 targetId、stage 或唯一 name（须已发布生成 K8s Service 且非 internalOnly）"`
 	Host                   *string `json:"host,omitempty" desc:"自定义域名或子域名前缀（省略自动生成默认域名）"`
 	DomainSuffix           *string `json:"domainSuffix,omitempty" desc:"集群允许的网关域名后缀"`
 	Path                   *string `json:"path,omitempty" default:"/" desc:"路由匹配路径"`
@@ -569,6 +566,9 @@ type networkCreateGatewayRouteInput struct {
 	ParentGatewayNamespace *string `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
 	Enabled                *bool   `json:"enabled,omitempty" default:"true" desc:"是否启用路由"`
 	IsDefault              *bool   `json:"isDefault,omitempty" default:"false" desc:"是否设为应用默认主访问入口"`
+	Project                string  `json:"project" desc:"项目 ID 或 identifier"`
+	Application            string  `json:"application" desc:"应用 ID、identifier 或名称"`
+	Target                 string  `json:"target" desc:"支持 targetId、stage 或唯一 name（须已发布生成 K8s Service 且非 internalOnly）"`
 }
 
 type createGatewayRouteLockedPayload struct {
@@ -581,8 +581,6 @@ type createGatewayRouteLockedPayload struct {
 }
 
 type networkUpdateGatewayRouteInput struct {
-	Project                     string                    `json:"project" desc:"项目 ID 或 identifier"`
-	Route                       string                    `json:"route" desc:"路由 ID（gwr_xxx）或项目内唯一 host"`
 	Application                 *string                   `json:"application,omitempty" desc:"切换后端所属应用（切换 application 时必须同步传入新应用下的 target）"`
 	Target                      *string                   `json:"target,omitempty" desc:"切换指向目标部署配置（targetId、stage 或唯一 name）"`
 	Host                        *string                   `json:"host,omitempty" desc:"修改路由域名（单路由单域名；如需额外备用域名请用 network_create_gateway_route 新建独立路由）"`
@@ -601,13 +599,15 @@ type networkUpdateGatewayRouteInput struct {
 	IsDefault                   *bool                     `json:"isDefault,omitempty" desc:"是否设为默认主访问入口"`
 	BackendWeight               *int                      `json:"backendWeight,omitempty" min:"1" desc:"后端流量权重（!= 1 需项目 Owner/Admin）"`
 	UpsertRequestHeaders        map[string]string         `json:"upsertRequestHeaders,omitempty" desc:"增量设置注入请求头（需项目 Owner/Admin；特权头仅平台管理员可设）"`
-	RemoveRequestHeaderKeys     []string                  `json:"removeRequestHeaderKeys,omitempty" desc:"按 Header 名移除注入请求头"`
 	UpsertResponseHeaders       map[string]string         `json:"upsertResponseHeaders,omitempty" desc:"增量设置注入响应头（需项目 Owner/Admin；特权头仅平台管理员可设）"`
-	RemoveResponseHeaderKeys    []string                  `json:"removeResponseHeaderKeys,omitempty" desc:"按 Header 名移除注入响应头"`
 	URLRewrite                  *aiGatewayURLRewrite      `json:"urlRewrite,omitempty" desc:"强类型 URL 重写规则（与 requestRedirect 互斥，需项目 Owner/Admin）"`
 	ClearURLRewrite             *bool                     `json:"clearUrlRewrite,omitempty" desc:"清除 URL 重写规则"`
 	RequestRedirect             *aiGatewayRequestRedirect `json:"requestRedirect,omitempty" desc:"强类型请求重定向规则（与 urlRewrite 互斥，需项目 Owner/Admin）"`
 	ClearRequestRedirect        *bool                     `json:"clearRequestRedirect,omitempty" desc:"清除请求重定向规则"`
+	Project                     string                    `json:"project" desc:"项目 ID 或 identifier"`
+	Route                       string                    `json:"route" desc:"路由 ID（gwr_xxx）或项目内唯一 host"`
+	RemoveRequestHeaderKeys     []string                  `json:"removeRequestHeaderKeys,omitempty" desc:"按 Header 名移除注入请求头"`
+	RemoveResponseHeaderKeys    []string                  `json:"removeResponseHeaderKeys,omitempty" desc:"按 Header 名移除注入响应头"`
 }
 
 type gatewayRouteIDLockedPayload struct {

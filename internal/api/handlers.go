@@ -26,30 +26,30 @@ const currentProjectRoleContextKey = "currentProjectRole"
 // Handlers owns the shared runtime dependencies exposed to the domain handlers
 // through their narrow Host adapters.
 type Handlers struct {
-	db                              *gorm.DB
-	config                          Config
-	configs                         *configCache
-	mode                            string
-	rateLimiter                     *rateLimiter
 	oauthStates                     oauthStateStore
-	projects                        repository.ProjectRepository
-	secrets                         secret.Store
 	taskClient                      taskEnqueuer
 	aiAgent                         aiagent.Client
-	aiDeploymentEnabled             bool
+	inbox                           inboxService
+	volumeClusters                  projectVolumeClusterService
+	volumeContent                   volumeTransferContentService
+	db                              *gorm.DB
+	configs                         *configCache
+	rateLimiter                     *rateLimiter
+	projects                        repository.ProjectRepository
 	aiActorResolver                 func(*gin.Context) (aiagent.ActorContext, string, bool)
 	aiTools                         *aitool.Service
 	aiToolRegistry                  *aitool.Registry
-	mcpFallbackSigningSecret        []byte
-	inbox                           inboxService
 	inboxDecision                   inboxDecisionHandler
 	volumes                         *volume.Service
-	volumeClusters                  projectVolumeClusterService
-	volumeContent                   volumeTransferContentService
-	volumeTransferMaxBytes          int64
-	volumeTransferEnabled           bool
-	continuousAuthorizationInterval time.Duration
 	domains                         *domainHandlers
+	mode                            string
+	secrets                         secret.Store
+	mcpFallbackSigningSecret        []byte
+	config                          Config
+	volumeTransferMaxBytes          int64
+	continuousAuthorizationInterval time.Duration
+	aiDeploymentEnabled             bool
+	volumeTransferEnabled           bool
 }
 
 type inboxService interface {

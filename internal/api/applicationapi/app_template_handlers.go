@@ -22,6 +22,9 @@ import (
 )
 
 type appTemplateInstallInput struct {
+	ComponentProjectVolumeIDs map[string]string `json:"componentProjectVolumeIds"`
+	InstallNow                *bool             `json:"installNow"`
+	Values                    map[string]string `json:"values"`
 	ApplicationName           string            `json:"applicationName"`
 	ApplicationIdentifier     string            `json:"applicationIdentifier"`
 	DeploymentName            string            `json:"deploymentName"`
@@ -29,13 +32,10 @@ type appTemplateInstallInput struct {
 	ClusterID                 string            `json:"clusterId"`
 	Namespace                 string            `json:"namespace"`
 	ImageRef                  string            `json:"imageRef"`
-	Replicas                  int               `json:"replicas"`
 	CPURequest                string            `json:"cpuRequest"`
 	MemoryRequest             string            `json:"memoryRequest"`
 	ProjectVolumeID           string            `json:"projectVolumeId"`
-	ComponentProjectVolumeIDs map[string]string `json:"componentProjectVolumeIds"`
-	InstallNow                *bool             `json:"installNow"`
-	Values                    map[string]string `json:"values"`
+	Replicas                  int               `json:"replicas"`
 }
 
 type appTemplateInstallResponse struct {
@@ -47,22 +47,22 @@ type appTemplateInstallResponse struct {
 }
 
 type appTemplateInstalledComponentResponse struct {
-	Key              string            `json:"key"`
-	Application      model.Application `json:"application"`
 	DeploymentTarget any               `json:"deploymentTarget"`
 	Release          *model.Release    `json:"release,omitempty"`
+	Application      model.Application `json:"application"`
+	Key              string            `json:"key"`
 }
 
 type appTemplateComponentResponse struct {
 	Key             string                `json:"key"`
 	Name            string                `json:"name"`
 	Image           string                `json:"image"`
-	ServicePort     int                   `json:"servicePort"`
-	DefaultReplicas int                   `json:"defaultReplicas"`
 	DefaultCPU      string                `json:"defaultCPU"`
 	DefaultMemory   string                `json:"defaultMemory"`
 	DataVolumes     []appstore.DataVolume `json:"dataVolumes"`
 	Dependencies    []string              `json:"dependencies"`
+	ServicePort     int                   `json:"servicePort"`
+	DefaultReplicas int                   `json:"defaultReplicas"`
 }
 
 type appTemplateSummaryResponse struct {
@@ -77,18 +77,18 @@ type appTemplateSummaryResponse struct {
 	Icon               string                         `json:"icon"`
 	OfficialWebsite    string                         `json:"officialWebsite"`
 	OfficialRepository string                         `json:"officialRepository"`
-	PopularityWeight   int                            `json:"popularityWeight"`
-	Featured           bool                           `json:"featured"`
 	Image              string                         `json:"image"`
 	Version            string                         `json:"version"`
-	ServicePort        int                            `json:"servicePort"`
-	DefaultReplicas    int                            `json:"defaultReplicas"`
 	DefaultCPU         string                         `json:"defaultCPU"`
 	DefaultMemory      string                         `json:"defaultMemory"`
 	DataVolumes        []appstore.DataVolume          `json:"dataVolumes"`
 	Components         []appTemplateComponentResponse `json:"components"`
+	PopularityWeight   int                            `json:"popularityWeight"`
+	ServicePort        int                            `json:"servicePort"`
+	DefaultReplicas    int                            `json:"defaultReplicas"`
 	ValueCount         int                            `json:"valueCount"`
 	RequiredValueCount int                            `json:"requiredValueCount"`
+	Featured           bool                           `json:"featured"`
 }
 
 type appTemplateValueResponse struct {
@@ -102,8 +102,8 @@ type appTemplateValueResponse struct {
 }
 
 type appTemplateResponse struct {
-	appTemplateSummaryResponse
 	Values []appTemplateValueResponse `json:"values"`
+	appTemplateSummaryResponse
 }
 
 func (h *Handlers) ListAppTemplates(ctx *gin.Context) {
@@ -381,11 +381,11 @@ type templateInstallPlan struct {
 }
 
 type templateComponentPlan struct {
-	Key              string
-	Application      model.Application
-	DeploymentTarget model.DeploymentTarget
-	DataVolumes      []deploymentTargetDataVolumeInput
 	Release          *model.Release
+	Application      model.Application
+	Key              string
+	DataVolumes      []deploymentTargetDataVolumeInput
+	DeploymentTarget model.DeploymentTarget
 }
 
 // templateInstallComponents 把单组件模板视为一个 Key 为空的组件，使安装只有一条组件化路径。

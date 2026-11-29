@@ -21,6 +21,9 @@ const (
 )
 
 type RecordInput struct {
+	OccurredAt          time.Time
+	Detail              any
+	Links               map[string]string
 	ID                  string
 	Type                string
 	Severity            string
@@ -32,12 +35,9 @@ type RecordInput struct {
 	ActorID             string
 	ResourceOwnerUserID string
 	Message             string
-	Detail              any
-	Links               map[string]string
 	CorrelationID       string
 	TraceID             string
 	DedupKey            string
-	OccurredAt          time.Time
 }
 
 type Service struct {

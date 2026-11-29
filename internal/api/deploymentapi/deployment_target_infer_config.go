@@ -49,14 +49,14 @@ type InferredBuildArg struct {
 
 type InferredServicePort struct {
 	Name        string `json:"name"`
-	Port        int    `json:"port"`
 	AppProtocol string `json:"appProtocol"`
+	Port        int    `json:"port"`
 }
 
 type InferredEnvironmentVariable struct {
 	Key         string `json:"key"`
-	Secret      bool   `json:"secret"`
 	Placeholder string `json:"placeholder"`
+	Secret      bool   `json:"secret"`
 }
 
 type DeploymentTargetConfigInferenceOutput struct {

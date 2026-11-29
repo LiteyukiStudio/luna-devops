@@ -31,9 +31,9 @@ type PreviewLockClaims struct {
 	ArgumentsHash         string          `json:"argumentsHash"`
 	OwnerUserID           string          `json:"ownerUserId"`
 	ConversationProjectID string          `json:"conversationProjectId,omitempty"`
+	LockedPayload         json.RawMessage `json:"lockedPayload,omitempty"`
 	IssuedAt              int64           `json:"issuedAt"`
 	ExpiresAt             int64           `json:"expiresAt"`
-	LockedPayload         json.RawMessage `json:"lockedPayload,omitempty"`
 }
 
 func SignPreviewLock(secret []byte, claims PreviewLockClaims, lockedPayload any) (string, error) {

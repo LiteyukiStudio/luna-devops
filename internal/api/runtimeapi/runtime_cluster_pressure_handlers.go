@@ -21,11 +21,11 @@ import (
 const maxRuntimeClusterPressureBatch = 100
 
 type runtimeClusterPressureResource struct {
+	Usage          *int64   `json:"usage,omitempty"`
+	UsagePercent   *float64 `json:"usagePercent,omitempty"`
 	Requests       int64    `json:"requests"`
 	Allocatable    int64    `json:"allocatable"`
-	Usage          *int64   `json:"usage,omitempty"`
 	RequestPercent float64  `json:"requestPercent"`
-	UsagePercent   *float64 `json:"usagePercent,omitempty"`
 }
 
 type runtimeClusterPressureDetails struct {
@@ -37,13 +37,13 @@ type runtimeClusterPressureDetails struct {
 }
 
 type runtimeClusterPressureResponse struct {
+	ObservedAt      time.Time                      `json:"observedAt"`
+	PressureScore   *float64                       `json:"pressureScore,omitempty"`
+	Details         *runtimeClusterPressureDetails `json:"details,omitempty"`
 	ClusterID       string                         `json:"clusterId"`
 	Status          string                         `json:"status"`
 	PressureLevel   string                         `json:"pressureLevel"`
-	PressureScore   *float64                       `json:"pressureScore,omitempty"`
 	ObservationCode string                         `json:"observationCode,omitempty"`
-	ObservedAt      time.Time                      `json:"observedAt"`
-	Details         *runtimeClusterPressureDetails `json:"details,omitempty"`
 }
 
 type runtimeClusterPressureListResponse struct {

@@ -61,15 +61,15 @@ func (store *RedisTicketStore) Get(ctx context.Context, key string) ([]byte, boo
 }
 
 type memoryTicketValue struct {
-	value     []byte
 	expiresAt time.Time
+	value     []byte
 }
 
 // MemoryTicketStore is intended for development and tests only. Production
 // construction uses Redis so tickets remain one-time across API replicas.
 type MemoryTicketStore struct {
-	mu     sync.Mutex
 	values map[string]memoryTicketValue
+	mu     sync.Mutex
 }
 
 func NewMemoryTicketStore() *MemoryTicketStore {

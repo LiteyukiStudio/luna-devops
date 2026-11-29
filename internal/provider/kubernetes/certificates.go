@@ -24,10 +24,10 @@ type CertificateSpec struct {
 	ProjectID     string
 	RouteID       string
 	Host          string
-	DNSNames      []string
 	SecretName    string
 	IssuerKind    string
 	ClusterIssuer string
+	DNSNames      []string
 }
 
 const (
@@ -38,9 +38,9 @@ const (
 )
 
 type CertificateSnapshot struct {
+	NotAfter *time.Time
 	Phase    string
 	Message  string
-	NotAfter *time.Time
 }
 
 func (c *Client) ApplyCertificate(ctx context.Context, spec CertificateSpec) error {

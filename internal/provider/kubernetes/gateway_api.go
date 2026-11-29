@@ -26,13 +26,13 @@ type GatewaySpec struct {
 	GatewayClassName   string
 	ExternalTLSMode    string
 	HTTPListenerName   string
-	HTTPListenerPort   int32
 	HTTPSListenerName  string
-	HTTPSListenerPort  int32
 	TLSSecretName      string
 	TLSSecretNamespace string
-	TLSSecretRefs      []GatewayTLSSecretRef
 	ProjectID          string
+	TLSSecretRefs      []GatewayTLSSecretRef
+	HTTPListenerPort   int32
+	HTTPSListenerPort  int32
 }
 
 type GatewayTLSSecretRef struct {
@@ -41,6 +41,8 @@ type GatewayTLSSecretRef struct {
 }
 
 type HTTPRouteSpec struct {
+	RequestHeaders         map[string]string
+	ResponseHeaders        map[string]string
 	Name                   string
 	Namespace              string
 	ProjectID              string
@@ -54,12 +56,10 @@ type HTTPRouteSpec struct {
 	ParentGatewayNamespace string
 	SectionName            string
 	ServiceName            string
-	ServicePort            int32
-	BackendWeight          int32
-	RequestHeaders         map[string]string
-	ResponseHeaders        map[string]string
 	URLRewrite             string
 	RequestRedirect        string
+	ServicePort            int32
+	BackendWeight          int32
 }
 
 type HTTPRouteStatusSnapshot struct {

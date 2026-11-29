@@ -35,16 +35,16 @@ type opsListProjectNotificationsInput struct {
 }
 
 type opsSaveProjectNotificationChannelInput struct {
-	Project          string            `json:"project" desc:"项目 ID 或 identifier"`
 	Channel          *string           `json:"channel,omitempty" desc:"省略为新建；传入渠道 ID 或唯一名称为增量更新或将共享渠道并集绑定到当前项目"`
 	Name             *string           `json:"name,omitempty" desc:"渠道名称（新建必填）"`
 	PresetID         *string           `json:"presetId,omitempty" enum:"feishu-bot|lark-bot|wecom-bot|gotify|dingtalk-bot|slack-webhook|discord-webhook" desc:"7 类预设之一（自定义 Webhook 或 SMTP 省略；创建后不可跨类型变更）"`
 	AdapterKind      *string           `json:"adapterKind,omitempty" enum:"webhook|smtp" desc:"适配器类型（默认 webhook）"`
 	UpsertConfig     map[string]any    `json:"upsertConfig,omitempty" desc:"增量合并自定义渠道非敏感配置（严禁明文密码或敏感鉴权头字面量）"`
-	RemoveConfigKeys []string          `json:"removeConfigKeys,omitempty" desc:"移除指定可选配置键"`
 	UpsertSecrets    map[string]string `json:"upsertSecrets,omitempty" sensitive:"true" desc:"增量写入签名密钥、Token 或 SMTP password"`
-	ClearSecretKeys  []string          `json:"clearSecretKeys,omitempty" desc:"显式清除指定密钥键"`
 	Enabled          *bool             `json:"enabled,omitempty" desc:"是否启用（新建默认 true）"`
+	Project          string            `json:"project" desc:"项目 ID 或 identifier"`
+	RemoveConfigKeys []string          `json:"removeConfigKeys,omitempty" desc:"移除指定可选配置键"`
+	ClearSecretKeys  []string          `json:"clearSecretKeys,omitempty" desc:"显式清除指定密钥键"`
 }
 
 type opsUnbindProjectNotificationChannelInput struct {
@@ -58,27 +58,20 @@ type opsDeleteProjectNotificationChannelInput struct {
 }
 
 type projectRuleFilterPatchInput struct {
-	SetSeverities      []string `json:"setSeverities,omitempty" enum:"info|warning|error" desc:"设置过滤的事件严重级别"`
 	ClearSeverities    *bool    `json:"clearSeverities,omitempty" desc:"清空严重级别过滤条件"`
-	AddApplications    []string `json:"addApplications,omitempty" desc:"增量添加应用过滤（支持应用 ID、identifier 或名称）"`
-	RemoveApplications []string `json:"removeApplications,omitempty" desc:"增量移除应用过滤"`
 	ClearApplications  *bool    `json:"clearApplications,omitempty" desc:"清空应用过滤条件"`
-	AddTargets         []string `json:"addTargets,omitempty" desc:"增量添加部署目标过滤（支持 dplt_xxx 或 <appIdentifier>:<stage>）"`
-	RemoveTargets      []string `json:"removeTargets,omitempty" desc:"增量移除部署目标过滤"`
 	ClearTargets       *bool    `json:"clearTargets,omitempty" desc:"清空部署目标过滤条件"`
 	ClearFilter        *bool    `json:"clearFilter,omitempty" desc:"重置为整项目范围过滤"`
+	SetSeverities      []string `json:"setSeverities,omitempty" enum:"info|warning|error" desc:"设置过滤的事件严重级别"`
+	AddApplications    []string `json:"addApplications,omitempty" desc:"增量添加应用过滤（支持应用 ID、identifier 或名称）"`
+	RemoveApplications []string `json:"removeApplications,omitempty" desc:"增量移除应用过滤"`
+	AddTargets         []string `json:"addTargets,omitempty" desc:"增量添加部署目标过滤（支持 dplt_xxx 或 <appIdentifier>:<stage>）"`
+	RemoveTargets      []string `json:"removeTargets,omitempty" desc:"增量移除部署目标过滤"`
 }
 
 type opsSaveProjectNotificationRuleInput struct {
-	Project               string                        `json:"project" desc:"项目 ID 或 identifier"`
 	Rule                  *string                       `json:"rule,omitempty" desc:"省略为新建；传入规则 ID 或同项目唯一名称为增量更新"`
 	Name                  *string                       `json:"name,omitempty" desc:"规则名称（新建必填）"`
-	AddEventTypes         []string                      `json:"addEventTypes,omitempty" desc:"新增订阅的事件类型"`
-	RemoveEventTypes      []string                      `json:"removeEventTypes,omitempty" desc:"移除已订阅的事件类型"`
-	AddChannels           []string                      `json:"addChannels,omitempty" desc:"新增投递渠道 ID 或名称"`
-	RemoveChannels        []string                      `json:"removeChannels,omitempty" desc:"移除投递渠道"`
-	UpsertChannelTargets  []ruleChannelTargetPatchInput `json:"upsertChannelTargets,omitempty" desc:"配置 SMTP 渠道收件人覆盖"`
-	RemoveChannelTargets  []string                      `json:"removeChannelTargets,omitempty" desc:"按渠道移除收件人覆盖"`
 	Filter                *projectRuleFilterPatchInput  `json:"filter,omitempty" desc:"纯增量规则过滤条件"`
 	Locale                *string                       `json:"locale,omitempty" enum:"zh-CN|en-US" desc:"通知语言"`
 	TimeZone              *string                       `json:"timeZone,omitempty" desc:"IANA 时区名"`
@@ -86,6 +79,13 @@ type opsSaveProjectNotificationRuleInput struct {
 	MaxReminders          *int                          `json:"maxReminders,omitempty" min:"0" max:"100" desc:"最大提醒次数（0..100，新建默认 3）"`
 	NotifyOnRecovery      *bool                         `json:"notifyOnRecovery,omitempty" desc:"恢复时是否发送通知"`
 	Enabled               *bool                         `json:"enabled,omitempty" desc:"是否启用（新建默认 true）"`
+	Project               string                        `json:"project" desc:"项目 ID 或 identifier"`
+	AddEventTypes         []string                      `json:"addEventTypes,omitempty" desc:"新增订阅的事件类型"`
+	RemoveEventTypes      []string                      `json:"removeEventTypes,omitempty" desc:"移除已订阅的事件类型"`
+	AddChannels           []string                      `json:"addChannels,omitempty" desc:"新增投递渠道 ID 或名称"`
+	RemoveChannels        []string                      `json:"removeChannels,omitempty" desc:"移除投递渠道"`
+	UpsertChannelTargets  []ruleChannelTargetPatchInput `json:"upsertChannelTargets,omitempty" desc:"配置 SMTP 渠道收件人覆盖"`
+	RemoveChannelTargets  []string                      `json:"removeChannelTargets,omitempty" desc:"按渠道移除收件人覆盖"`
 }
 
 type opsDeleteProjectNotificationRuleInput struct {
@@ -94,10 +94,10 @@ type opsDeleteProjectNotificationRuleInput struct {
 }
 
 type opsTestOrRetryProjectNotificationInput struct {
-	Project         string  `json:"project" desc:"项目 ID 或 identifier"`
 	Channel         *string `json:"channel,omitempty" desc:"测试已绑定至当前项目的项目级通知渠道 ID 或名称（与 retryDeliveryId 互斥）"`
 	TestRecipient   *string `json:"testRecipient,omitempty" desc:"SMTP 渠道测试收件邮箱"`
 	RetryDeliveryID *string `json:"retryDeliveryId,omitempty" desc:"重试归属当前项目的项目通知失败投递记录 ID（与 channel 互斥）"`
+	Project         string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type lockedProjectNotifMutation struct {

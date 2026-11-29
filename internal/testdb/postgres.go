@@ -22,10 +22,10 @@ var (
 const postgresIdentifierMaxBytes = 63
 
 type Options struct {
+	Migrate            func(*gorm.DB) error
 	Environment        string
 	SchemaPrefix       string
 	MaxOpenConnections int
-	Migrate            func(*gorm.DB) error
 }
 
 // Open creates an isolated schema, opens a GORM connection whose search_path

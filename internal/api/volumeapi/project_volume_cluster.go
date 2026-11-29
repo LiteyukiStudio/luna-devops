@@ -23,10 +23,10 @@ var errProjectVolumeClusterUnavailable = errors.New("project volume runtime clus
 type projectVolumeStorageClass struct {
 	Name                 string `json:"name"`
 	Provisioner          string `json:"provisioner"`
-	IsDefault            bool   `json:"isDefault"`
-	AllowVolumeExpansion bool   `json:"allowVolumeExpansion"`
 	VolumeBindingMode    string `json:"volumeBindingMode"`
 	ReclaimPolicy        string `json:"reclaimPolicy"`
+	IsDefault            bool   `json:"isDefault"`
+	AllowVolumeExpansion bool   `json:"allowVolumeExpansion"`
 	SnapshotSupported    bool   `json:"snapshotSupported"`
 }
 

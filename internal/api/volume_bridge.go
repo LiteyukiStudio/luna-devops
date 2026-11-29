@@ -196,8 +196,8 @@ func writeTransferUnavailable(ctx *gin.Context) { volumeapi.WriteTransferUnavail
 
 type closeOnceReadCloser struct {
 	body io.ReadCloser
-	once sync.Once
 	err  error
+	once sync.Once
 }
 
 func (reader *closeOnceReadCloser) Read(buffer []byte) (int, error) {

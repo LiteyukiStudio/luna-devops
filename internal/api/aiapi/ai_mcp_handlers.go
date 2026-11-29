@@ -44,16 +44,16 @@ type jsonRPCRequest struct {
 }
 
 type jsonRPCResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
 	Result  any             `json:"result,omitempty"`
 	Error   *jsonRPCError   `json:"error,omitempty"`
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
 }
 
 type jsonRPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
 	Data    any    `json:"data,omitempty"`
+	Message string `json:"message"`
+	Code    int    `json:"code"`
 }
 
 type mcpContentBlock struct {
@@ -62,8 +62,8 @@ type mcpContentBlock struct {
 }
 
 type mcpCallToolResult struct {
-	Content           []mcpContentBlock `json:"content"`
 	StructuredContent any               `json:"structuredContent,omitempty"`
+	Content           []mcpContentBlock `json:"content"`
 	IsError           bool              `json:"isError,omitempty"`
 }
 

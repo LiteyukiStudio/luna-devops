@@ -18,13 +18,13 @@ import (
 )
 
 type platformEventResponse struct {
+	Detail any               `json:"detail"`
+	Links  map[string]string `json:"links"`
 	model.PlatformEvent
 	// ResourceName is the current display name of the primary resource; empty
 	// when the resource is gone or outside the caller's project scope.
-	ResourceName  string            `json:"resourceName"`
-	Detail        any               `json:"detail"`
-	Links         map[string]string `json:"links"`
-	DeliveryCount int64             `json:"deliveryCount"`
+	ResourceName  string `json:"resourceName"`
+	DeliveryCount int64  `json:"deliveryCount"`
 }
 
 func (h *Handlers) ListPlatformEvents(ctx *gin.Context) {

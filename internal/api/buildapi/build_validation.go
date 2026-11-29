@@ -14,10 +14,10 @@ import (
 )
 
 type buildRunRequestError struct {
-	status           int
 	code             string
 	message          string
 	publicMessageKey string
+	status           int
 }
 
 const (

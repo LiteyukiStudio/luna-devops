@@ -36,18 +36,18 @@ type RuntimeSelfHealPayload struct {
 }
 
 type selfHealLockedEnvelope struct {
-	ToolLockedPayload       json.RawMessage `json:"toolLockedPayload,omitempty"`
 	BaselineReleaseID       string          `json:"baselineReleaseId,omitempty"`
 	BaselineTargetUpdatedAt string          `json:"baselineTargetUpdatedAt,omitempty"`
+	ToolLockedPayload       json.RawMessage `json:"toolLockedPayload,omitempty"`
 }
 
 type InboxSelfHealPreviewOutput struct {
 	ToolName        string                 `json:"toolName"`
 	ApprovalTier    string                 `json:"approvalTier"`
-	ApprovalPreview aitool.ApprovalPreview `json:"approvalPreview"`
 	PreviewLock     string                 `json:"previewLock"`
-	StateDrifted    bool                   `json:"stateDrifted"`
 	DriftReason     string                 `json:"driftReason,omitempty"`
+	ApprovalPreview aitool.ApprovalPreview `json:"approvalPreview"`
+	StateDrifted    bool                   `json:"stateDrifted"`
 }
 
 var inFlightAutoHealTargets sync.Map
@@ -64,11 +64,11 @@ type AutoHealInternalInput struct {
 }
 
 type AutoHealInternalOutput struct {
+	Result             any    `json:"result"`
 	ToolName           string `json:"toolName"`
 	ApprovalTier       string `json:"approvalTier"`
 	PreviewSummary     string `json:"previewSummary"`
 	BeforeAfterSummary string `json:"beforeAfterSummary"`
-	Result             any    `json:"result"`
 }
 
 func isAllowedRuntimeHealTool(tool *aitool.RegisteredTool) bool {
@@ -277,11 +277,11 @@ func bindRuntimeHealArgumentsToTarget(
 }
 
 type runtimeSelfHealDriftCheck struct {
-	TerminalStale       bool
-	Drifted             bool
 	Reason              string
 	CurrentReleaseID    string
 	CurrentTargetUpdate string
+	TerminalStale       bool
+	Drifted             bool
 }
 
 func inspectRuntimeSelfHealState(

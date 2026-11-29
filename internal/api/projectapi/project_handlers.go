@@ -629,11 +629,11 @@ func (h *Handler) projectHasAnotherOwner(ctx context.Context, projectID, memberI
 }
 
 type projectInput struct {
+	WebConsoleEnabled   *bool  `json:"webConsoleEnabled"`
 	Identifier          string `json:"identifier" binding:"required"`
 	Name                string `json:"name" binding:"required"`
 	Description         string `json:"description"`
 	MaxConcurrentBuilds int    `json:"maxConcurrentBuilds"`
-	WebConsoleEnabled   *bool  `json:"webConsoleEnabled"`
 }
 
 type projectOrderInput struct {
@@ -641,25 +641,25 @@ type projectOrderInput struct {
 }
 
 type projectPinResponse struct {
+	CreatedAt      time.Time  `json:"createdAt"`
+	PinnedAt       time.Time  `json:"pinnedAt"`
+	LastUsedAt     *time.Time `json:"lastUsedAt"`
 	ID             string     `json:"id"`
 	Identifier     string     `json:"identifier"`
 	Name           string     `json:"name"`
 	Description    string     `json:"description"`
-	CreatedAt      time.Time  `json:"createdAt"`
 	DashboardOrder int        `json:"dashboardOrder"`
-	LastUsedAt     *time.Time `json:"lastUsedAt"`
 	UseCount       int        `json:"useCount"`
-	PinnedAt       time.Time  `json:"pinnedAt"`
 }
 
 type projectResponse struct {
-	model.Project
-	BillingOwner    *projectBillingOwnerResponse `json:"billingOwner,omitempty"`
-	CurrentUserRole string                       `json:"currentUserRole,omitempty"`
+	BillingOwner *projectBillingOwnerResponse `json:"billingOwner,omitempty"`
+	// VolumeTransferEnabled 只在项目详情中返回，让前端在导入导出入口说明部署未启用直传，而不是等提交后才收到 503。
+	VolumeTransferEnabled *bool  `json:"volumeTransferEnabled,omitempty"`
+	CurrentUserRole       string `json:"currentUserRole,omitempty"`
 	// CurrentUserActions 是当前用户按 internal/authz 实时策略可在本项目空间执行的 Action；只在项目详情中返回。
 	CurrentUserActions []string `json:"currentUserActions,omitempty"`
-	// VolumeTransferEnabled 只在项目详情中返回，让前端在导入导出入口说明部署未启用直传，而不是等提交后才收到 503。
-	VolumeTransferEnabled *bool `json:"volumeTransferEnabled,omitempty"`
+	model.Project
 }
 
 type projectBillingOwnerResponse struct {

@@ -75,7 +75,7 @@ if [[ "${installed_go_version}" != "go${expected_go_version}" ]]; then
   exit 1
 fi
 
-section "Checking Go formatting, tests, and vet"
+section "Checking Go formatting, tests, vet, and struct alignment"
 bash "${ROOT_DIR}/scripts/ci/check-go.sh"
 
 section "Running PostgreSQL integration and migration tests without cache"

@@ -25,7 +25,6 @@ type deploymentKubernetesAdvancedInput struct {
 	RunAsGroup                   string
 	FSGroup                      string
 	FSGroupChangePolicy          string
-	ReadOnlyRootFilesystem       bool
 	AllowPrivilegeEscalation     string
 	CapabilityAdd                string
 	CapabilityDrop               string
@@ -40,6 +39,7 @@ type deploymentKubernetesAdvancedInput struct {
 	ServiceAnnotations           string
 	ServiceExternalTrafficPolicy string
 	ServiceSessionAffinity       string
+	ReadOnlyRootFilesystem       bool
 }
 
 func normalizeDeploymentKubernetesAdvanced(ctx *gin.Context, input deploymentTargetInput) (deploymentKubernetesAdvancedInput, bool) {
@@ -158,12 +158,12 @@ func normalizeDeploymentKubernetesAdvanced(ctx *gin.Context, input deploymentTar
 }
 
 type deploymentAutoScalingInput struct {
-	Enabled       bool
+	Behavior      string
 	MinReplicas   int
 	MaxReplicas   int
 	CPUPercent    int
 	MemoryPercent int
-	Behavior      string
+	Enabled       bool
 }
 
 func normalizeDeploymentAutoScaling(ctx *gin.Context, input deploymentTargetInput, replicas int) (deploymentAutoScalingInput, bool) {

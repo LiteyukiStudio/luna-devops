@@ -7,13 +7,13 @@ import (
 )
 
 type Config struct {
-	Available                    bool
 	BaseURL                      string
 	ServiceToken                 string
 	ActorSigningKey              string
 	CallbackServiceToken         string
 	PreviousCallbackServiceToken string
 	Timeout                      time.Duration
+	Available                    bool
 }
 
 // NewConfig builds an immutable AI Agent client snapshot from values already

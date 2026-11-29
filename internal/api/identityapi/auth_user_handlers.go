@@ -299,10 +299,10 @@ type loginInput struct {
 }
 
 type updateCurrentUserInput struct {
+	BrandColorPreset *string `json:"brandColorPreset"`
 	Name             string  `json:"name"`
 	AvatarURL        string  `json:"avatarUrl"`
 	Language         string  `json:"language"`
-	BrandColorPreset *string `json:"brandColorPreset"`
 }
 
 type userInput struct {

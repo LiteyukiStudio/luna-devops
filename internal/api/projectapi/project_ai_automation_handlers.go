@@ -16,24 +16,24 @@ import (
 )
 
 type ProjectAIAutomationConfigResponse struct {
+	UpdatedAt                   time.Time         `json:"updatedAt"`
+	StageSelfHealModes          map[string]string `json:"stageSelfHealModes"`
 	ProjectID                   string            `json:"projectId"`
-	DeliveryDiagnosisEnabled    bool              `json:"deliveryDiagnosisEnabled"`
 	DeliveryBillingUserID       string            `json:"deliveryBillingUserId"`
 	DeliveryBillingUserName     string            `json:"deliveryBillingUserName"`
-	DeliveryCooldownSeconds     int               `json:"deliveryCooldownSeconds"`
-	DeliveryDailyLimit          int               `json:"deliveryDailyLimit"`
-	RuntimeDiagnosisEnabled     bool              `json:"runtimeDiagnosisEnabled"`
 	RuntimeBillingUserID        string            `json:"runtimeBillingUserId"`
 	RuntimeBillingUserName      string            `json:"runtimeBillingUserName"`
+	SelfHealMode                string            `json:"selfHealMode"`
+	UpdatedBy                   string            `json:"updatedBy"`
+	AllowedAutoHealTools        []string          `json:"allowedAutoHealTools"`
+	DeliveryCooldownSeconds     int               `json:"deliveryCooldownSeconds"`
+	DeliveryDailyLimit          int               `json:"deliveryDailyLimit"`
 	RuntimeCooldownSeconds      int               `json:"runtimeCooldownSeconds"`
 	RuntimeDailyLimit           int               `json:"runtimeDailyLimit"`
-	SelfHealMode                string            `json:"selfHealMode"`
-	StageSelfHealModes          map[string]string `json:"stageSelfHealModes"`
-	AllowedAutoHealTools        []string          `json:"allowedAutoHealTools"`
 	MaxConsecutiveAutoHeals     int               `json:"maxConsecutiveAutoHeals"`
 	CircuitBreakerWindowSeconds int               `json:"circuitBreakerWindowSeconds"`
-	UpdatedBy                   string            `json:"updatedBy"`
-	UpdatedAt                   time.Time         `json:"updatedAt"`
+	DeliveryDiagnosisEnabled    bool              `json:"deliveryDiagnosisEnabled"`
+	RuntimeDiagnosisEnabled     bool              `json:"runtimeDiagnosisEnabled"`
 }
 
 type UpdateProjectAIAutomationConfigInput struct {
@@ -444,6 +444,9 @@ func (h *Handler) lookupUserDisplayName(ctx *gin.Context, userID string) string 
 }
 
 type ProjectAIDiagnosisRecordResponse struct {
+	CreatedAt             time.Time               `json:"createdAt"`
+	ProposedAction        *model.AIProposedAction `json:"proposedAction,omitempty"`
+	FinishedAt            *time.Time              `json:"finishedAt,omitempty"`
 	ID                    string                  `json:"id"`
 	ProjectID             string                  `json:"projectId"`
 	ApplicationID         string                  `json:"applicationId"`
@@ -457,16 +460,13 @@ type ProjectAIDiagnosisRecordResponse struct {
 	TriggerCode           string                  `json:"triggerCode"`
 	RootCauseSummary      string                  `json:"rootCauseSummary"`
 	Confidence            string                  `json:"confidence"`
-	Suggestions           []string                `json:"suggestions"`
-	ProposedAction        *model.AIProposedAction `json:"proposedAction,omitempty"`
 	AutoHealMode          string                  `json:"autoHealMode,omitempty"`
 	AutoHealStatus        string                  `json:"autoHealStatus,omitempty"`
 	AutoHealSummary       string                  `json:"autoHealSummary,omitempty"`
-	CircuitBreakerTripped bool                    `json:"circuitBreakerTripped,omitempty"`
 	ErrorCode             string                  `json:"errorCode,omitempty"`
 	DeepLink              string                  `json:"deepLink"`
-	CreatedAt             time.Time               `json:"createdAt"`
-	FinishedAt            *time.Time              `json:"finishedAt,omitempty"`
+	Suggestions           []string                `json:"suggestions"`
+	CircuitBreakerTripped bool                    `json:"circuitBreakerTripped,omitempty"`
 }
 
 func (h *Handler) ListProjectAIDiagnoses(ctx *gin.Context) {

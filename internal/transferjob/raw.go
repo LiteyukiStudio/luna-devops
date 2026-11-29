@@ -13,8 +13,8 @@ import (
 )
 
 type rawDataResult struct {
-	LogicalBytes int64
 	DataSHA256   string
+	LogicalBytes int64
 }
 
 func importRawZST(ctx context.Context, source io.Reader, devicePath string, capacityBytes int64) (rawDataResult, error) {

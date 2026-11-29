@@ -58,28 +58,28 @@ func AllowedCategories() []string {
 type TemplateSpec struct {
 	OfficialWebsite    string            `json:"officialWebsite,omitempty"`
 	OfficialRepository string            `json:"officialRepository,omitempty"`
-	Workload           Workload          `json:"workload,omitempty"`
 	Components         []Component       `json:"components,omitempty"`
 	Values             []ValueDefinition `json:"values,omitempty"`
+	Workload           Workload          `json:"workload,omitempty"`
 }
 
 // PlatformTemplateBundle 是平台模板导入/导出的可移植 JSON 文档，兼容内置 templates/*.json 结构。
 type PlatformTemplateBundle struct {
-	SchemaVersion      string `json:"schemaVersion,omitempty"`
-	Slug               string `json:"slug"`
-	Name               string `json:"name"`
-	Description        string `json:"description"`
-	Category           string `json:"category"`
-	Icon               string `json:"icon,omitempty"`
-	Version            string `json:"version"`
-	Enabled            *bool  `json:"enabled,omitempty"`
-	Featured           bool   `json:"featured"`
-	PopularityWeight   int    `json:"popularityWeight"`
-	OfficialWebsite    string `json:"officialWebsite,omitempty"`
-	OfficialRepository string `json:"officialRepository,omitempty"`
+	Enabled            *bool             `json:"enabled,omitempty"`
+	SchemaVersion      string            `json:"schemaVersion,omitempty"`
+	Slug               string            `json:"slug"`
+	Name               string            `json:"name"`
+	Description        string            `json:"description"`
+	Category           string            `json:"category"`
+	Icon               string            `json:"icon,omitempty"`
+	Version            string            `json:"version"`
+	OfficialWebsite    string            `json:"officialWebsite,omitempty"`
+	OfficialRepository string            `json:"officialRepository,omitempty"`
+	Components         []Component       `json:"components,omitempty"`
+	Values             []ValueDefinition `json:"values,omitempty"`
 	Workload
-	Components []Component       `json:"components,omitempty"`
-	Values     []ValueDefinition `json:"values,omitempty"`
+	PopularityWeight int  `json:"popularityWeight"`
+	Featured         bool `json:"featured"`
 }
 
 func (bundle PlatformTemplateBundle) ToTemplate(id string) Template {

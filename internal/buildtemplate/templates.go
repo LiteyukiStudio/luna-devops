@@ -20,20 +20,20 @@ const DefinitionModeTemplate = "template"
 type Parameter struct {
 	Key          string   `json:"key"`
 	Type         string   `json:"type"`
-	Required     bool     `json:"required"`
 	DefaultValue string   `json:"defaultValue"`
 	Options      []string `json:"options,omitempty"`
+	Required     bool     `json:"required"`
 }
 
 type Definition struct {
-	ID                 string      `json:"id"`
-	Version            string      `json:"version"`
-	Runtime            string      `json:"runtime"`
-	Category           string      `json:"category"`
-	DefaultServicePort int         `json:"defaultServicePort"`
-	Parameters         []Parameter `json:"parameters"`
+	ID                 string `json:"id"`
+	Version            string `json:"version"`
+	Runtime            string `json:"runtime"`
+	Category           string `json:"category"`
 	dockerfile         string
+	Parameters         []Parameter `json:"parameters"`
 	detectionFiles     []string
+	DefaultServicePort int `json:"defaultServicePort"`
 }
 
 type Preview struct {

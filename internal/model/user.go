@@ -7,6 +7,9 @@ import (
 )
 
 type User struct {
+	CreatedAt        time.Time      `json:"createdAt"`
+	UpdatedAt        time.Time      `json:"updatedAt"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 	ID               string         `gorm:"primaryKey" json:"id"`
 	Email            string         `gorm:"uniqueIndex;not null" json:"email"`
 	Name             string         `gorm:"not null" json:"name"`
@@ -16,41 +19,38 @@ type User struct {
 	BrandColorPreset string         `gorm:"not null;default:''" json:"brandColorPreset"`
 	Password         string         `json:"-"`
 	Disabled         bool           `gorm:"not null;default:false" json:"disabled"`
-	CreatedAt        time.Time      `json:"createdAt"`
-	UpdatedAt        time.Time      `json:"updatedAt"`
-	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 type AuthRegistrationSettings struct {
+	CreatedAt                     time.Time `json:"createdAt"`
+	UpdatedAt                     time.Time `json:"updatedAt"`
 	ID                            string    `gorm:"primaryKey" json:"id"`
 	AllowEmailRegistration        bool      `gorm:"not null;default:false" json:"allowEmailRegistration"`
 	AllowOIDCRegistration         bool      `gorm:"column:allow_oidc_registration;not null;default:true" json:"allowOidcRegistration"`
 	AllowExternalIdentityPassword bool      `gorm:"not null;default:false" json:"allowExternalIdentityPassword"`
-	CreatedAt                     time.Time `json:"createdAt"`
-	UpdatedAt                     time.Time `json:"updatedAt"`
 }
 
 type EmailRegistrationChallenge struct {
+	ExpiresAt  time.Time  `gorm:"index;not null" json:"expiresAt"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
+	ConsumedAt *time.Time `gorm:"index" json:"-"`
 	ID         string     `gorm:"primaryKey" json:"id"`
 	Email      string     `gorm:"index;not null" json:"email"`
 	CodeHash   string     `gorm:"not null" json:"-"`
 	Language   string     `gorm:"not null;default:zh-CN" json:"language"`
 	Attempts   int        `gorm:"not null;default:0" json:"attempts"`
-	ExpiresAt  time.Time  `gorm:"index;not null" json:"expiresAt"`
-	ConsumedAt *time.Time `gorm:"index" json:"-"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
 }
 
 type UserSession struct {
-	ID                     string     `gorm:"primaryKey" json:"id"`
-	UserID                 string     `gorm:"index;not null" json:"userId"`
-	ImpersonatorID         string     `gorm:"index" json:"impersonatorId"`
-	PrimaryAuthenticatedAt *time.Time `gorm:"index" json:"-"`
-	TokenHash              string     `gorm:"uniqueIndex;not null" json:"-"`
 	ExpiresAt              time.Time  `gorm:"index;not null" json:"expiresAt"`
 	CreatedAt              time.Time  `json:"createdAt"`
 	UpdatedAt              time.Time  `json:"updatedAt"`
+	PrimaryAuthenticatedAt *time.Time `gorm:"index" json:"-"`
+	ID                     string     `gorm:"primaryKey" json:"id"`
+	UserID                 string     `gorm:"index;not null" json:"userId"`
+	ImpersonatorID         string     `gorm:"index" json:"impersonatorId"`
+	TokenHash              string     `gorm:"uniqueIndex;not null" json:"-"`
 }
 
 const (
@@ -59,6 +59,10 @@ const (
 )
 
 type AccessToken struct {
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	ExpiresAt          *time.Time `json:"expiresAt"`
+	RevokedAt          *time.Time `json:"revokedAt"`
 	ID                 string     `gorm:"primaryKey" json:"id"`
 	UserID             string     `gorm:"index" json:"userId"`
 	Name               string     `gorm:"not null" json:"name"`
@@ -68,8 +72,4 @@ type AccessToken struct {
 	OAuthApplicationID string     `gorm:"column:oauth_application_id;index" json:"oauthApplicationId,omitempty"`
 	OAuthGrantID       string     `gorm:"column:oauth_grant_id;index" json:"oauthGrantId,omitempty"`
 	OAuthFamilyID      string     `gorm:"column:oauth_family_id;not null;default:''" json:"-"`
-	ExpiresAt          *time.Time `json:"expiresAt"`
-	RevokedAt          *time.Time `json:"revokedAt"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
 }

@@ -8,8 +8,8 @@ import (
 )
 
 type buildTemplatePreviewInput struct {
-	Version string            `json:"version"`
 	Values  map[string]string `json:"values"`
+	Version string            `json:"version"`
 }
 
 func (h *Handlers) ListBuildTemplates(ctx *gin.Context) {

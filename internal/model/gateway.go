@@ -7,6 +7,13 @@ import (
 )
 
 type GatewayRoute struct {
+	CreatedAt              time.Time        `json:"createdAt"`
+	UpdatedAt              time.Time        `json:"updatedAt"`
+	CertificateNotAfter    *time.Time       `gorm:"-" json:"certificateNotAfter"`
+	ObservedAt             *time.Time       `gorm:"-" json:"observedAt,omitempty"`
+	DeleteStartedAt        *time.Time       `json:"deleteStartedAt"`
+	DeleteFinishedAt       *time.Time       `json:"deleteFinishedAt"`
+	DeletedAt              gorm.DeletedAt   `gorm:"index" json:"-"`
 	ID                     string           `gorm:"primaryKey" json:"id"`
 	ProjectID              string           `gorm:"index;not null" json:"projectId"`
 	ApplicationID          string           `gorm:"index;not null" json:"applicationId"`
@@ -14,7 +21,6 @@ type GatewayRoute struct {
 	Host                   string           `gorm:"index;not null" json:"host"`
 	DomainSuffix           string           `gorm:"not null;default:''" json:"domainSuffix"`
 	Path                   string           `gorm:"not null;default:/" json:"path"`
-	ServicePort            int              `gorm:"not null;default:80" json:"servicePort"`
 	TLSMode                string           `gorm:"not null;default:http-only" json:"tlsMode"`
 	ParentGatewayName      string           `gorm:"not null;default:''" json:"parentGatewayName"`
 	ParentGatewayNamespace string           `gorm:"not null;default:''" json:"parentGatewayNamespace"`
@@ -24,11 +30,9 @@ type GatewayRoute struct {
 	ResponseHeaders        string           `gorm:"type:text;not null;default:''" json:"responseHeaders"`
 	URLRewrite             string           `gorm:"type:text;not null;default:''" json:"urlRewrite"`
 	RequestRedirect        string           `gorm:"type:text;not null;default:''" json:"requestRedirect"`
-	BackendWeight          int              `gorm:"not null;default:1" json:"backendWeight"`
 	HostnameAliases        string           `gorm:"type:text;not null;default:''" json:"hostnameAliases"`
 	CertificateStatus      string           `gorm:"-" json:"certificateStatus"`
 	CertificateMessage     string           `gorm:"-" json:"certificateMessage"`
-	CertificateNotAfter    *time.Time       `gorm:"-" json:"certificateNotAfter"`
 	CertificateIssuerKind  string           `gorm:"-" json:"certificateIssuerKind"`
 	CertificateIssuerName  string           `gorm:"-" json:"certificateIssuerName"`
 	CNAMEName              string           `json:"cnameName"`
@@ -36,20 +40,16 @@ type GatewayRoute struct {
 	DNSStatus              string           `gorm:"-" json:"dnsStatus"`
 	Status                 string           `gorm:"-" json:"status"`
 	ObservationCode        string           `gorm:"-" json:"observationCode,omitempty"`
-	ObservedAt             *time.Time       `gorm:"-" json:"observedAt,omitempty"`
-	Enabled                bool             `gorm:"not null;default:true" json:"enabled"`
 	DeleteStatus           string           `gorm:"index;not null;default:active" json:"deleteStatus"`
 	DeleteMessage          string           `gorm:"type:text;not null;default:''" json:"deleteMessage"`
-	DeleteStartedAt        *time.Time       `json:"deleteStartedAt"`
-	DeleteFinishedAt       *time.Time       `json:"deleteFinishedAt"`
-	IsDefault              bool             `gorm:"not null;default:false" json:"isDefault"`
 	AccessURL              string           `gorm:"-" json:"accessUrl"`
 	RouteSummary           string           `gorm:"-" json:"routeSummary"`
-	Conditions             []RouteCondition `gorm:"-" json:"conditions"`
 	CreatedBy              string           `gorm:"index" json:"createdBy"`
-	CreatedAt              time.Time        `json:"createdAt"`
-	UpdatedAt              time.Time        `json:"updatedAt"`
-	DeletedAt              gorm.DeletedAt   `gorm:"index" json:"-"`
+	Conditions             []RouteCondition `gorm:"-" json:"conditions"`
+	ServicePort            int              `gorm:"not null;default:80" json:"servicePort"`
+	BackendWeight          int              `gorm:"not null;default:1" json:"backendWeight"`
+	Enabled                bool             `gorm:"not null;default:true" json:"enabled"`
+	IsDefault              bool             `gorm:"not null;default:false" json:"isDefault"`
 }
 
 type RouteCondition struct {

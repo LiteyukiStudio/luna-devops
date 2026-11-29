@@ -81,23 +81,23 @@ func SelfHealModeRank(mode string) int {
 }
 
 type ProjectAIAutomationConfig struct {
+	CreatedAt                   time.Time `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt                   time.Time `gorm:"column:updated_at" json:"updatedAt"`
 	ProjectID                   string    `gorm:"primaryKey;column:project_id" json:"projectId"`
-	DeliveryDiagnosisEnabled    bool      `gorm:"column:delivery_diagnosis_enabled;not null;default:false" json:"deliveryDiagnosisEnabled"`
 	DeliveryBillingUserID       string    `gorm:"column:delivery_billing_user_id;not null;default:''" json:"deliveryBillingUserId"`
-	DeliveryCooldownSeconds     int       `gorm:"column:delivery_cooldown_seconds;not null;default:300" json:"deliveryCooldownSeconds"`
-	DeliveryDailyLimit          int       `gorm:"column:delivery_daily_limit;not null;default:20" json:"deliveryDailyLimit"`
-	RuntimeDiagnosisEnabled     bool      `gorm:"column:runtime_diagnosis_enabled;not null;default:false" json:"runtimeDiagnosisEnabled"`
 	RuntimeBillingUserID        string    `gorm:"column:runtime_billing_user_id;not null;default:''" json:"runtimeBillingUserId"`
-	RuntimeCooldownSeconds      int       `gorm:"column:runtime_cooldown_seconds;not null;default:300" json:"runtimeCooldownSeconds"`
-	RuntimeDailyLimit           int       `gorm:"column:runtime_daily_limit;not null;default:20" json:"runtimeDailyLimit"`
 	SelfHealMode                string    `gorm:"column:self_heal_mode;not null;default:'suggest_only'" json:"selfHealMode"`
 	StageSelfHealModesJSON      string    `gorm:"column:stage_self_heal_modes_json;not null;default:'{}'" json:"-"`
 	AllowedAutoHealToolsJSON    string    `gorm:"column:allowed_auto_heal_tools_json;not null;default:'[]'" json:"-"`
+	UpdatedBy                   string    `gorm:"column:updated_by;not null;default:''" json:"updatedBy"`
+	DeliveryCooldownSeconds     int       `gorm:"column:delivery_cooldown_seconds;not null;default:300" json:"deliveryCooldownSeconds"`
+	DeliveryDailyLimit          int       `gorm:"column:delivery_daily_limit;not null;default:20" json:"deliveryDailyLimit"`
+	RuntimeCooldownSeconds      int       `gorm:"column:runtime_cooldown_seconds;not null;default:300" json:"runtimeCooldownSeconds"`
+	RuntimeDailyLimit           int       `gorm:"column:runtime_daily_limit;not null;default:20" json:"runtimeDailyLimit"`
 	MaxConsecutiveAutoHeals     int       `gorm:"column:max_consecutive_auto_heals;not null;default:2" json:"maxConsecutiveAutoHeals"`
 	CircuitBreakerWindowSeconds int       `gorm:"column:circuit_breaker_window_seconds;not null;default:1800" json:"circuitBreakerWindowSeconds"`
-	UpdatedBy                   string    `gorm:"column:updated_by;not null;default:''" json:"updatedBy"`
-	CreatedAt                   time.Time `gorm:"column:created_at" json:"createdAt"`
-	UpdatedAt                   time.Time `gorm:"column:updated_at" json:"updatedAt"`
+	DeliveryDiagnosisEnabled    bool      `gorm:"column:delivery_diagnosis_enabled;not null;default:false" json:"deliveryDiagnosisEnabled"`
+	RuntimeDiagnosisEnabled     bool      `gorm:"column:runtime_diagnosis_enabled;not null;default:false" json:"runtimeDiagnosisEnabled"`
 }
 
 func (ProjectAIAutomationConfig) TableName() string {
@@ -201,6 +201,9 @@ type AIProposedAction struct {
 }
 
 type AIDeliveryDiagnosisView struct {
+	CreatedAt          time.Time         `json:"createdAt"`
+	ProposedAction     *AIProposedAction `json:"proposedAction,omitempty"`
+	FinishedAt         *time.Time        `json:"finishedAt,omitempty"`
 	ID                 string            `json:"id"`
 	SubjectType        string            `json:"subjectType"`
 	SubjectID          string            `json:"subjectId"`
@@ -208,16 +211,17 @@ type AIDeliveryDiagnosisView struct {
 	FailureCode        string            `json:"failureCode"`
 	RootCauseSummary   string            `json:"rootCauseSummary"`
 	Confidence         string            `json:"confidence"`
-	Suggestions        []string          `json:"suggestions"`
-	ProposedAction     *AIProposedAction `json:"proposedAction,omitempty"`
 	ErrorCode          string            `json:"errorCode,omitempty"`
-	CreatedAt          time.Time         `json:"createdAt"`
-	FinishedAt         *time.Time        `json:"finishedAt,omitempty"`
 	BilledUserID       string            `json:"billedUserId,omitempty"`
 	DeploymentTargetID string            `json:"deploymentTargetId,omitempty"`
+	Suggestions        []string          `json:"suggestions"`
 }
 
 type AIDeliveryDiagnosis struct {
+	CreatedAt             time.Time  `gorm:"column:created_at"`
+	UpdatedAt             time.Time  `gorm:"column:updated_at"`
+	NotificationEmittedAt *time.Time `gorm:"column:notification_emitted_at"`
+	FinishedAt            *time.Time `gorm:"column:finished_at"`
 	ID                    string     `gorm:"primaryKey;column:id"`
 	ProjectID             string     `gorm:"column:project_id;not null"`
 	ApplicationID         string     `gorm:"column:application_id;not null;default:''"`
@@ -233,10 +237,6 @@ type AIDeliveryDiagnosis struct {
 	SuggestionsJSON       string     `gorm:"column:suggestions_json;not null;default:'[]'"`
 	ProposedActionJSON    string     `gorm:"column:proposed_action_json;not null;default:''"`
 	ErrorCode             string     `gorm:"column:error_code;not null;default:''"`
-	NotificationEmittedAt *time.Time `gorm:"column:notification_emitted_at"`
-	CreatedAt             time.Time  `gorm:"column:created_at"`
-	FinishedAt            *time.Time `gorm:"column:finished_at"`
-	UpdatedAt             time.Time  `gorm:"column:updated_at"`
 }
 
 func (AIDeliveryDiagnosis) TableName() string {
@@ -280,6 +280,10 @@ func (d AIDeliveryDiagnosis) ToView() AIDeliveryDiagnosisView {
 }
 
 type AIRuntimeIncidentDiagnosis struct {
+	CreatedAt             time.Time  `gorm:"column:created_at"`
+	UpdatedAt             time.Time  `gorm:"column:updated_at"`
+	InboxSyncedAt         *time.Time `gorm:"column:inbox_synced_at"`
+	FinishedAt            *time.Time `gorm:"column:finished_at"`
 	ID                    string     `gorm:"primaryKey;column:id"`
 	ProjectID             string     `gorm:"column:project_id;not null"`
 	ApplicationID         string     `gorm:"column:application_id;not null;default:''"`
@@ -296,12 +300,8 @@ type AIRuntimeIncidentDiagnosis struct {
 	AutoHealMode          string     `gorm:"column:auto_heal_mode;not null;default:'suggest_only'"`
 	AutoHealStatus        string     `gorm:"column:auto_heal_status;not null;default:'none'"`
 	AutoHealSummary       string     `gorm:"column:auto_heal_summary;not null;default:''"`
-	CircuitBreakerTripped bool       `gorm:"column:circuit_breaker_tripped;not null;default:false"`
 	ErrorCode             string     `gorm:"column:error_code;not null;default:''"`
-	InboxSyncedAt         *time.Time `gorm:"column:inbox_synced_at"`
-	CreatedAt             time.Time  `gorm:"column:created_at"`
-	FinishedAt            *time.Time `gorm:"column:finished_at"`
-	UpdatedAt             time.Time  `gorm:"column:updated_at"`
+	CircuitBreakerTripped bool       `gorm:"column:circuit_breaker_tripped;not null;default:false"`
 }
 
 func (AIRuntimeIncidentDiagnosis) TableName() string {

@@ -45,8 +45,8 @@ type runtimeTerminalExitMessage struct {
 }
 
 type RuntimeTerminalSizeQueue struct {
-	mu     sync.Mutex
 	ch     chan remotecommand.TerminalSize
+	mu     sync.Mutex
 	closed bool
 }
 

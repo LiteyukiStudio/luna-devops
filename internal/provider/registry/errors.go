@@ -7,8 +7,8 @@ import (
 
 // UpstreamError 是对镜像站上游 HTTP 错误的结构化封装。
 type UpstreamError struct {
-	StatusCode int
 	Message    string
+	StatusCode int
 }
 
 func (e *UpstreamError) Error() string {

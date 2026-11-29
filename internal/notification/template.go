@@ -81,8 +81,8 @@ func renderMessageWithTimeZone(event Event, tpl Template, secrets map[string]str
 }
 
 type templateData struct {
-	Event   Event
 	Secrets map[string]string
+	Event   Event
 }
 
 func templateDefault(fallback string, value any) string {

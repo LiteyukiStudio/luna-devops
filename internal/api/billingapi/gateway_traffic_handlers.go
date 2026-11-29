@@ -19,17 +19,17 @@ const gatewayTrafficReportFreshness = 10 * time.Minute
 const systemComponentGatewayTrafficProbe = model.SystemComponentGatewayTrafficProbe
 
 type gatewayTrafficStatusResponse struct {
-	Available             bool       `json:"available"`
-	Installed             bool       `json:"installed"`
-	Status                string     `json:"status"`
-	ComponentID           string     `json:"componentId"`
-	InstallableTemplateID string     `json:"installableTemplateId"`
-	ObservationCode       string     `json:"observationCode"`
 	ObservedAt            *time.Time `json:"observedAt"`
 	LastReportedAt        *time.Time `json:"lastReportedAt"`
 	LastWindowStart       *time.Time `json:"lastWindowStart"`
 	LastWindowEnd         *time.Time `json:"lastWindowEnd"`
+	Status                string     `json:"status"`
+	ComponentID           string     `json:"componentId"`
+	InstallableTemplateID string     `json:"installableTemplateId"`
+	ObservationCode       string     `json:"observationCode"`
 	LastError             string     `json:"lastError"`
+	Available             bool       `json:"available"`
+	Installed             bool       `json:"installed"`
 }
 
 func (h *Handler) GetGatewayTrafficStatus(ctx *gin.Context) {

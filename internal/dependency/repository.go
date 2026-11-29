@@ -11,10 +11,10 @@ import (
 )
 
 type ListOptions struct {
-	Page      int
-	PageSize  int
 	SortBy    string
 	SortOrder string
+	Page      int
+	PageSize  int
 }
 
 func (options ListOptions) offset() int {

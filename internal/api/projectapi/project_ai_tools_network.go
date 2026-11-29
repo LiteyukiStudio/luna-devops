@@ -22,18 +22,18 @@ import (
 )
 
 type networkAllowlistEntryInput struct {
+	AllPorts *bool  `json:"allPorts,omitempty" desc:"显式放宽已存在 CIDR 规则为允许全部端口"`
 	CIDR     string `json:"cidr" desc:"公网 CIDR 网段（严禁 /0 与私网/保留地址）"`
 	Ports    []int  `json:"ports,omitempty" max:"16" desc:"允许访问的 TCP 端口列表（1..65535，最多 16 个；与 allPorts: true 互斥）"`
-	AllPorts *bool  `json:"allPorts,omitempty" desc:"显式放宽已存在 CIDR 规则为允许全部端口"`
 }
 
 type workspaceConfigureNetworkPolicyInput struct {
-	Project                string                       `json:"project" desc:"项目 ID 或 identifier"`
 	IngressMode            *string                      `json:"ingressMode,omitempty" enum:"isolated|dependencies" desc:"入站隔离模式（isolated: 同项目空间内默认互通并隔离跨项目；dependencies: 仅按显式 ServiceBinding 或共享依赖放行即 explicit）"`
 	EgressMode             *string                      `json:"egressMode,omitempty" enum:"internet|allowlist|none" desc:"出站隔离模式（internet: 允许公网出站；allowlist: 仅允许 CIDR 白名单；none: 禁止外联）"`
+	ClearAllowlist         *bool                        `json:"clearAllowlist,omitempty" desc:"清空全部出站白名单规则"`
+	Project                string                       `json:"project" desc:"项目 ID 或 identifier"`
 	UpsertAllowlistEntries []networkAllowlistEntryInput `json:"upsertAllowlistEntries,omitempty" max:"64" desc:"新增或增量更新公网出站 CIDR 白名单规则（全项目上限 64 条）"`
 	RemoveAllowlistCIDRs   []string                     `json:"removeAllowlistCIDRs,omitempty" desc:"按 CIDR 移除出站白名单规则"`
-	ClearAllowlist         *bool                        `json:"clearAllowlist,omitempty" desc:"清空全部出站白名单规则"`
 }
 
 type workspaceCreateNetworkShareInput struct {
@@ -567,22 +567,22 @@ func (h *Handler) aiExecuteWorkspaceCreateNetworkShare(tc *aitool.ToolContext, i
 		var target model.DeploymentTarget
 		if err := lockChain().Select("id", "project_id", "cluster_id", "delete_status").
 			Where("id = ? AND project_id = ? AND deleted_at IS NULL", targetID, project.ID).Take(&target).Error; err != nil || !model.DeleteStatusActive(target.DeleteStatus) {
-			return networkShareRejection{http.StatusBadRequest, "network_share.target_invalid", "deployment target must be an active target of this project"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.target_invalid", detail: "deployment target must be an active target of this project"}
 		}
 		cluster, err := runtimecluster.ResolveForTarget(tx, target.ClusterID)
 		if err != nil {
-			return networkShareRejection{http.StatusBadRequest, "network_share.target_invalid", "deployment target has no available runtime cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.target_invalid", detail: "deployment target has no available runtime cluster"}
 		}
 		var consumer model.Project
 		if err := tx.Select("id", "delete_status").Where("identifier = ? AND deleted_at IS NULL", consumerIdent).Take(&consumer).Error; err != nil || consumer.ID == project.ID || !model.DeleteStatusActive(consumer.DeleteStatus) {
-			return networkShareRejection{http.StatusBadRequest, "network_share.consumer_invalid", "consumer must be another active project space that can use the cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.consumer_invalid", detail: "consumer must be another active project space that can use the cluster"}
 		}
 		usable, err := runtimecluster.ProjectCanDeployToCluster(tx, cluster, consumer.ID)
 		if err != nil {
 			return err
 		}
 		if !usable {
-			return networkShareRejection{http.StatusBadRequest, "network_share.consumer_invalid", "consumer must be another active project space that can use the cluster"}
+			return networkShareRejection{status: http.StatusBadRequest, code: "network_share.consumer_invalid", detail: "consumer must be another active project space that can use the cluster"}
 		}
 		var perTarget, pending int64
 		if err := tx.Model(&model.NetworkServiceShare{}).Where("deployment_target_id = ?", target.ID).Count(&perTarget).Error; err != nil {
@@ -592,8 +592,11 @@ func (h *Handler) aiExecuteWorkspaceCreateNetworkShare(tc *aitool.ToolContext, i
 			return err
 		}
 		if perTarget >= maxNetworkShareConsumers || pending >= maxPendingNetworkShares {
-			return networkShareRejection{http.StatusBadRequest, "network_share.limit_exceeded",
-				fmt.Sprintf("at most %d project spaces per deployment target and %d unaccepted shares per project space", maxNetworkShareConsumers, maxPendingNetworkShares)}
+			return networkShareRejection{
+				status: http.StatusBadRequest,
+				code:   "network_share.limit_exceeded",
+				detail: fmt.Sprintf("at most %d project spaces per deployment target and %d unaccepted shares per project space", maxNetworkShareConsumers, maxPendingNetworkShares),
+			}
 		}
 		now := time.Now().UTC()
 		share = model.NetworkServiceShare{
@@ -605,7 +608,7 @@ func (h *Handler) aiExecuteWorkspaceCreateNetworkShare(tc *aitool.ToolContext, i
 			return res.Error
 		}
 		if res.RowsAffected == 0 {
-			return networkShareRejection{http.StatusConflict, "network_share.duplicate", "the deployment target is already shared with this project space"}
+			return networkShareRejection{status: http.StatusConflict, code: "network_share.duplicate", detail: "the deployment target is already shared with this project space"}
 		}
 		return nil
 	})

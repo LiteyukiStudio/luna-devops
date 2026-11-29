@@ -29,7 +29,6 @@ type opsGetBillingSummaryInput struct {
 }
 
 type opsListBillingRecordsInput struct {
-	RecordType  string  `json:"recordType" required:"true" enum:"ledger|usage" desc:"查询记录类型：ledger（钱包或项目扣费流水）或 usage（资源计量明细）"`
 	Project     *string `json:"project,omitempty" desc:"显式指定已加入项目空间的 ID 或 identifier 查看该项目扣费流水或用量（不会从会话自动注入；项目成员可读、仅支持 debit 且脱敏私人钱包余额；查个人充值/调账或 ai.* 费用必须省略）"`
 	Meter       *string `json:"meter,omitempty" enum:"build.cpu_vcpu_minute|build.memory_gib_minute|build.job|runtime.cpu_vcpu_hour|runtime.memory_gib_hour|storage.gib_day|storage.transfer_gib|gateway.egress_gib|gateway.requests_1000|ai.prompt_tokens_1m|ai.completion_tokens_1m|ai.cached_prompt_tokens_1m|ai.cache_write_prompt_tokens_1m" desc:"recordType=usage 时按计量项枚举过滤"`
 	LedgerType  *string `json:"ledgerType,omitempty" enum:"debit|credit|adjustment" desc:"recordType=ledger 时按流水类型过滤"`
@@ -37,12 +36,11 @@ type opsListBillingRecordsInput struct {
 	PeriodEnd   *string `json:"periodEnd,omitempty" desc:"RFC3339 结束时间（须晚于 periodStart）"`
 	Page        *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码（>=1）"`
 	PageSize    *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（默认 20，上限 50）"`
+	RecordType  string  `json:"recordType" required:"true" enum:"ledger|usage" desc:"查询记录类型：ledger（钱包或项目扣费流水）或 usage（资源计量明细）"`
 }
 
 type adminInspectBillingInput struct {
-	View          string   `json:"view" required:"true" enum:"platform_summary|user_summary|ledger|usage|deployment_spend|rate_rules" desc:"财务检查视图"`
 	User          *string  `json:"user,omitempty" desc:"目标用户 ID 或唯一邮箱（view=user_summary 时必填；ledger/usage/deployment_spend 传入时限定该用户）"`
-	Projects      []string `json:"projects,omitempty" desc:"按项目 ID 或 identifier 列表过滤（ai.* 用量不归属项目）"`
 	LedgerEntryID *string  `json:"ledgerEntryId,omitempty" desc:"view=ledger 时按流水 ID（bled_xxx）精确回读单条记录"`
 	LedgerType    *string  `json:"ledgerType,omitempty" enum:"debit|credit|adjustment" desc:"view=ledger 时按流水类型过滤"`
 	Meter         *string  `json:"meter,omitempty" enum:"build.cpu_vcpu_minute|build.memory_gib_minute|build.job|runtime.cpu_vcpu_hour|runtime.memory_gib_hour|storage.gib_day|storage.transfer_gib|gateway.egress_gib|gateway.requests_1000|ai.prompt_tokens_1m|ai.completion_tokens_1m|ai.cached_prompt_tokens_1m|ai.cache_write_prompt_tokens_1m" desc:"view=usage 时按计量项过滤"`
@@ -51,12 +49,14 @@ type adminInspectBillingInput struct {
 	TimeZone      *string  `json:"timeZone,omitempty" default:"UTC" desc:"IANA 时区名，默认 UTC（仅 platform_summary / user_summary 使用）"`
 	Page          *int     `json:"page,omitempty" min:"1" default:"1" desc:"页码（>=1）"`
 	PageSize      *int     `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（默认 20，上限 50）"`
+	View          string   `json:"view" required:"true" enum:"platform_summary|user_summary|ledger|usage|deployment_spend|rate_rules" desc:"财务检查视图"`
+	Projects      []string `json:"projects,omitempty" desc:"按项目 ID 或 identifier 列表过滤（ai.* 用量不归属项目）"`
 }
 
 type adminBillingRateRulePatch struct {
-	Meter          string  `json:"meter" required:"true" enum:"build.cpu_vcpu_minute|build.memory_gib_minute|runtime.cpu_vcpu_hour|runtime.memory_gib_hour|storage.gib_day|storage.transfer_gib|gateway.egress_gib|gateway.requests_1000" desc:"计费计量项标识"`
 	CreditsPerUnit *string `json:"creditsPerUnit,omitempty" desc:"非负十进制单位单价；省略保持存量单价"`
 	Enabled        *bool   `json:"enabled,omitempty" desc:"是否启用该计费项；省略保持存量启停状态"`
+	Meter          string  `json:"meter" required:"true" enum:"build.cpu_vcpu_minute|build.memory_gib_minute|runtime.cpu_vcpu_hour|runtime.memory_gib_hour|storage.gib_day|storage.transfer_gib|gateway.egress_gib|gateway.requests_1000" desc:"计费计量项标识"`
 }
 
 type adminUpdateBillingRateRulesInput struct {
@@ -77,14 +77,14 @@ type walletAdjustLockedPayload struct {
 }
 
 type gatewayTrafficSummaryView struct {
-	Available       bool       `json:"available"`
-	Installed       bool       `json:"installed"`
-	Status          string     `json:"status"`
-	ObservationCode string     `json:"observationCode"`
 	ObservedAt      *time.Time `json:"observedAt,omitempty"`
 	LastReportedAt  *time.Time `json:"lastReportedAt,omitempty"`
 	LastWindowStart *time.Time `json:"lastWindowStart,omitempty"`
 	LastWindowEnd   *time.Time `json:"lastWindowEnd,omitempty"`
+	Status          string     `json:"status"`
+	ObservationCode string     `json:"observationCode"`
+	Available       bool       `json:"available"`
+	Installed       bool       `json:"installed"`
 }
 
 func (h *Handler) RegisterAITools(reg *aitool.Registry) {

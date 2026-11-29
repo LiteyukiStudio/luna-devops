@@ -43,6 +43,9 @@ func mapDependencyErr(err error) *aitool.ToolError {
 // --- DTOs & Input Structs for Network Topology & Service Binding Tools ---
 
 type aiServiceBindingDTO struct {
+	CreatedAt                time.Time                `json:"createdAt"`
+	UpdatedAt                time.Time                `json:"updatedAt"`
+	Check                    *dependency.BindingCheck `json:"check,omitempty"`
 	ID                       string                   `json:"id"`
 	ProjectID                string                   `json:"projectId"`
 	SourceApplicationID      string                   `json:"sourceApplicationId"`
@@ -50,19 +53,16 @@ type aiServiceBindingDTO struct {
 	TargetApplicationID      string                   `json:"targetApplicationId"`
 	TargetDeploymentTargetID string                   `json:"targetDeploymentTargetId"`
 	TargetPortName           string                   `json:"targetPortName"`
-	TargetPort               int                      `json:"targetPort"`
 	Protocol                 string                   `json:"protocol"`
 	Path                     string                   `json:"path"`
 	InjectionMode            string                   `json:"injectionMode"`
 	URLEnvVar                string                   `json:"urlEnvVar"`
 	HostEnvVar               string                   `json:"hostEnvVar"`
 	PortEnvVar               string                   `json:"portEnvVar"`
-	Enabled                  bool                     `json:"enabled"`
-	CredentialMap            []model.SecretMapping    `json:"credentialMap"`
 	CreatedBy                string                   `json:"createdBy"`
-	CreatedAt                time.Time                `json:"createdAt"`
-	UpdatedAt                time.Time                `json:"updatedAt"`
-	Check                    *dependency.BindingCheck `json:"check,omitempty"`
+	CredentialMap            []model.SecretMapping    `json:"credentialMap"`
+	TargetPort               int                      `json:"targetPort"`
+	Enabled                  bool                     `json:"enabled"`
 }
 
 func toAIServiceBindingDTO(binding model.ServiceBinding, check *dependency.BindingCheck) aiServiceBindingDTO {
@@ -95,25 +95,24 @@ func toAIServiceBindingDTO(binding model.ServiceBinding, check *dependency.Bindi
 }
 
 type networkGetTopologyInput struct {
-	Project                    string   `json:"project" desc:"项目 ID 或 identifier"`
 	Application                *string  `json:"application,omitempty" desc:"可选应用 ID、identifier 或名称；传入时聚焦该应用子图"`
 	Stage                      *string  `json:"stage,omitempty" enum:"dev|test|staging|prod" desc:"按环境阶段过滤依赖拓扑"`
-	Origins                    []string `json:"origins,omitempty" enum:"service_binding|manual" desc:"按连线来源过滤"`
 	IncludeKubernetesResources *bool    `json:"includeKubernetesResources,omitempty" default:"false" desc:"仅传入 application 时有效，是否额外聚合 Deployment/Pod/Service/HTTPRoute/PVC 实时资源拓扑"`
+	Project                    string   `json:"project" desc:"项目 ID 或 identifier"`
+	Origins                    []string `json:"origins,omitempty" enum:"service_binding|manual" desc:"按连线来源过滤"`
 }
 
 type networkListServiceBindingsInput struct {
-	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 	BindingID      *string `json:"bindingId,omitempty" desc:"纯数据库精确过滤单条依赖绑定 ID（不触发 K8s 实时探测）"`
 	CheckBindingID *string `json:"checkBindingId,omitempty" desc:"传入具体 bindingId 时实时探测目标 K8s Service 与就绪 Endpoint 状态"`
 	SortBy         *string `json:"sortBy,omitempty" enum:"createdAt|updatedAt|protocol|enabled" default:"createdAt" desc:"排序字段"`
 	SortOrder      *string `json:"sortOrder,omitempty" enum:"asc|desc" default:"desc" desc:"排序方向"`
 	Page           *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize       *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project        string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type networkSaveServiceBindingInput struct {
-	Project                 string                `json:"project" desc:"项目 ID 或 identifier"`
 	BindingID               *string               `json:"bindingId,omitempty" desc:"省略为新建，传入 bindingId 为基于存量记录增量更新"`
 	SourceApplication       *string               `json:"sourceApplication,omitempty" desc:"调用方应用 ID、identifier 或名称（新建必填）"`
 	SourceTarget            *string               `json:"sourceTarget,omitempty" desc:"调用方部署环境 ID、stage 或名称（新建必填）"`
@@ -128,9 +127,10 @@ type networkSaveServiceBindingInput struct {
 	ClearPath               *bool                 `json:"clearPath,omitempty" desc:"清空拼接路径"`
 	HostEnvVar              *string               `json:"hostEnvVar,omitempty" desc:"injectionMode=host_port 时注入的主机名大写环境变量名"`
 	PortEnvVar              *string               `json:"portEnvVar,omitempty" desc:"injectionMode=host_port 时注入的端口号大写环境变量名"`
+	Enabled                 *bool                 `json:"enabled,omitempty" desc:"是否启用该服务依赖绑定（新建默认 true）"`
+	Project                 string                `json:"project" desc:"项目 ID 或 identifier"`
 	UpsertCredentialMap     []model.SecretMapping `json:"upsertCredentialMap,omitempty" desc:"按 sourceEnvVar 增量绑定跨服务 K8s Secret 键名引用"`
 	RemoveCredentialEnvVars []string              `json:"removeCredentialEnvVars,omitempty" desc:"按 sourceEnvVar 移除跨服务 Secret 键名引用"`
-	Enabled                 *bool                 `json:"enabled,omitempty" desc:"是否启用该服务依赖绑定（新建默认 true）"`
 }
 
 type serviceBindingLockedPayload struct {
@@ -145,7 +145,6 @@ type networkDeleteServiceBindingInput struct {
 }
 
 type networkSaveTopologyEdgeInput struct {
-	Project           string  `json:"project" desc:"项目 ID 或 identifier"`
 	EdgeID            *string `json:"edgeId,omitempty" desc:"省略为新建，传入 edgeId 为基于存量记录增量更新"`
 	SourceApplication *string `json:"sourceApplication,omitempty" desc:"源应用 ID、identifier 或名称（新建必填）"`
 	SourceTarget      *string `json:"sourceTarget,omitempty" desc:"可选源部署环境 ID、stage 或名称"`
@@ -160,6 +159,7 @@ type networkSaveTopologyEdgeInput struct {
 	ClearPort         *bool   `json:"clearPort,omitempty" desc:"清空端口号"`
 	Description       *string `json:"description,omitempty" desc:"可选架构连线备注说明"`
 	ClearDescription  *bool   `json:"clearDescription,omitempty" desc:"清空架构连线备注说明"`
+	Project           string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type networkDeleteTopologyEdgeInput struct {

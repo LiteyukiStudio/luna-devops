@@ -47,10 +47,10 @@ type Client struct {
 
 type TestResult struct {
 	Source        Source `json:"source"`
+	Code          string `json:"code"`
+	LatencyMS     int64  `json:"latencyMs"`
 	Reachable     bool   `json:"reachable"`
 	DataAvailable bool   `json:"dataAvailable"`
-	LatencyMS     int64  `json:"latencyMs"`
-	Code          string `json:"code"`
 }
 
 type Point struct {
@@ -64,9 +64,9 @@ type Series struct {
 }
 
 type LogEntry struct {
+	Labels    map[string]string `json:"labels"`
 	Timestamp string            `json:"timestamp"`
 	Line      string            `json:"line"`
-	Labels    map[string]string `json:"labels"`
 }
 
 type TraceSummary struct {
@@ -78,17 +78,18 @@ type TraceSummary struct {
 }
 
 type TraceDetail struct {
+	Usage      *TokenUsage    `json:"usage"`
+	Context    *TraceContext  `json:"context,omitempty"`
+	Flow       *ExecutionFlow `json:"flow,omitempty"`
 	TraceID    string         `json:"traceId"`
+	Spans      []TraceSpan    `json:"spans"`
 	DurationMS float64        `json:"durationMs"`
 	SpanCount  int            `json:"spanCount"`
 	ErrorCount int            `json:"errorCount"`
-	Usage      *TokenUsage    `json:"usage"`
-	Spans      []TraceSpan    `json:"spans"`
-	Context    *TraceContext  `json:"context,omitempty"`
-	Flow       *ExecutionFlow `json:"flow,omitempty"`
 }
 
 type TraceSpan struct {
+	Attributes     map[string]string `json:"attributes"`
 	SpanID         string            `json:"spanId"`
 	ParentSpanID   string            `json:"parentSpanId"`
 	Name           string            `json:"name"`
@@ -96,17 +97,16 @@ type TraceSpan struct {
 	Kind           string            `json:"kind"`
 	Status         string            `json:"status"`
 	StartTimeNanos string            `json:"startTimeUnixNano"`
-	StartOffsetMS  float64           `json:"startOffsetMs"`
-	DurationMS     float64           `json:"durationMs"`
-	Attributes     map[string]string `json:"attributes"`
 	Events         []TraceSpanEvent  `json:"events"`
 	Raw            json.RawMessage   `json:"raw"`
+	StartOffsetMS  float64           `json:"startOffsetMs"`
+	DurationMS     float64           `json:"durationMs"`
 }
 
 type TraceSpanEvent struct {
+	Attributes    map[string]string `json:"attributes"`
 	Name          string            `json:"name"`
 	TimeUnixNanos string            `json:"timeUnixNano"`
-	Attributes    map[string]string `json:"attributes"`
 }
 
 func New(source Source, config Config) (*Client, error) {
@@ -369,8 +369,8 @@ type tempoSpanEvent struct {
 }
 
 type tempoAttribute struct {
-	Key   string        `json:"key"`
 	Value tempoAnyValue `json:"value"`
+	Key   string        `json:"key"`
 }
 
 type tempoAnyValue struct {

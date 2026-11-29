@@ -335,8 +335,8 @@ var errDeploymentTargetReferencedByServiceBinding = errors.New("deployment targe
 
 // deploymentTargetDeleteError 携带部署配置删除失败阶段对应的稳定码，供终态写入 delete_code。
 type deploymentTargetDeleteError struct {
-	code string
 	err  error
+	code string
 }
 
 func (e *deploymentTargetDeleteError) Error() string { return e.err.Error() }
@@ -555,9 +555,9 @@ func (r *Runner) cleanupDeletedGatewayRoute(ctx context.Context, route model.Gat
 }
 
 type gatewayRouteRuntime struct {
+	manager kubeprovider.NamespaceManager
 	project model.Project
 	target  model.DeploymentTarget
-	manager kubeprovider.NamespaceManager
 }
 
 // deleteGatewayHTTPRoute 删除访问入口的 HTTPRoute；部署配置已不存在时返回空 manager，表示无运行时可清理。

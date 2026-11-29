@@ -500,7 +500,6 @@ func splitTargetImageRef(value string) (string, string) {
 type buildRunInput struct {
 	ApplicationID       string   `json:"applicationId"`
 	DeploymentTargetID  string   `json:"deploymentTargetId"`
-	BuildVariableSetIDs []string `json:"buildVariableSetIds"`
 	TriggerType         string   `json:"triggerType"`
 	SourceBranch        string   `json:"sourceBranch"`
 	SourceTag           string   `json:"sourceTag"`
@@ -512,10 +511,11 @@ type buildRunInput struct {
 	BuildEnvironmentID  string   `json:"buildEnvironmentId"`
 	BuildCPURequest     string   `json:"buildCpuRequest"`
 	BuildMemoryRequest  string   `json:"buildMemoryRequest"`
-	BuildTimeoutSeconds int      `json:"buildTimeoutSeconds"`
 	TargetRegistryID    string   `json:"targetRegistryId"`
 	TargetImageRef      string   `json:"targetImageRef"`
 	TargetRepository    string   `json:"targetRepository"`
 	TargetTag           string   `json:"targetTag"`
 	ImageRef            string   `json:"imageRef"`
+	BuildVariableSetIDs []string `json:"buildVariableSetIds"`
+	BuildTimeoutSeconds int      `json:"buildTimeoutSeconds"`
 }

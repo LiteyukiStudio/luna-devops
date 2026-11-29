@@ -23,8 +23,8 @@ var deploymentTargetRuntimePodSortFields = map[string]string{
 }
 
 type deploymentTargetRuntimePodsResponse struct {
-	transportapi.PaginatedResponseBody[kubeprovider.RuntimePodSnapshot]
 	observation.Result
+	transportapi.PaginatedResponseBody[kubeprovider.RuntimePodSnapshot]
 }
 
 func (h *Handlers) ListDeploymentTargetRuntimePods(ctx *gin.Context) {

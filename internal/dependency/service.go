@@ -27,12 +27,12 @@ func NewService(repository Repository) *Service {
 }
 
 type ServiceBindingInput struct {
+	Enabled                  *bool                 `json:"enabled"`
 	SourceApplicationID      string                `json:"sourceApplicationId"`
 	SourceDeploymentTargetID string                `json:"sourceDeploymentTargetId"`
 	TargetApplicationID      string                `json:"targetApplicationId"`
 	TargetDeploymentTargetID string                `json:"targetDeploymentTargetId"`
 	TargetPortName           string                `json:"targetPortName"`
-	TargetPort               int                   `json:"targetPort"`
 	Protocol                 string                `json:"protocol"`
 	Path                     string                `json:"path"`
 	InjectionMode            string                `json:"injectionMode"`
@@ -40,7 +40,7 @@ type ServiceBindingInput struct {
 	HostEnvVar               string                `json:"hostEnvVar"`
 	PortEnvVar               string                `json:"portEnvVar"`
 	SecretMap                []model.SecretMapping `json:"credentialMap"`
-	Enabled                  *bool                 `json:"enabled"`
+	TargetPort               int                   `json:"targetPort"`
 }
 
 type TopologyEdgeInput struct {
@@ -50,8 +50,8 @@ type TopologyEdgeInput struct {
 	TargetDeploymentTargetID string `json:"targetDeploymentTargetId"`
 	RelationType             string `json:"relationType"`
 	Protocol                 string `json:"protocol"`
-	Port                     int    `json:"port"`
 	Description              string `json:"description"`
+	Port                     int    `json:"port"`
 }
 
 func (service *Service) ListServiceBindings(ctx context.Context, projectID string, options ListOptions) ([]model.ServiceBinding, int64, error) {

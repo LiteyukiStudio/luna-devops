@@ -20,9 +20,9 @@ var (
 const defaultDuckDuckGoSearchEndpoint = "https://html.duckduckgo.com/html/"
 
 type Request struct {
+	Arguments   map[string]any
 	OperationID string
 	UserID      string
-	Arguments   map[string]any
 }
 
 type Result struct {

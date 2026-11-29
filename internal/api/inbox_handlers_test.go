@@ -281,7 +281,7 @@ func TestWriteInboxChangedEventUsesStableSSEEnvelope(t *testing.T) {
 	if err := notificationapi.WriteInboxChangedEvent(&output, notificationapi.InboxChangedEvent{UnreadCount: 3, MessageID: "imsg_1"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "event: inbox.changed\ndata: {\"unreadCount\":3,\"messageId\":\"imsg_1\"}\n\n"
+	want := "event: inbox.changed\ndata: {\"messageId\":\"imsg_1\",\"unreadCount\":3}\n\n"
 	if output.String() != want {
 		t.Fatalf("event = %q, want %q", output.String(), want)
 	}

@@ -49,8 +49,8 @@ type registrySearchImagesInput struct {
 }
 
 type registryWithCredentialsOutput struct {
-	artifactRegistryOutput
 	Credentials []registryCredentialOutput `json:"credentials,omitempty"`
+	artifactRegistryOutput
 }
 
 func (h *Handler) registerRegistryReadAITools(reg *aitool.Registry) {

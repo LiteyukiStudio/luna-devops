@@ -24,12 +24,12 @@ var (
 )
 
 type SpendTimeseriesInput struct {
-	UserIDs       []string
-	ProjectIDs    []string
 	Now           time.Time
 	PeriodStart   *time.Time
 	PeriodEnd     *time.Time
 	Granularity   string
+	UserIDs       []string
+	ProjectIDs    []string
 	ProjectScoped bool
 }
 

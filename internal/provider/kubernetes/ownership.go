@@ -32,9 +32,9 @@ type ResourceOwnershipConflictError struct {
 }
 
 type ownershipCheck struct {
-	kind   string
 	object metav1.Object
 	err    error
+	kind   string
 }
 
 func (e *ResourceOwnershipConflictError) Error() string {
@@ -97,10 +97,10 @@ func (c *Client) ensureApplicationWorkloadOwnership(ctx context.Context, spec Ap
 	service, serviceErr := c.client.CoreV1().Services(spec.Namespace).Get(ctx, spec.Name, metav1.GetOptions{})
 	hpa, hpaErr := c.client.AutoscalingV2().HorizontalPodAutoscalers(spec.Namespace).Get(ctx, spec.Name, metav1.GetOptions{})
 	checks := []ownershipCheck{
-		{"Deployment", deployment, deploymentErr},
-		{"StatefulSet", statefulSet, statefulSetErr},
-		{"Service", service, serviceErr},
-		{"HorizontalPodAutoscaler", hpa, hpaErr},
+		{kind: "Deployment", object: deployment, err: deploymentErr},
+		{kind: "StatefulSet", object: statefulSet, err: statefulSetErr},
+		{kind: "Service", object: service, err: serviceErr},
+		{kind: "HorizontalPodAutoscaler", object: hpa, err: hpaErr},
 	}
 	for _, check := range checks {
 		if err := checkExistingOwnership(check.kind, check.object, check.err, labels); err != nil {
@@ -147,12 +147,12 @@ func ensureReferencedProjectVolumeOwnership(resourceLabels map[string]string, pr
 
 func configMapOwnershipCheck(c *Client, ctx context.Context, namespace string, name string) ownershipCheck {
 	item, err := c.client.CoreV1().ConfigMaps(namespace).Get(ctx, name, metav1.GetOptions{})
-	return ownershipCheck{"ConfigMap", item, err}
+	return ownershipCheck{kind: "ConfigMap", object: item, err: err}
 }
 
 func secretOwnershipCheck(c *Client, ctx context.Context, namespace string, name string) ownershipCheck {
 	item, err := c.client.CoreV1().Secrets(namespace).Get(ctx, name, metav1.GetOptions{})
-	return ownershipCheck{"Secret", item, err}
+	return ownershipCheck{kind: "Secret", object: item, err: err}
 }
 
 func checkExistingOwnership(kind string, object metav1.Object, err error, desiredLabels map[string]string) error {

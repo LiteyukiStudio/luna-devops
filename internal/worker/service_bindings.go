@@ -22,8 +22,8 @@ type resolvedServiceBindingConfig struct {
 }
 
 type serviceBindingDigestEntry struct {
-	ID     string            `json:"id"`
 	Values map[string]string `json:"values"`
+	ID     string            `json:"id"`
 }
 
 func (r *Runner) resolveServiceBindingConfig(ctx context.Context, project model.Project, source model.DeploymentTarget) (resolvedServiceBindingConfig, error) {

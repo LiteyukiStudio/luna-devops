@@ -99,9 +99,9 @@ func (h *Handlers) observeGatewayRoute(ctx context.Context, route model.GatewayR
 // gatewayRouteStatusProbe 是读取 HTTPRoute 状态时建立的集群连接，完整观察复用它继续读取证书。
 type gatewayRouteStatusProbe struct {
 	client       *kubeprovider.Client
-	cluster      model.RuntimeCluster
 	namespace    string
 	resourceName string
+	cluster      model.RuntimeCluster
 }
 
 // observeGatewayRouteStatus 读取访问入口的 HTTPRoute 状态。observed 为 false 表示入口停用或无法观察，

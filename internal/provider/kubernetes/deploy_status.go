@@ -18,12 +18,15 @@ const (
 )
 
 type DeploymentSnapshot struct {
-	Phase   string
-	Message string
+	CreatedAt  time.Time
+	ObservedAt time.Time
+	Phase      string
+	Message    string
 	// ReleaseID is the release recorded on the workload pod template, i.e. the
 	// release whose desired state the workload currently converges to.
-	ReleaseID         string
-	CreatedAt         time.Time
+	ReleaseID string
+	// Resources is the per-replica envelope rendered into the current Pod template.
+	Resources         PodTemplateResources
 	DesiredReplicas   int32
 	UpdatedReplicas   int32
 	ReadyReplicas     int32
@@ -35,9 +38,6 @@ type DeploymentSnapshot struct {
 	RolloutSettled bool
 	// ReplicaFailure is true when Kubernetes reports DeploymentReplicaFailure=True.
 	ReplicaFailure bool
-	// Resources is the per-replica envelope rendered into the current Pod template.
-	Resources  PodTemplateResources
-	ObservedAt time.Time
 }
 
 func (c *Client) GetDeploymentSnapshot(ctx context.Context, namespace, name string) (DeploymentSnapshot, error) {

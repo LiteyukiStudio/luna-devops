@@ -13,15 +13,13 @@ import (
 )
 
 type GatewayRouteInput struct {
+	Enabled                *bool  `json:"enabled"`
 	ApplicationID          string `json:"applicationId" binding:"required"`
 	DeploymentTargetID     string `json:"deploymentTargetId" binding:"required"`
 	Host                   string `json:"host"`
 	DomainSuffix           string `json:"domainSuffix"`
 	Path                   string `json:"path"`
-	ServicePort            int    `json:"servicePort"`
 	TLSMode                string `json:"tlsMode"`
-	Enabled                *bool  `json:"enabled"`
-	IsDefault              bool   `json:"isDefault"`
 	ParentGatewayName      string `json:"parentGatewayName"`
 	ParentGatewayNamespace string `json:"parentGatewayNamespace"`
 	SectionName            string `json:"sectionName"`
@@ -30,8 +28,10 @@ type GatewayRouteInput struct {
 	ResponseHeaders        string `json:"responseHeaders"`
 	URLRewrite             string `json:"urlRewrite"`
 	RequestRedirect        string `json:"requestRedirect"`
-	BackendWeight          int    `json:"backendWeight"`
 	HostnameAliases        string `json:"hostnameAliases"`
+	ServicePort            int    `json:"servicePort"`
+	BackendWeight          int    `json:"backendWeight"`
+	IsDefault              bool   `json:"isDefault"`
 }
 
 type gatewayRouteInput = GatewayRouteInput
@@ -45,8 +45,8 @@ type GatewayRouteAdvancedConfig struct {
 	ResponseHeaders        string
 	URLRewrite             string
 	RequestRedirect        string
-	BackendWeight          int
 	HostnameAliases        string
+	BackendWeight          int
 }
 
 type gatewayRouteAdvancedConfig = GatewayRouteAdvancedConfig

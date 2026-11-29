@@ -16,14 +16,14 @@ type RouteCounters struct {
 }
 
 type RouteUsageWindow struct {
+	PeriodStart   time.Time
+	PeriodEnd     time.Time
 	RouteID       string
 	ResponseBytes int64
 	RequestCount  int64
-	PeriodStart   time.Time
-	PeriodEnd     time.Time
 }
 
 type routeState struct {
-	Counters  RouteCounters
 	WindowEnd time.Time
+	Counters  RouteCounters
 }

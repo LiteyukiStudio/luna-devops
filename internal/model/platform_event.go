@@ -3,6 +3,9 @@ package model
 import "time"
 
 type PlatformEvent struct {
+	OccurredAt               time.Time `gorm:"index;not null" json:"occurredAt"`
+	CreatedAt                time.Time `gorm:"index;not null" json:"createdAt"`
+	DedupKey                 *string   `gorm:"uniqueIndex" json:"-"`
 	ID                       string    `gorm:"primaryKey" json:"id"`
 	Type                     string    `gorm:"index;not null" json:"type"`
 	Category                 string    `gorm:"index;not null" json:"category"`
@@ -24,7 +27,4 @@ type PlatformEvent struct {
 	NotificationFanoutStatus string    `gorm:"column:notification_fanout_status;index;not null;default:'';check:chk_platform_events_notification_fanout_status,notification_fanout_status IN ('','pending','completed')" json:"-"`
 	FanoutTraceparent        string    `gorm:"column:fanout_traceparent;type:text;not null;default:''" json:"-"`
 	FanoutTracestate         string    `gorm:"column:fanout_tracestate;type:text;not null;default:''" json:"-"`
-	DedupKey                 *string   `gorm:"uniqueIndex" json:"-"`
-	OccurredAt               time.Time `gorm:"index;not null" json:"occurredAt"`
-	CreatedAt                time.Time `gorm:"index;not null" json:"createdAt"`
 }

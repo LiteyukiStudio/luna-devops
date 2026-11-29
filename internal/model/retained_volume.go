@@ -14,6 +14,10 @@ const (
 // RetainedVolume maps the legacy table only for the explicit volume-center
 // backfill command. API, worker, and provider runtime paths must not use it.
 type RetainedVolume struct {
+	RetainedAt               time.Time  `gorm:"not null" json:"retainedAt"`
+	CreatedAt                time.Time  `json:"createdAt"`
+	UpdatedAt                time.Time  `json:"updatedAt"`
+	ClaimedAt                *time.Time `json:"claimedAt"`
 	ID                       string     `gorm:"primaryKey" json:"id"`
 	ProjectID                string     `gorm:"index;not null" json:"projectId"`
 	SourceApplicationID      string     `gorm:"index;not null" json:"sourceApplicationId"`
@@ -32,8 +36,4 @@ type RetainedVolume struct {
 	ClaimedByApplicationID   string     `gorm:"index;not null;default:''" json:"claimedByApplicationId"`
 	ClaimedByTargetID        string     `gorm:"index;not null;default:''" json:"claimedByTargetId"`
 	LastError                string     `gorm:"type:text;not null;default:''" json:"lastError"`
-	RetainedAt               time.Time  `gorm:"not null" json:"retainedAt"`
-	ClaimedAt                *time.Time `json:"claimedAt"`
-	CreatedAt                time.Time  `json:"createdAt"`
-	UpdatedAt                time.Time  `json:"updatedAt"`
 }

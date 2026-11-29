@@ -16,20 +16,20 @@ import (
 )
 
 type platformAppTemplateWriteInput struct {
-	Slug               string `json:"slug"`
-	Name               string `json:"name"`
-	Description        string `json:"description"`
-	Category           string `json:"category"`
-	Icon               string `json:"icon"`
-	Version            string `json:"version"`
-	Enabled            *bool  `json:"enabled"`
-	Featured           bool   `json:"featured"`
-	PopularityWeight   int    `json:"popularityWeight"`
-	OfficialWebsite    string `json:"officialWebsite"`
-	OfficialRepository string `json:"officialRepository"`
+	Enabled            *bool                      `json:"enabled"`
+	Slug               string                     `json:"slug"`
+	Name               string                     `json:"name"`
+	Description        string                     `json:"description"`
+	Category           string                     `json:"category"`
+	Icon               string                     `json:"icon"`
+	Version            string                     `json:"version"`
+	OfficialWebsite    string                     `json:"officialWebsite"`
+	OfficialRepository string                     `json:"officialRepository"`
+	Components         []appstore.Component       `json:"components"`
+	Values             []appstore.ValueDefinition `json:"values"`
 	appstore.Workload
-	Components []appstore.Component       `json:"components"`
-	Values     []appstore.ValueDefinition `json:"values"`
+	PopularityWeight int  `json:"popularityWeight"`
+	Featured         bool `json:"featured"`
 }
 
 func (input platformAppTemplateWriteInput) toTemplate(recordID string) appstore.Template {
@@ -54,30 +54,34 @@ func (input platformAppTemplateWriteInput) toTemplate(recordID string) appstore.
 }
 
 type platformAppTemplateImportInput struct {
-	Overwrite bool                            `json:"overwrite"`
 	Bundle    appstore.PlatformTemplateBundle `json:"bundle"`
+	Overwrite bool                            `json:"overwrite"`
 }
 
 type platformAppTemplateComponentDetail struct {
+	Env              map[string]string     `json:"env"`
+	SecretEnv        map[string]string     `json:"secretEnv"`
 	Key              string                `json:"key"`
 	Name             string                `json:"name"`
 	Image            string                `json:"image"`
-	ServicePort      int                   `json:"servicePort"`
-	DefaultReplicas  int                   `json:"defaultReplicas"`
 	DefaultCPU       string                `json:"defaultCPU"`
 	DefaultMemory    string                `json:"defaultMemory"`
 	ContainerCommand string                `json:"containerCommand"`
 	ContainerArgs    string                `json:"containerArgs"`
 	FSGroup          string                `json:"fsGroup"`
 	DataVolumes      []appstore.DataVolume `json:"dataVolumes"`
-	Env              map[string]string     `json:"env"`
-	SecretEnv        map[string]string     `json:"secretEnv"`
 	ConfigFiles      []appstore.ConfigFile `json:"configFiles"`
 	SecretFiles      []appstore.ConfigFile `json:"secretFiles"`
 	Dependencies     []string              `json:"dependencies"`
+	ServicePort      int                   `json:"servicePort"`
+	DefaultReplicas  int                   `json:"defaultReplicas"`
 }
 
 type platformAppTemplateResponse struct {
+	CreatedAt          time.Time                            `json:"createdAt"`
+	UpdatedAt          time.Time                            `json:"updatedAt"`
+	Env                map[string]string                    `json:"env"`
+	SecretEnv          map[string]string                    `json:"secretEnv"`
 	ID                 string                               `json:"id"`
 	Slug               string                               `json:"slug"`
 	Name               string                               `json:"name"`
@@ -85,30 +89,26 @@ type platformAppTemplateResponse struct {
 	Category           string                               `json:"category"`
 	Icon               string                               `json:"icon"`
 	Version            string                               `json:"version"`
-	IsMultiComponent   bool                                 `json:"isMultiComponent"`
-	Enabled            bool                                 `json:"enabled"`
-	Featured           bool                                 `json:"featured"`
-	PopularityWeight   int                                  `json:"popularityWeight"`
 	OfficialWebsite    string                               `json:"officialWebsite"`
 	OfficialRepository string                               `json:"officialRepository"`
 	Image              string                               `json:"image"`
-	ServicePort        int                                  `json:"servicePort"`
-	DefaultReplicas    int                                  `json:"defaultReplicas"`
 	DefaultCPU         string                               `json:"defaultCPU"`
 	DefaultMemory      string                               `json:"defaultMemory"`
 	ContainerCommand   string                               `json:"containerCommand"`
 	ContainerArgs      string                               `json:"containerArgs"`
 	FSGroup            string                               `json:"fsGroup"`
+	CreatedBy          string                               `json:"createdBy"`
 	DataVolumes        []appstore.DataVolume                `json:"dataVolumes"`
-	Env                map[string]string                    `json:"env"`
-	SecretEnv          map[string]string                    `json:"secretEnv"`
 	ConfigFiles        []appstore.ConfigFile                `json:"configFiles"`
 	SecretFiles        []appstore.ConfigFile                `json:"secretFiles"`
 	Components         []platformAppTemplateComponentDetail `json:"components"`
 	Values             []appTemplateValueResponse           `json:"values"`
-	CreatedBy          string                               `json:"createdBy"`
-	CreatedAt          time.Time                            `json:"createdAt"`
-	UpdatedAt          time.Time                            `json:"updatedAt"`
+	PopularityWeight   int                                  `json:"popularityWeight"`
+	ServicePort        int                                  `json:"servicePort"`
+	DefaultReplicas    int                                  `json:"defaultReplicas"`
+	IsMultiComponent   bool                                 `json:"isMultiComponent"`
+	Enabled            bool                                 `json:"enabled"`
+	Featured           bool                                 `json:"featured"`
 }
 
 func (h *Handlers) requirePlatformTemplateAdmin(ctx *gin.Context) (model.User, bool) {

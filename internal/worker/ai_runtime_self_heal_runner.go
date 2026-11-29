@@ -55,19 +55,19 @@ type runtimeInboxSelfHealProposal struct {
 }
 
 type runtimeDiagnosisOutcome struct {
-	succeeded         bool
-	autoHealSucceeded bool
 	aiDiagCtx         *notification.AIDiagnosisContext
 	inboxExtraParams  map[string]any
 	pendingProposal   *runtimeInboxSelfHealProposal
 	billedUserID      string
+	succeeded         bool
+	autoHealSucceeded bool
 }
 
 type runtimeInlineCoordinator struct {
+	outcome  runtimeDiagnosisOutcome
 	mu       sync.Mutex
 	finished bool
 	timedOut bool
-	outcome  runtimeDiagnosisOutcome
 }
 
 type internalAutoHealRequest struct {

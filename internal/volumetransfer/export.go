@@ -24,20 +24,20 @@ const (
 )
 
 type ArchiveManifest struct {
-	SchemaVersion   int       `json:"schemaVersion"`
+	ExportedAt      time.Time `json:"exportedAt"`
 	VolumeMode      string    `json:"volumeMode"`
 	Format          string    `json:"format"`
-	ExportedAt      time.Time `json:"exportedAt"`
+	DataSHA256      string    `json:"dataSha256"`
+	ConsistencyMode string    `json:"consistencyMode"`
+	SchemaVersion   int       `json:"schemaVersion"`
 	LogicalBytes    int64     `json:"logicalBytes"`
 	FileCount       int       `json:"fileCount"`
 	RegularFiles    int       `json:"regularFiles"`
-	DataSHA256      string    `json:"dataSha256"`
-	ConsistencyMode string    `json:"consistencyMode"`
 }
 
 type ExportOptions struct {
-	ConsistencyMode string
 	ExportedAt      time.Time
+	ConsistencyMode string
 	MaxLogicalBytes int64
 	MaxFiles        int
 }

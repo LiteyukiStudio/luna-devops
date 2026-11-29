@@ -35,15 +35,15 @@ type ProjectVolumeSnapshotSpec struct {
 }
 
 type VolumeSnapshotObservation struct {
+	ObservedAt           time.Time
 	Name                 string
-	Exists               bool
-	ReadyToUse           bool
 	SourceClaimName      string
 	SnapshotClassName    string
 	BoundSnapshotContent string
 	RestoreSize          string
 	ErrorCode            string
-	ObservedAt           time.Time
+	Exists               bool
+	ReadyToUse           bool
 }
 
 type volumeSnapshotClass struct {

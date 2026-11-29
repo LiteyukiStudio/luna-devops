@@ -395,35 +395,27 @@ func (h *Handlers) saveRuntimeClusterWithDefaultTx(tx *gorm.DB, cluster model.Ru
 }
 
 type runtimeClusterInput struct {
-	Name                          string   `json:"name" binding:"required"`
-	Endpoint                      string   `json:"endpoint"`
-	Scope                         string   `json:"scope"`
-	OwnerRef                      string   `json:"ownerRef"`
-	ProjectIDs                    []string `json:"projectIds"`
-	Kubeconfig                    string   `json:"kubeconfig"`
-	IsDefault                     bool     `json:"isDefault"`
-	MaxConcurrentBuilds           int      `json:"maxConcurrentBuilds"`
 	CPURequestPercent             *int     `json:"cpuRequestPercent"`
 	MemoryRequestPercent          *int     `json:"memoryRequestPercent"`
 	CPULimitPercent               *int     `json:"cpuLimitPercent"`
 	MemoryLimitPercent            *int     `json:"memoryLimitPercent"`
-	GatewayDomainSuffixes         []string `json:"gatewayDomainSuffixes"`
+	Name                          string   `json:"name" binding:"required"`
+	Endpoint                      string   `json:"endpoint"`
+	Scope                         string   `json:"scope"`
+	OwnerRef                      string   `json:"ownerRef"`
+	Kubeconfig                    string   `json:"kubeconfig"`
 	GatewayPublicScheme           string   `json:"gatewayPublicScheme"`
-	GatewayPublicPort             int      `json:"gatewayPublicPort"`
 	GatewayControllerType         string   `json:"gatewayControllerType"`
 	GatewayClassName              string   `json:"gatewayClassName"`
 	GatewayName                   string   `json:"gatewayName"`
 	GatewayNamespace              string   `json:"gatewayNamespace"`
 	GatewayHTTPListenerName       string   `json:"gatewayHttpListenerName"`
-	GatewayHTTPListenerPort       int      `json:"gatewayHttpListenerPort"`
 	GatewayHTTPSListenerName      string   `json:"gatewayHttpsListenerName"`
-	GatewayHTTPSListenerPort      int      `json:"gatewayHttpsListenerPort"`
 	GatewayTLSSecretName          string   `json:"gatewayTlsSecretName"`
 	GatewayTLSSecretNamespace     string   `json:"gatewayTlsSecretNamespace"`
 	GatewayCertIssuerKind         string   `json:"gatewayCertIssuerKind"`
 	GatewayCertIssuerName         string   `json:"gatewayCertIssuerName"`
 	GatewayCertificateNamespace   string   `json:"gatewayCertificateNamespace"`
-	GatewayWildcardCertEnabled    bool     `json:"gatewayWildcardCertEnabled"`
 	GatewayWildcardCertDomain     string   `json:"gatewayWildcardCertDomain"`
 	GatewayWildcardCertSecretName string   `json:"gatewayWildcardCertSecretName"`
 	GatewayExternalTLSMode        string   `json:"gatewayExternalTLSMode"`
@@ -436,6 +428,14 @@ type runtimeClusterInput struct {
 	BuildPrivateEgressPorts       string   `json:"buildPrivateEgressPorts"`
 	GatewayDefaultRequestHeaders  string   `json:"gatewayDefaultRequestHeaders"`
 	GatewayDefaultResponseHeaders string   `json:"gatewayDefaultResponseHeaders"`
+	ProjectIDs                    []string `json:"projectIds"`
+	GatewayDomainSuffixes         []string `json:"gatewayDomainSuffixes"`
+	MaxConcurrentBuilds           int      `json:"maxConcurrentBuilds"`
+	GatewayPublicPort             int      `json:"gatewayPublicPort"`
+	GatewayHTTPListenerPort       int      `json:"gatewayHttpListenerPort"`
+	GatewayHTTPSListenerPort      int      `json:"gatewayHttpsListenerPort"`
+	IsDefault                     bool     `json:"isDefault"`
+	GatewayWildcardCertEnabled    bool     `json:"gatewayWildcardCertEnabled"`
 }
 
 func runtimeClusterResourcePolicy(input runtimeClusterInput) resourcepolicy.Policy {

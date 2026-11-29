@@ -13,9 +13,9 @@ import (
 )
 
 type diagnosticError struct {
+	err  error
 	code string
 	hint string
-	err  error
 }
 
 func (err *diagnosticError) Error() string     { return err.err.Error() }

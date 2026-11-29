@@ -13,9 +13,9 @@ type feishuInteractiveEnvelope struct {
 }
 
 type feishuInteractiveCard struct {
-	Config   feishuCardConfig   `json:"config"`
 	Header   feishuCardHeader   `json:"header"`
 	Elements []feishuCardWidget `json:"elements"`
+	Config   feishuCardConfig   `json:"config"`
 }
 
 type feishuCardConfig struct {
@@ -33,8 +33,8 @@ type feishuCardText struct {
 }
 
 type feishuCardField struct {
-	IsShort bool           `json:"is_short"`
 	Text    feishuCardText `json:"text"`
+	IsShort bool           `json:"is_short"`
 }
 
 type feishuCardButton struct {

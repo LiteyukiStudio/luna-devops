@@ -49,11 +49,11 @@ type ServiceDependencyDiagnostic struct {
 	SourceNamespace string                                `json:"sourceNamespace,omitempty"`
 	TargetNamespace string                                `json:"targetNamespace"`
 	ServiceName     string                                `json:"serviceName"`
-	Checks          []ServiceDependencyCheckResult        `json:"checks"`
 	Service         ServiceDependencyServiceSummary       `json:"service"`
+	Checks          []ServiceDependencyCheckResult        `json:"checks"`
 	Port            ServiceDependencyPortResolution       `json:"port"`
-	Endpoints       ServiceDependencyEndpointSummary      `json:"endpoints"`
 	NetworkPolicies ServiceDependencyNetworkPolicySummary `json:"networkPolicies"`
+	Endpoints       ServiceDependencyEndpointSummary      `json:"endpoints"`
 }
 
 type ServiceDependencyCheckResult struct {
@@ -62,27 +62,27 @@ type ServiceDependencyCheckResult struct {
 }
 
 type ServiceDependencyServiceSummary struct {
-	Exists    bool   `json:"exists"`
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	Type      string `json:"type,omitempty"`
 	ClusterIP string `json:"clusterIP,omitempty"`
+	Exists    bool   `json:"exists"`
 }
 
 type ServiceDependencyPortResolution struct {
-	Resolved        bool                           `json:"resolved"`
-	RequestedName   string                         `json:"requestedName,omitempty"`
-	RequestedNumber int32                          `json:"requestedNumber,omitempty"`
 	Port            *ServiceDependencyPortSummary  `json:"port,omitempty"`
+	RequestedName   string                         `json:"requestedName,omitempty"`
 	Available       []ServiceDependencyPortSummary `json:"available"`
+	RequestedNumber int32                          `json:"requestedNumber,omitempty"`
+	Resolved        bool                           `json:"resolved"`
 }
 
 type ServiceDependencyPortSummary struct {
 	Name        string `json:"name,omitempty"`
-	Port        int32  `json:"port"`
 	TargetPort  string `json:"targetPort,omitempty"`
 	Protocol    string `json:"protocol"`
 	AppProtocol string `json:"appProtocol,omitempty"`
+	Port        int32  `json:"port"`
 }
 
 type ServiceDependencyEndpointSummary struct {
@@ -94,10 +94,10 @@ type ServiceDependencyEndpointSummary struct {
 }
 
 type ServiceDependencyNetworkPolicySummary struct {
-	Detected      bool                                     `json:"detected"`
-	PolicyCount   int                                      `json:"policyCount"`
 	SourceEgress  []ServiceDependencyNetworkPolicyResource `json:"sourceEgress"`
 	TargetIngress []ServiceDependencyNetworkPolicyResource `json:"targetIngress"`
+	PolicyCount   int                                      `json:"policyCount"`
+	Detected      bool                                     `json:"detected"`
 }
 
 type ServiceDependencyNetworkPolicyResource struct {

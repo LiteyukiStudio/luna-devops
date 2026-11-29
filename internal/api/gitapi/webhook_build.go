@@ -30,13 +30,13 @@ const (
 var gitWebhookDeliveryIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,128}$`)
 
 type webhookBuildTriggerResult struct {
+	IgnoredReason string
+	QueuedRunIDs  []string
 	Matched       int
 	Queued        int
 	Failed        int
 	Skipped       int
 	Duplicate     int
-	QueuedRunIDs  []string
-	IgnoredReason string
 }
 
 // gitWebhookDeliveryID returns the provider delivery identifier used to drop
