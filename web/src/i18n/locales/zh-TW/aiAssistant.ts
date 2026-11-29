@@ -482,6 +482,115 @@ const aiAssistant = {
             message: '當前事件列表中有 {{count}} 條錯誤或失敗事件（最新事件 ID: {{eventId}}，類型: {{eventType}}{{meta}}），請幫我歸納主要故障根因並給出優先處理順序。',
           },
         },
+        clusters: {
+          deleteFailed: {
+            label: '處理叢集 {{cluster}} 刪除失敗',
+            description: '執行叢集清理受阻，點擊檢視阻塞資源',
+            message: '執行叢集「{{cluster}}」（ID: {{clusterId}}{{meta}}）刪除失敗，請幫我檢查阻塞資源並協助完成清理。',
+          },
+          unavailable: {
+            label: '排查叢集 {{cluster}} 連線異常',
+            description: '叢集即時觀測狀態不可達或異常',
+            message: '執行叢集「{{cluster}}」（ID: {{clusterId}}，狀態: {{status}}{{meta}}）連線或健康狀態異常，請幫我排查 Kubeconfig、網路與閘道組件。',
+          },
+          highPressure: {
+            label: '分析叢集 {{cluster}} 資源高壓',
+            description: '叢集節點 CPU / 記憶體資源水位較高',
+            message: '執行叢集「{{cluster}}」（ID: {{clusterId}}，壓力等級: {{level}}{{meta}}）資源水位偏高，請幫我分析主要資源消耗與擴容或清理建議。',
+          },
+          resourceAbnormal: {
+            label: '排查叢集資源 {{name}} 異常',
+            description: '{{kind}} 處於異常狀態，點擊檢查事件與配置',
+            message: '當前叢集（ID: {{clusterId}}）中的資源 {{kind}}「{{name}}」（命名空間: {{namespace}}，狀態: {{status}}{{meta}}）異常，請幫我排查原因並給出修復操作。',
+          },
+        },
+        repositories: {
+          accountAbnormal: {
+            label: '修復程式碼源憑據 {{account}} 異常',
+            description: 'Git 憑據連通性異常或權杖未配置',
+            message: '程式碼源憑據「{{account}}」（ID: {{accountId}}，狀態: {{status}}{{meta}}）不可用，請幫我排查授權範圍或引導更新憑據。',
+          },
+        },
+        registries: {
+          registryUnavailable: {
+            label: '排查映象站 {{registry}} 連線異常',
+            description: '映象站即時連通性或健康檢查異常',
+            message: '容器映象站「{{registry}}」（ID: {{registryId}}，類型: {{provider}}，狀態: {{status}}{{meta}}）連線或健康檢查異常，請幫我排查位址、認證憑據或網路連通性。',
+          },
+          credentialMissingSecret: {
+            label: '補全映象憑據 {{name}} 認證金鑰',
+            description: '映象憑據尚未設定密碼或存取權杖',
+            message: '映象憑據「{{name}}」（ID: {{credentialId}}，所屬映象站 ID: {{registryId}}，用途: {{usage}}）尚未配置有效金鑰，請引導我補全憑據配置。',
+          },
+          emptyAdmin: {
+            label: '接入首個容器映象站',
+            description: '平臺尚未配置映象站，建置產物無法推送',
+            message: '當前平臺尚未配置任何容器映象站，請透過互動表單引導我接入 Harbor 或 DockerHub 映象站。',
+          },
+        },
+        billing: {
+          insufficientBalance: {
+            label: '處理賬戶餘額不足與停服風險',
+            description: '可用額度不足，點擊核查消耗明細與最佳化項',
+            message: '當前賬戶可用額度不足（狀態: {{status}}{{meta}}），請幫我分析近期主要扣費來源並給出降本或額度補充建議。',
+          },
+          lowBalance: {
+            label: '核查賬戶低餘額預警與主要消耗',
+            description: '可用額度接近預警線，分析高消耗資源',
+            message: '當前賬戶觸發低餘額預警（狀態: {{status}}{{meta}}），請幫我拆解近期高消耗專案空間與應用並給出配額最佳化建議。',
+          },
+          gatewayProbeAbnormal: {
+            label: '排查閘道流量計費探針異常',
+            description: '閘道流量探針未就緒或回報中斷',
+            message: '閘道流量計費探針當前狀態異常（狀態: {{status}}{{meta}}），請幫我檢查探針組件狀態與排障步驟。',
+          },
+        },
+        notifications: {
+          channelDeliveryFailed: {
+            label: '修復通知管道 {{channel}} 投遞失敗',
+            description: '管道最近一次通知傳送失敗，點擊排查',
+            message: '通知管道「{{channel}}」（ID: {{channelId}}，類型: {{kind}}{{meta}}）最近一次投遞失敗，請幫我排查管道配置並驗證連通性。',
+          },
+          recentDeliveryFailed: {
+            label: '排查 {{eventType}} 通知投遞失敗',
+            description: '近期存在傳送失敗的通知投遞記錄',
+            message: '通知投遞記錄（ID: {{deliveryId}}，事件類型: {{eventType}}，管道: {{channel}}{{meta}}）傳送失敗，請幫我分析失敗原因並協助重試或修正配置。',
+          },
+        },
+        operations: {
+          observabilityDegraded: {
+            label: '排查 Agent 可觀測資料源異常',
+            description: '部分遙測資料源不可用，指標或鏈路可能不完整',
+            message: '營運面板顯示 Agent 可觀測資料源存在不可用項（{{sources}}{{meta}}），請幫我檢查 Prometheus / Loki / Tempo 連線配置。',
+          },
+          failedTurn: {
+            label: '診斷失敗的 Agent 執行輪次',
+            description: '近期存在執行失敗的對話輪次，點擊追蹤鏈路',
+            message: 'Agent 可觀測列表中存在失敗的執行輪次（turnId: {{turnId}}，runId: {{runId}}{{meta}}），請幫我結合呼叫鏈路排查失敗原因。',
+          },
+          degradedTool: {
+            label: '排查工具 {{tool}} 呼叫失敗',
+            description: '工具成功率偏低（失敗 {{failed}}/{{total}} 次）',
+            message: 'Agent 工具「{{tool}}」（operationId: {{operationId}}）在當前統計視窗內失敗 {{failed}}/{{total}} 次（成功率 {{rate}}%），請幫我分析失敗模式與改進建議。',
+          },
+        },
+        authProviders: {
+          callbackUnconfigured: {
+            label: '配置 OIDC 公開回呼基礎位址',
+            description: '尚未配置有效回呼位址，單一登入無法完成跳轉',
+            message: '當前平臺尚未配置有效的 OIDC 回呼位址（PUBLIC_BASE_URL），請說明配置要求並幫我核查身份源接入前置條件。',
+          },
+          missingClientSecret: {
+            label: '補全身份源 {{provider}} 客戶端金鑰',
+            description: '已啟用的 OIDC 身份源尚未設定 Client Secret',
+            message: '已啟用的 OIDC 身份源「{{provider}}」（ID: {{providerId}}）尚未配置客戶端金鑰，請引導我補全並核驗登入配置。',
+          },
+          lockoutRisk: {
+            label: '修復登入准入策略鎖死風險',
+            description: '密碼登入已關閉且無可用 OIDC 身份源',
+            message: '當前登入准入策略關閉了本地密碼登入，但沒有可用的已啟用 OIDC 身份源，存在管理員與使用者無法登入的鎖死風險，請幫我調整策略。',
+          },
+        },
       },
     },
     cards: {

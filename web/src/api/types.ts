@@ -1251,12 +1251,15 @@ export interface ArtifactRegistry {
   credentialSet: boolean
   isDefault: boolean
   capabilities: string[]
+  status?: LiveObservationStatus
+  observationCode?: string
+  lastCheckedAt?: string | null
   canManage?: boolean
   createdBy: string
   createdAt: string
 }
 
-export type ArtifactRegistryPayload = Omit<ArtifactRegistry, 'id' | 'namespace' | 'credentialSet' | 'defaultProjectIds' | 'canManage' | 'createdBy' | 'createdAt'>
+export type ArtifactRegistryPayload = Omit<ArtifactRegistry, 'id' | 'namespace' | 'credentialSet' | 'defaultProjectIds' | 'status' | 'observationCode' | 'lastCheckedAt' | 'canManage' | 'createdBy' | 'createdAt'>
 
 export interface RegistryCredential {
   id: string
@@ -1935,6 +1938,7 @@ export interface RuntimeCluster {
   gatewayDefaultRequestHeaders: string
   gatewayDefaultResponseHeaders: string
   status: string
+  observationCode?: string
   deleteStatus?: 'active' | 'deleting' | 'delete_failed' | 'deleted' | string
   deleteStartedAt?: string | null
   deleteFinishedAt?: string | null

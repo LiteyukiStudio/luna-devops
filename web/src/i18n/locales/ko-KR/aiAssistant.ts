@@ -482,6 +482,115 @@ const aiAssistant = {
             message: '현재 이벤트 목록에 {{count}}건의 오류 또는 실패 이벤트(최신 ID: {{eventId}}, 유형: {{eventType}}{{meta}})가 있습니다. 주요 원인을 정리하고 우선 처리 순서를 제안해 주세요.',
           },
         },
+        clusters: {
+          deleteFailed: {
+            label: '클러스터 {{cluster}} 삭제 실패 해결',
+            description: '클러스터 정리 중단 — 차단 리소스 확인',
+            message: '런타임 클러스터 "{{cluster}}"(ID: {{clusterId}}{{meta}}) 삭제에 실패했습니다. 차단 리소스를 점검하고 정리를 도와주세요.',
+          },
+          unavailable: {
+            label: '클러스터 {{cluster}} 연결 이상 점검',
+            description: '실시간 클러스터 관찰 상태 사용 불가 또는 이상',
+            message: '런타임 클러스터 "{{cluster}}"(ID: {{clusterId}}, 상태: {{status}}{{meta}})의 연결 또는 상태에 이상이 있습니다. Kubeconfig, 네트워크 및 게이트웨이 구성을 점검해 주세요.',
+          },
+          highPressure: {
+            label: '클러스터 {{cluster}} 리소스 과부하 분석',
+            description: '클러스터 노드 CPU / 메모리 부하 수준 높음',
+            message: '런타임 클러스터 "{{cluster}}"(ID: {{clusterId}}, 압력 수준: {{level}}{{meta}})의 리소스 부하가 높습니다. 주요 소비 원인과 확장 또는 정리 방안을 분석해 주세요.',
+          },
+          resourceAbnormal: {
+            label: '클러스터 리소스 {{name}} 이상 점검',
+            description: '{{kind}} 비정상 상태 — 이벤트 및 설정 확인',
+            message: '현재 클러스터(ID: {{clusterId}})의 리소스 {{kind}} "{{name}}"(네임스페이스: {{namespace}}, 상태: {{status}}{{meta}})이 비정상입니다. 원인을 파악하고 복구 작업을 제안해 주세요.',
+          },
+        },
+        repositories: {
+          accountAbnormal: {
+            label: '코드 저장소 자격 증명 {{account}} 복구',
+            description: 'Git 자격 증명 연결 이상 또는 토큰 미설정',
+            message: '코드 저장소 자격 증명 "{{account}}"(ID: {{accountId}}, 상태: {{status}}{{meta}})을 사용할 수 없습니다. 권한 범위를 점검하거나 자격 증명 업데이트를 안내해 주세요.',
+          },
+        },
+        registries: {
+          registryUnavailable: {
+            label: '레지스트리 {{registry}} 연결 이상 점검',
+            description: '레지스트리 실시간 연결 또는 상태 점검 이상',
+            message: '컨테이너 레지스트리 "{{registry}}"(ID: {{registryId}}, 유형: {{provider}}, 상태: {{status}}{{meta}})의 연결 또는 상태 점검에 이상이 있습니다. 엔드포인트, 자격 증명 및 네트워크 연결을 확인해 주세요.',
+          },
+          credentialMissingSecret: {
+            label: '레지스트리 자격 증명 {{name}} 비밀키 보완',
+            description: '레지스트리 자격 증명에 비밀번호 또는 토큰 없음',
+            message: '레지스트리 자격 증명 "{{name}}"(ID: {{credentialId}}, registryId: {{registryId}}, 용도: {{usage}})에 유효한 비밀키가 설정되지 않았습니다. 설정 보완을 안내해 주세요.',
+          },
+          emptyAdmin: {
+            label: '첫 컨테이너 레지스트리 연결',
+            description: '레지스트리 미구성 — 빌드 이미지를 푸시할 수 없음',
+            message: '현재 플랫폼에 구성된 컨테이너 레지스트리가 없습니다. 대화형 폼을 통해 Harbor 또는 DockerHub 레지스트리 연결을 안내해 주세요.',
+          },
+        },
+        billing: {
+          insufficientBalance: {
+            label: '계정 잔액 부족 및 중단 위험 해결',
+            description: '가용 크레딧 부족 — 주요 소비 내역 및 최적화 점검',
+            message: '대상 계정의 가용 크레딧이 부족합니다(상태: {{status}}{{meta}}). 최근 주요 과금 원인을 분석하고 비용 절감 또는 크레딧 보충 방안을 제안해 주세요.',
+          },
+          lowBalance: {
+            label: '계정 잔액 부족 경고 및 주요 소비 점검',
+            description: '가용 크레딧이 경고 기준에 근접함',
+            message: '대상 계정에 잔액 부족 경고가 발생했습니다(상태: {{status}}{{meta}}). 최근 소비가 큰 프로젝트 스페이스와 앱을 분석하고 쿼터 최적화 방안을 알려주세요.',
+          },
+          gatewayProbeAbnormal: {
+            label: '게이트웨이 트래픽 과금 프로브 이상 점검',
+            description: '게이트웨이 트래픽 프로브 미준비 또는 보고 중단',
+            message: '게이트웨이 트래픽 과금 프로브 상태가 비정상입니다(상태: {{status}}{{meta}}). 프로브 구성 요소 상태와 점검 절차를 확인해 주세요.',
+          },
+        },
+        notifications: {
+          channelDeliveryFailed: {
+            label: '알림 채널 {{channel}} 발송 실패 복구',
+            description: '최근 알림 전송 실패 — 채널 설정 및 연결 확인',
+            message: '알림 채널 "{{channel}}"(ID: {{channelId}}, 유형: {{kind}}{{meta}})의 최근 발송이 실패했습니다. 채널 설정을 점검하고 연결성 확인을 도와주세요.',
+          },
+          recentDeliveryFailed: {
+            label: '{{eventType}} 알림 발송 실패 점검',
+            description: '최근 전송에 실패한 알림 발송 기록 존재',
+            message: '알림 발송 기록(ID: {{deliveryId}}, 이벤트 유형: {{eventType}}, 채널: {{channel}}{{meta}}) 전송에 실패했습니다. 원인을 분석하고 재시도 또는 설정 수정을 도와주세요.',
+          },
+        },
+        operations: {
+          observabilityDegraded: {
+            label: 'Agent 관측 가능성 데이터 소스 이상 점검',
+            description: '일부 텔레메트리 데이터 소스를 사용할 수 없음',
+            message: '운영 대시보드에서 Agent 관측 가능성 데이터 소스 중 사용 불가 항목({{sources}}{{meta}})이 확인되었습니다. Prometheus / Loki / Tempo 연결 설정을 점검해 주세요.',
+          },
+          failedTurn: {
+            label: '실패한 Agent 실행 턴 진단',
+            description: '최근 실행 실패한 대화 턴의 호출 체인 추적',
+            message: 'Agent 관측 목록에 실패한 실행 턴(turnId: {{turnId}}, runId: {{runId}}{{meta}})이 있습니다. 실행 체인을 바탕으로 실패 원인을 파악해 주세요.',
+          },
+          degradedTool: {
+            label: '도구 {{tool}} 호출 실패 조사',
+            description: '도구 성공률 저하 ({{failed}}/{{total}}회 실패)',
+            message: 'Agent 도구 "{{tool}}"(operationId: {{operationId}})이 현재 집계 구간에서 {{failed}}/{{total}}회 실패했습니다(성공률 {{rate}}%). 실패 패턴과 개선 방안을 분석해 주세요.',
+          },
+        },
+        authProviders: {
+          callbackUnconfigured: {
+            label: 'OIDC 공개 콜백 기본 주소 구성',
+            description: '유효한 콜백 주소 미구성 — SSO 리디렉션 불가',
+            message: '현재 플랫폼에 유효한 OIDC 콜백 주소(PUBLIC_BASE_URL)가 구성되지 않았습니다. 구성 요구 사항을 설명하고 ID 공급자 연동 전제 조건을 점검해 주세요.',
+          },
+          missingClientSecret: {
+            label: 'ID 공급자 {{provider}} 클라이언트 비밀키 보완',
+            description: '활성화된 OIDC 공급자에 Client Secret 미설정',
+            message: '활성화된 OIDC 공급자 "{{provider}}"(ID: {{providerId}})에 클라이언트 비밀키가 구성되지 않았습니다. 설정 보완 및 검증을 안내해 주세요.',
+          },
+          lockoutRisk: {
+            label: '로그인 허용 정책 잠금 위험 해결',
+            description: '비밀번호 로그인 비활성화 및 활성 OIDC 공급자 없음',
+            message: '현재 로그인 허용 정책에서 로컬 비밀번호 로그인이 비활성화되어 있으나 사용 가능한 활성 OIDC 공급자가 없어 계정 잠금 위험이 있습니다. 안전하게 정책을 조정해 주세요.',
+          },
+        },
       },
     },
     cards: {

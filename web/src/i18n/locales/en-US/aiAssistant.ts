@@ -482,6 +482,115 @@ const aiAssistant = {
             message: 'There are {{count}} error or failed event(s) in the current events view (latest ID: {{eventId}}, type: {{eventType}}{{meta}}). Group the main root causes and suggest a triage order.',
           },
         },
+        clusters: {
+          deleteFailed: {
+            label: 'Resolve cluster {{cluster}} deletion failure',
+            description: 'Cluster cleanup failed — inspect blocking resources',
+            message: 'Runtime cluster "{{cluster}}" (ID: {{clusterId}}{{meta}}) failed to delete. Inspect blocking resources and help complete cleanup.',
+          },
+          unavailable: {
+            label: 'Diagnose cluster {{cluster}} connectivity',
+            description: 'Live cluster observation is unavailable or degraded',
+            message: 'Runtime cluster "{{cluster}}" (ID: {{clusterId}}, status: {{status}}{{meta}}) is unhealthy. Check kubeconfig, network reachability, and gateway components.',
+          },
+          highPressure: {
+            label: 'Analyze high resource load on {{cluster}}',
+            description: 'Cluster node CPU or memory pressure is elevated',
+            message: 'Runtime cluster "{{cluster}}" (ID: {{clusterId}}, pressure: {{level}}{{meta}}) is under high resource load. Analyze top consumers and recommend scaling or cleanup.',
+          },
+          resourceAbnormal: {
+            label: 'Diagnose cluster resource {{name}}',
+            description: '{{kind}} is unhealthy — inspect events and spec',
+            message: 'Cluster resource {{kind}} "{{name}}" in cluster {{clusterId}} (namespace: {{namespace}}, status: {{status}}{{meta}}) is unhealthy. Diagnose the cause and suggest a fix.',
+          },
+        },
+        repositories: {
+          accountAbnormal: {
+            label: 'Fix Git credential {{account}}',
+            description: 'Git account is unreachable or missing token',
+            message: 'Git credential "{{account}}" (ID: {{accountId}}, status: {{status}}{{meta}}) is unhealthy. Check token scopes or guide me to update the credential.',
+          },
+        },
+        registries: {
+          registryUnavailable: {
+            label: 'Diagnose registry {{registry}} connectivity',
+            description: 'Live registry observation is unavailable or degraded',
+            message: 'Container registry "{{registry}}" (ID: {{registryId}}, provider: {{provider}}, status: {{status}}{{meta}}) is unhealthy. Check endpoint URL, credentials, and network reachability.',
+          },
+          credentialMissingSecret: {
+            label: 'Complete secret for credential {{name}}',
+            description: 'Registry credential has no password or token set',
+            message: 'Registry credential "{{name}}" (ID: {{credentialId}}, registryId: {{registryId}}, usage: {{usage}}) has no secret configured. Guide me to complete it.',
+          },
+          emptyAdmin: {
+            label: 'Connect first container registry',
+            description: 'No registry configured — built images cannot push',
+            message: 'No container registry is configured on this platform yet. Use an interactive form to guide me through adding Harbor or DockerHub.',
+          },
+        },
+        billing: {
+          insufficientBalance: {
+            label: 'Resolve insufficient wallet balance',
+            description: 'Available credits exhausted — review spend and options',
+            message: 'The current wallet balance is insufficient (status: {{status}}{{meta}}). Analyze recent major charges and suggest cost reductions or credit top-up steps.',
+          },
+          lowBalance: {
+            label: 'Review low balance warning and top spend',
+            description: 'Available credits near warning threshold',
+            message: 'The current wallet triggered a low-balance warning (status: {{status}}{{meta}}). Break down top-spending projects and apps and suggest quota optimizations.',
+          },
+          gatewayProbeAbnormal: {
+            label: 'Diagnose gateway traffic billing probe',
+            description: 'Gateway traffic probe is unready or not reporting',
+            message: 'The gateway traffic billing probe is unhealthy (status: {{status}}{{meta}}). Check probe status and troubleshooting steps.',
+          },
+        },
+        notifications: {
+          channelDeliveryFailed: {
+            label: 'Fix delivery failure on {{channel}}',
+            description: 'Last notification delivery failed on this channel',
+            message: 'Notification channel "{{channel}}" (ID: {{channelId}}, kind: {{kind}}{{meta}}) failed its last delivery. Check channel configuration and test connectivity.',
+          },
+          recentDeliveryFailed: {
+            label: 'Diagnose {{eventType}} delivery failure',
+            description: 'Recent notification delivery failed to send',
+            message: 'Notification delivery (ID: {{deliveryId}}, eventType: {{eventType}}, channel: {{channel}}{{meta}}) failed. Analyze why it failed and help retry or fix configuration.',
+          },
+        },
+        operations: {
+          observabilityDegraded: {
+            label: 'Diagnose Agent observability data sources',
+            description: 'Some telemetry backends are unreachable',
+            message: 'Agent observability reports unavailable telemetry sources ({{sources}}{{meta}}). Help me check Prometheus / Loki / Tempo connectivity.',
+          },
+          failedTurn: {
+            label: 'Diagnose failed Agent execution turn',
+            description: 'Recent Agent turn failed — inspect execution trace',
+            message: 'An Agent execution turn failed in observability (turnId: {{turnId}}, runId: {{runId}}{{meta}}). Trace the failure cause from its execution chain.',
+          },
+          degradedTool: {
+            label: 'Investigate {{tool}} tool failures',
+            description: 'Low tool success rate ({{failed}}/{{total}} failed)',
+            message: 'Agent tool "{{tool}}" (operationId: {{operationId}}) failed {{failed}}/{{total}} call(s) ({{rate}}% success rate) in the current window. Analyze failure patterns.',
+          },
+        },
+        authProviders: {
+          callbackUnconfigured: {
+            label: 'Configure OIDC public callback base URL',
+            description: 'OIDC callback URL missing — SSO redirect cannot work',
+            message: 'OIDC public callback URL (PUBLIC_BASE_URL) is not configured yet. Explain the requirement and check SSO readiness.',
+          },
+          missingClientSecret: {
+            label: 'Set client secret for {{provider}}',
+            description: 'Enabled OIDC provider has no client secret set',
+            message: 'Enabled OIDC provider "{{provider}}" (ID: {{providerId}}) has no client secret configured. Guide me to complete and verify its settings.',
+          },
+          lockoutRisk: {
+            label: 'Fix login admission lockout risk',
+            description: 'Password login disabled with no active OIDC provider',
+            message: 'Local password login is disabled in the admission policy while no enabled OIDC provider is available, risking account lockout. Help me adjust the policy safely.',
+          },
+        },
       },
     },
     cards: {

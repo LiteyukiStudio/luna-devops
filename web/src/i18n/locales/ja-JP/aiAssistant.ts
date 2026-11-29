@@ -482,6 +482,115 @@ const aiAssistant = {
             message: '現在のイベント一覧に {{count}} 件のエラーまたは失敗イベント（最新 ID: {{eventId}}、種別: {{eventType}}{{meta}}）があります。主な原因を整理し優先対応順を提案してください。',
           },
         },
+        clusters: {
+          deleteFailed: {
+            label: 'クラスタ {{cluster}} の削除失敗を解決',
+            description: 'クラスタ削除が中断 — ブロック要因を確認',
+            message: '実行クラスタ「{{cluster}}」（ID: {{clusterId}}{{meta}}）の削除に失敗しました。ブロック中のリソースを確認しクリーンアップを支援してください。',
+          },
+          unavailable: {
+            label: 'クラスタ {{cluster}} の接続異常を調査',
+            description: 'リアルタイム観測状態が利用不可または異常',
+            message: '実行クラスタ「{{cluster}}」（ID: {{clusterId}}、状態: {{status}}{{meta}}）の接続または健全性に異常があります。Kubeconfig、通信、ゲートウェイ設定を確認してください。',
+          },
+          highPressure: {
+            label: 'クラスタ {{cluster}} の高負荷を分析',
+            description: 'ノードの CPU / メモリ使用率が高水準',
+            message: '実行クラスタ「{{cluster}}」（ID: {{clusterId}}、負荷レベル: {{level}}{{meta}}）のリソース負荷が高まっています。主な消費元と拡張・整理案を分析してください。',
+          },
+          resourceAbnormal: {
+            label: 'クラスタリソース {{name}} の異常を調査',
+            description: '{{kind}} が異常状態 — イベントと設定を確認',
+            message: 'クラスタ（ID: {{clusterId}}）内のリソース {{kind}}「{{name}}」（名前空間: {{namespace}}、状態: {{status}}{{meta}}）が異常です。原因を調査し修正操作を提案してください。',
+          },
+        },
+        repositories: {
+          accountAbnormal: {
+            label: 'Git 認証情報 {{account}} の異常を修復',
+            description: 'Git アカウントの接続異常またはトークン未設定',
+            message: 'Git 認証情報「{{account}}」（ID: {{accountId}}、状態: {{status}}{{meta}}）が利用不可です。権限スコープの確認または更新手順を案内してください。',
+          },
+        },
+        registries: {
+          registryUnavailable: {
+            label: 'レジストリ {{registry}} の接続異常を調査',
+            description: 'レジストリの疎通またはヘルスチェックが異常です',
+            message: 'コンテナレジストリ「{{registry}}」（ID: {{registryId}}、種別: {{provider}}、状態: {{status}}{{meta}}）の接続またはヘルスチェックが異常です。エンドポイント、認証情報、通信状態を確認してください。',
+          },
+          credentialMissingSecret: {
+            label: 'レジストリ認証情報 {{name}} の秘密鍵を設定',
+            description: 'パスワードまたはトークンが未設定です',
+            message: 'レジストリ認証情報「{{name}}」（ID: {{credentialId}}、registryId: {{registryId}}、用途: {{usage}}）に秘密情報が未設定です。設定補完を案内してください。',
+          },
+          emptyAdmin: {
+            label: '最初のコンテナレジストリを接続',
+            description: 'レジストリ未設定のためビルドイメージを保存不可',
+            message: 'プラットフォームにまだコンテナレジストリが設定されていません。対話フォームで Harbor または DockerHub の追加を案内してください。',
+          },
+        },
+        billing: {
+          insufficientBalance: {
+            label: '残高不足と停止リスクを解消',
+            description: '利用可能クレジット不足 — 消費内訳と対策を確認',
+            message: '対象アカウントの利用可能クレジットが不足しています（状態: {{status}}{{meta}}）。最近の主な消費元を分析し、コスト削減またはチャージ手順を提案してください。',
+          },
+          lowBalance: {
+            label: '残高低下アラートと主な消費を確認',
+            description: '利用可能クレジットが警告ラインに接近',
+            message: '対象アカウントが残高低下アラート状態です（状態: {{status}}{{meta}}）。消費の大きいプロジェクトやアプリを分析しクォータ最適化案を提示してください。',
+          },
+          gatewayProbeAbnormal: {
+            label: 'ゲートウェイ通信課金プローブ異常を調査',
+            description: 'トラフィック課金プローブが未準備または報告停止中',
+            message: 'ゲートウェイ通信課金プローブの状態が異常です（状態: {{status}}{{meta}}）。プローブ状態とトラブルシューティング手順を確認してください。',
+          },
+        },
+        notifications: {
+          channelDeliveryFailed: {
+            label: '通知チャネル {{channel}} の配信失敗を修復',
+            description: '直近の通知送信に失敗 — 設定と疎通を確認',
+            message: '通知チャネル「{{channel}}」（ID: {{channelId}}、種別: {{kind}}{{meta}}）で直近の配信が失敗しました。設定を確認し疎通検証を支援してください。',
+          },
+          recentDeliveryFailed: {
+            label: '{{eventType}} 通知の配信失敗を調査',
+            description: '直近の通知配信レコードで送信エラーが発生',
+            message: '通知配信記録（ID: {{deliveryId}}、イベント種別: {{eventType}}、チャネル: {{channel}}{{meta}}）が失敗しました。原因を分析し再試行または設定修正を支援してください。',
+          },
+        },
+        operations: {
+          observabilityDegraded: {
+            label: 'Agent 可観測性データソース異常を調査',
+            description: '一部のテレメトリ接続先が利用不可',
+            message: '運用パネルで Agent 可観測性データソースに利用不可の項目（{{sources}}{{meta}}）があります。Prometheus / Loki / Tempo の接続設定を確認してください。',
+          },
+          failedTurn: {
+            label: '失敗した Agent 実行ターンを診断',
+            description: '直近で失敗した実行ターンのトレースを追跡',
+            message: 'Agent 可観測性一覧に失敗した実行ターン（turnId: {{turnId}}、runId: {{runId}}{{meta}}）があります。実行チェーンから失敗原因を特定してください。',
+          },
+          degradedTool: {
+            label: 'ツール {{tool}} の呼び出し失敗を調査',
+            description: 'ツール成功率が低下（{{failed}}/{{total}} 回失敗）',
+            message: 'Agent ツール「{{tool}}」（operationId: {{operationId}}）が対象期間内に {{failed}}/{{total}} 回失敗しました（成功率 {{rate}}%）。失敗傾向と改善案を分析してください。',
+          },
+        },
+        authProviders: {
+          callbackUnconfigured: {
+            label: 'OIDC 公開コールバック URL を設定',
+            description: 'コールバック URL 未設定のため SSO が完了不可',
+            message: 'OIDC コールバック URL（PUBLIC_BASE_URL）が未設定です。必要な設定と ID プロバイダー連携の前提条件を確認してください。',
+          },
+          missingClientSecret: {
+            label: 'ID プロバイダー {{provider}} の秘密鍵を設定',
+            description: '有効な OIDC プロバイダーに Client Secret が未設定',
+            message: '有効な OIDC プロバイダー「{{provider}}」（ID: {{providerId}}）にクライアントシークレットが設定されていません。設定の補完と検証を案内してください。',
+          },
+          lockoutRisk: {
+            label: 'ログイン許可ポリシーの締め出しリスクを修正',
+            description: 'パスワードログイン無効かつ有効な OIDC が不在',
+            message: 'ログイン許可ポリシーでローカルパスワードログインが無効化されていますが、有効な OIDC プロバイダーが存在せず締め出しリスクがあります。安全に調整してください。',
+          },
+        },
       },
     },
     cards: {

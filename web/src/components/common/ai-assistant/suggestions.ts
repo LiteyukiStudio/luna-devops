@@ -97,6 +97,11 @@ export const presetGroups: PresetGroup[] = [
     ['rules', 'settings'],
     ['test', 'rocket'],
   ]),
+  preset('/notification-channels', '/notification-channels', 'notifications', [
+    ['channels', 'message-circle'],
+    ['rules', 'settings'],
+    ['test', 'rocket'],
+  ]),
   preset('/settings/operations', '/settings/operations', 'operations', [
     ['health', 'activity'],
     ['retention', 'database'],

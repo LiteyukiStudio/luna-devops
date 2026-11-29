@@ -21,6 +21,16 @@ import type {
 import { useEffect, useState } from 'react'
 import { normalizeProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
 import { extractDashboardInsights, extractEventsInsights, extractInboxInsights } from './page-insights-global'
+import {
+  extractAccountSettingsInsights,
+  extractAuthProvidersInsights,
+  extractBillingInsights,
+  extractClustersInsights,
+  extractCodeRepositoriesInsights,
+  extractNotificationInsights,
+  extractOperationsInsights,
+  extractRegistriesInsights,
+} from './page-insights-infra'
 
 export const MAX_PAGE_ERROR_INSIGHTS = 3
 
@@ -33,26 +43,45 @@ const MAX_INLINE_SUMMARY_LENGTH = 96
 export const FRESH_RUNTIME_DIAGNOSIS_WINDOW_MS = 24 * 60 * 60 * 1000
 
 const INSIGHT_ROOT_QUERY_KEYS = new Set<string>([
+  'agent-observability',
+  'agent-observability-tools',
+  'agent-observability-turns',
   'application-runtime',
   'applications',
+  'auth-admission-policy',
+  'auth-oidc-callback-config',
+  'auth-providers',
+  'billing',
   'build-runs',
   'build-runs-page',
   'dashboard',
   'dashboard-applications',
   'deployment-targets',
   'gateway-routes',
+  'git-accounts',
   'inbox',
+  'my-notification-channels',
+  'my-notification-deliveries',
+  'notifications',
   'platform-event',
   'platform-events',
   'project',
   'project-ai-diagnoses',
+  'project-notification-channels',
+  'project-notification-deliveries',
   'project-overview',
   'project-overview-build-runs',
   'project-overview-events',
   'project-volumes',
   'projects',
+  'registries',
+  'registry-credentials',
   'releases',
   'repository-bindings',
+  'runtime-cluster-pressure',
+  'runtime-cluster-resources',
+  'runtime-clusters',
+  'scoped-notification-channels',
 ])
 
 const SAFE_PROPOSED_ARG_KEYS = new Set([
@@ -142,7 +171,7 @@ export function useQueryCacheInsightRevision(queryClient: QueryClient, enabled: 
           scheduleBump()
         return
       }
-      if (event.type === 'removed') {
+      if (event.type === 'removed' || event.type === 'observerAdded' || event.type === 'observerRemoved' || event.type === 'observerOptionsUpdated') {
         scheduleBump()
         return
       }
@@ -210,6 +239,42 @@ export function extractAIPageErrorInsights(
 
   if (normalized === '/projects') {
     return finalizeInsights(extractProjectsListInsights(queryClient, t))
+  }
+
+  if (normalized === '/clusters') {
+    return finalizeInsights(extractClustersInsights(queryClient, t))
+  }
+
+  if (normalized === '/code-repositories') {
+    return finalizeInsights(extractCodeRepositoriesInsights(queryClient, t))
+  }
+
+  if (normalized === '/registries') {
+    return finalizeInsights(extractRegistriesInsights(queryClient, t, options))
+  }
+
+  if (normalized === '/billing') {
+    return finalizeInsights(extractBillingInsights(queryClient, t, { isProjectMode: false }))
+  }
+
+  if (normalized === '/settings/notifications') {
+    return finalizeInsights(extractNotificationInsights(queryClient, { kind: 'platform' }, t))
+  }
+
+  if (normalized === '/notification-channels') {
+    return finalizeInsights(extractNotificationInsights(queryClient, { kind: 'scoped' }, t))
+  }
+
+  if (normalized === '/settings/account') {
+    return finalizeInsights(extractAccountSettingsInsights(queryClient, location, t))
+  }
+
+  if (normalized === '/settings/operations') {
+    return finalizeInsights(extractOperationsInsights(queryClient, t, options))
+  }
+
+  if (normalized === '/settings/auth-providers') {
+    return finalizeInsights(extractAuthProvidersInsights(queryClient, t, options))
   }
 
   return []
@@ -782,6 +847,18 @@ function extractProjectWorkspaceInsights(
     })
   }
 
+  // 7. 项目通知或项目账单分区专属洞察
+  if (section === 'notifications') {
+    for (const item of extractNotificationInsights(queryClient, { kind: 'project', projectId }, t)) {
+      insights.push({ ...item, priority: Math.min(item.priority, 10) })
+    }
+  }
+  else if (section === 'billing') {
+    for (const item of extractBillingInsights(queryClient, t, { isProjectMode: true })) {
+      insights.push({ ...item, priority: Math.min(item.priority, 10) })
+    }
+  }
+
   return insights
 }
 
@@ -1289,10 +1366,14 @@ export function findFreshQueries(queryClient: QueryClient, queryKey: readonly un
     .findAll({ queryKey })
     .filter(query => query.state.status === 'success' && !query.state.error && query.state.data !== undefined)
     .sort((left, right) => {
-      const leftActive = left.getObserversCount() > 0 ? 1 : 0
-      const rightActive = right.getObserversCount() > 0 ? 1 : 0
+      const leftActive = left.isActive() ? 1 : 0
+      const rightActive = right.isActive() ? 1 : 0
       if (leftActive !== rightActive)
         return rightActive - leftActive
+      const leftObserved = left.getObserversCount() > 0 ? 1 : 0
+      const rightObserved = right.getObserversCount() > 0 ? 1 : 0
+      if (leftObserved !== rightObserved)
+        return rightObserved - leftObserved
       const leftValid = left.state.isInvalidated ? 0 : 1
       const rightValid = right.state.isInvalidated ? 0 : 1
       if (leftValid !== rightValid)

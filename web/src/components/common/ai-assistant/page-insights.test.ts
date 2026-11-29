@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it } from 'vitest'
 import i18next, { loadTranslationBundles } from '@/i18n'
 import { supportedLanguages } from '@/i18n/config'
@@ -762,5 +762,316 @@ describe('tier 2 AI page error insights (dashboard, inbox, events)', () => {
       expect(snapshotInsights[0].payload.message).toContain('512Mi')
       expect(snapshotInsights[0].payload.message).toContain('扩容部署目标内存上限')
     }
+  })
+})
+
+describe('tier 3 AI page error insights (clusters, repos, registries, billing, notifications, ops, auth)', () => {
+  beforeEach(async () => {
+    await i18next.changeLanguage('zh-CN')
+    await loadTranslationBundles(['aiAssistant'])
+  })
+
+  it('extracts cluster connectivity, pressure, and active resource-tab anomalies on /clusters', () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['runtime-clusters', 'page', 1, 10, 'all'], {
+      items: [
+        { id: 'clu_1', name: 'prod-ap-east', status: 'active', deleteStatus: 'active' },
+        { id: 'clu_2', name: 'staging-k8s', status: 'active', deleteStatus: 'active' },
+      ],
+    })
+    queryClient.setQueryData(['runtime-cluster-pressure', '', ['clu_1', 'clu_2']], [
+      { clusterId: 'clu_1', status: 'unavailable', pressureLevel: 'unavailable', observationCode: 'cluster.unreachable', observedAt: '2026-11-30T01:00:00Z' },
+      { clusterId: 'clu_2', status: 'ready', pressureLevel: 'full', pressureScore: 94, observedAt: '2026-11-30T01:00:00Z' },
+    ])
+    // Inactive resource query (0 observers) must NOT leak onto main clusters tab
+    queryClient.setQueryData(['runtime-cluster-resources', 'clu_2', 'workloads', 1, 10, 'all'], {
+      items: [
+        { id: 'res_1', kind: 'Deployment', name: 'payment-api', namespace: 'prj-core', status: 'Ready', children: [{ id: 'pod_1', kind: 'Pod', name: 'payment-api-xyz', namespace: 'prj-core', status: 'CrashLoopBackOff' }] },
+      ],
+    })
+
+    const clusterTabInsights = extractAIPageErrorInsights(queryClient, {
+      pathname: '/clusters',
+      search: '',
+      hash: '',
+    }, i18next.t)
+    expect(clusterTabInsights.map(item => item.id)).toEqual(['ins-clu-unav-clu_1', 'ins-clu-load-clu_2'])
+  })
+
+  it('extracts repositories, registries, and billing anomalies without false positives on optional uninstalled probe or platform_total', () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['git-accounts', 1, 10, 'related'], {
+      items: [{ id: 'gita_1', username: 'octocat', scope: 'user', accessTokenSet: true, status: 'unavailable', observationCode: 'git.token_expired' }],
+    })
+    expect(extractAIPageErrorInsights(queryClient, { pathname: '/code-repositories', search: '', hash: '' }, i18next.t)[0]?.id).toBe('ins-git-acc-gita_1')
+
+    queryClient.setQueryData(['registry-credentials', 'all', 1, 10, 'all'], {
+      items: [{ id: 'rc_1', registryId: 'reg_1', name: 'harbor-push', usage: 'push-pull', passwordSet: false, tokenSet: false }],
+    })
+    queryClient.setQueryData(['registries', 1, 10, 'all'], { items: [], total: 0 })
+    expect(extractAIPageErrorInsights(queryClient, { pathname: '/registries', search: '', hash: '' }, i18next.t, { isPlatformAdmin: true }).map(item => item.id)).toEqual([
+      'ins-reg-cred-rc_1',
+      'ins-reg-empty',
+    ])
+    expect(extractAIPageErrorInsights(queryClient, { pathname: '/registries', search: '', hash: '' }, i18next.t, { isPlatformAdmin: false }).map(item => item.id)).toEqual([
+      'ins-reg-cred-rc_1',
+    ])
+
+    // Billing: platform_total and uninstalled probe must NOT trigger false alarms
+    const cleanBillingClient = new QueryClient()
+    cleanBillingClient.setQueryData(['billing', 'summary', 'account'], {
+      balanceScope: 'platform_total',
+      balanceStatus: 'low',
+    })
+    cleanBillingClient.setQueryData(['billing', 'gateway-traffic-status'], {
+      installed: false,
+      available: false,
+      status: 'not-configured',
+    })
+    expect(extractAIPageErrorInsights(cleanBillingClient, { pathname: '/billing', search: '', hash: '' }, i18next.t)).toHaveLength(0)
+
+    const alertBillingClient = new QueryClient()
+    alertBillingClient.setQueryData(['billing', 'summary', 'account'], {
+      balanceScope: 'account',
+      balanceStatus: 'insufficient',
+    })
+    alertBillingClient.setQueryData(['billing', 'gateway-traffic-status'], {
+      installed: true,
+      available: false,
+      status: 'unavailable',
+      observationCode: 'gateway_probe.stale',
+    })
+    expect(extractAIPageErrorInsights(alertBillingClient, { pathname: '/billing', search: '', hash: '' }, i18next.t).map(item => item.id)).toEqual([
+      'ins-bill-insuf',
+      'ins-bill-probe',
+    ])
+  })
+
+  it('extracts notifications, operations, and auth-provider insights without leaking sensitive fields and validates all 5 locales', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['my-notification-channels', 1], {
+      items: [{
+        id: 'mch_1',
+        name: '飞书值班群',
+        adapterKind: 'webhook',
+        enabled: true,
+        config: { webhookUrl: 'https://open.feishu.cn/secret-hook-token' },
+        lastDeliveryStatus: 'failed',
+        lastDeliveryError: 'POST https://open.feishu.cn/secret-hook-token 401',
+      }],
+    })
+    queryClient.setQueryData(['my-notification-deliveries', 1], {
+      items: [{
+        id: 'dlv_1',
+        eventType: 'release.failed',
+        channelId: 'mch_1',
+        channelName: '飞书值班群',
+        status: 'failed',
+        attemptCount: 3,
+        errorMessage: 'secret-hook-token',
+        requestSnapshot: 'Authorization: Bearer top-secret',
+      }],
+    })
+    queryClient.setQueryData(['agent-observability', '24h'], {
+      observationCode: 'ai.observability.partial',
+      sourceStatus: { prometheus: 'ready', loki: 'unavailable', tempo: 'unavailable' },
+    })
+    queryClient.setQueryData(['agent-observability-turns', '24h', 1, 20, ''], {
+      items: [{
+        id: 'turn_fail_1',
+        conversationId: 'conv_9',
+        runId: 'run_9',
+        traceId: 'trace_9',
+        status: 'failed',
+        userMessage: 'PRIVATE_USER_PROMPT_DO_NOT_LEAK',
+        assistantMessage: 'PRIVATE_ASSISTANT_TEXT',
+      }],
+    })
+    queryClient.setQueryData(['agent-observability-tools', '24h', 1, 20, ''], {
+      items: [{
+        operationId: 'delivery_deploy_target',
+        totalCalls: 10,
+        succeededCalls: 5,
+        failedCalls: 5,
+        otherCalls: 0,
+        successRate: 50,
+      }],
+    })
+    queryClient.setQueryData(['auth-admission-policy'], {
+      allowLocalLogin: false,
+      allowOidcLogin: true,
+    })
+    queryClient.setQueryData(['auth-providers', 'admin'], [
+      { id: 'ap_1', name: 'Okta SSO', enabled: false, clientSecretSet: false },
+    ])
+    queryClient.setQueryData(['auth-oidc-callback-config'], {
+      configured: false,
+      callbackUrl: '',
+      publicBaseUrl: '',
+    })
+
+    // Non-admin must receive 0 insights on admin-only routes
+    expect(extractAIPageErrorInsights(queryClient, { pathname: '/settings/operations', search: '', hash: '' }, i18next.t, { isPlatformAdmin: false })).toHaveLength(0)
+    expect(extractAIPageErrorInsights(queryClient, { pathname: '/settings/auth-providers', search: '', hash: '' }, i18next.t, { isPlatformAdmin: false })).toHaveLength(0)
+
+    for (const language of supportedLanguages) {
+      await i18next.changeLanguage(language)
+      await loadTranslationBundles(['aiAssistant'])
+
+      const accountNotifInsights = parseAIOptionActions(extractAIPageErrorInsights(queryClient, {
+        pathname: '/settings/account',
+        search: '',
+        hash: '#tab=notifications',
+      }, i18next.t))
+      expect(accountNotifInsights).toHaveLength(2)
+      for (const action of accountNotifInsights) {
+        if (action.type === 'send_message') {
+          expect(action.payload.message).not.toContain('secret-hook-token')
+          expect(action.payload.message).not.toContain('top-secret')
+        }
+      }
+
+      const opsInsights = parseAIOptionActions(extractAIPageErrorInsights(queryClient, {
+        pathname: '/settings/operations',
+        search: '',
+        hash: '',
+      }, i18next.t, { isPlatformAdmin: true }))
+      expect(opsInsights).toHaveLength(3)
+      for (const action of opsInsights) {
+        expect(action.label).not.toMatch(/^aiAssistant\./)
+        if (action.type === 'send_message') {
+          expect(action.payload.message).not.toContain('PRIVATE_USER_PROMPT_DO_NOT_LEAK')
+        }
+      }
+
+      const oidcInsights = parseAIOptionActions(extractAIPageErrorInsights(queryClient, {
+        pathname: '/settings/auth-providers',
+        search: '',
+        hash: '',
+      }, i18next.t, { isPlatformAdmin: true }))
+      expect(oidcInsights.map(item => item.id)).toEqual(['ins-oidc-lockout', 'ins-oidc-cb'])
+    }
+  })
+
+  it('guards against Tier 3 false positives, disabled observers, replaceState tabs, and query key collisions', () => {
+    // 1. Billing: ready gateway probe waiting for traffic report must NOT fire; userId filter is preserved
+    const billingClient = new QueryClient()
+    billingClient.setQueryData(['billing', 'gateway-traffic-status'], {
+      installed: true,
+      status: 'ready',
+      available: false,
+      observationCode: 'billing.gateway_traffic_waiting_report',
+    })
+    expect(extractAIPageErrorInsights(billingClient, { pathname: '/billing', search: '', hash: '' }, i18next.t)).toHaveLength(0)
+
+    billingClient.setQueryData(['billing', 'summary', 'account', '2026-11', 'usr_alice', true, 'Asia/Shanghai'], {
+      balanceScope: 'account',
+      balanceStatus: 'insufficient',
+    })
+    const aliceInsights = extractAIPageErrorInsights(billingClient, { pathname: '/billing', search: '', hash: '' }, i18next.t)
+    expect(aliceInsights[0]?.id).toBe('ins-bill-insuf-usr_alice')
+    if (aliceInsights[0]?.type === 'send_message') {
+      expect(aliceInsights[0].payload.message).toContain('userId=usr_alice')
+    }
+
+    // 2. Auth providers: allowOidcLogin=true while ['auth-providers', 'admin'] is still loading must NOT fire lockout
+    const loadingOidcClient = new QueryClient()
+    loadingOidcClient.setQueryData(['auth-admission-policy'], {
+      allowLocalLogin: false,
+      allowOidcLogin: true,
+    })
+    expect(extractAIPageErrorInsights(loadingOidcClient, {
+      pathname: '/settings/auth-providers',
+      search: '',
+      hash: '',
+    }, i18next.t, { isPlatformAdmin: true })).toHaveLength(0)
+
+    // 3. Clusters: disabled observer (enabled: false) on resource tab must NOT leak; partial pressure subset merges cleanly
+    const clusterClient = new QueryClient()
+    clusterClient.setQueryData(['runtime-clusters', 'page', 1, 10, 'all'], {
+      items: [
+        { id: 'clu_1', name: 'prod-1', status: 'not-configured', observationCode: 'runtime_cluster.kubeconfig_not_configured', networkPolicyProbeCode: 'stale.cni_code' },
+        { id: 'clu_2', name: 'prod-2', status: 'active' },
+      ],
+    })
+    clusterClient.setQueryData(['runtime-cluster-pressure', '', ['clu_1', 'clu_2']], [
+      { clusterId: 'clu_1', status: 'unavailable', pressureLevel: 'unavailable', observationCode: 'runtime_cluster.invalid_kubeconfig', observedAt: '2026-11-30T01:00:00Z' },
+      { clusterId: 'clu_2', status: 'ready', pressureLevel: 'heavy', observedAt: '2026-11-30T01:00:00Z' },
+    ])
+    // Fresher partial project subset must not drop clu_1
+    clusterClient.setQueryData(['runtime-cluster-pressure', 'prj_1', ['clu_2']], [
+      { clusterId: 'clu_2', status: 'ready', pressureLevel: 'heavy', observedAt: '2026-11-30T01:05:00Z' },
+    ])
+    clusterClient.setQueryData(['runtime-cluster-resources', 'clu_2', 'namespaces', 1, 10, 'all'], {
+      items: [{ id: 'ns_1', kind: 'Namespace', name: 'broken-ns', namespace: 'default', status: 'Failed' }],
+    })
+    const disabledObserver = new QueryObserver(clusterClient, {
+      queryKey: ['runtime-cluster-resources', 'clu_2', 'namespaces', 1, 10, 'all'],
+      queryFn: async () => ({ items: [] }),
+      enabled: false,
+    })
+    const unsubscribeDisabled = disabledObserver.subscribe(() => {})
+    const clusterResults = extractAIPageErrorInsights(clusterClient, { pathname: '/clusters', search: '', hash: '' }, i18next.t)
+    expect(clusterResults.map(item => item.id)).toEqual(['ins-clu-unav-clu_1', 'ins-clu-load-clu_2'])
+    if (clusterResults[0]?.type === 'send_message') {
+      expect(clusterResults[0].payload.message).toContain('runtime_cluster.invalid_kubeconfig')
+      expect(clusterResults[0].payload.message).not.toContain('stale.cni_code')
+    }
+    unsubscribeDisabled()
+
+    // 4. Account settings: active notification observer works with empty React Router hash; replaceState to #tab=profile suppresses it
+    const accountClient = new QueryClient()
+    accountClient.setQueryData(['my-notification-channels', 1], {
+      items: [{ id: 'mch_9', name: '告警机器人', adapterKind: 'webhook', enabled: true, lastDeliveryStatus: 'failed' }],
+    })
+    const activeAcctObserver = new QueryObserver(accountClient, {
+      queryKey: ['my-notification-channels', 1],
+      queryFn: async () => ({ items: [] }),
+      enabled: true,
+    })
+    const unsubscribeAcct = activeAcctObserver.subscribe(() => {})
+    expect(extractAIPageErrorInsights(accountClient, { pathname: '/settings/account', search: '', hash: '' }, i18next.t)).toHaveLength(1)
+    unsubscribeAcct()
+
+    const prevHref = window.location.href
+    window.history.replaceState(null, '', '/settings/account#tab=profile')
+    expect(extractAIPageErrorInsights(accountClient, { pathname: '/settings/account', search: '', hash: '#tab=notifications' }, i18next.t)).toHaveLength(0)
+    window.history.replaceState(null, '', prevHref)
+
+    // 5. Notifications, Operations & Registries collisions
+    const collisionClient = new QueryClient()
+    collisionClient.setQueryData(['scoped-notification-channels', 'bindable', 'prj_1'], {
+      items: [{ id: 'sch_bindable', name: 'Bindable Hook', adapterKind: 'webhook', enabled: true, lastDeliveryStatus: 'failed' }],
+    })
+    expect(extractAIPageErrorInsights(collisionClient, { pathname: '/notification-channels', search: '', hash: '' }, i18next.t)).toHaveLength(0)
+
+    collisionClient.setQueryData(['notifications', 'channels', 1, ''], {
+      items: [{ id: 'nch_ok', name: 'Slack Ops', adapterKind: 'webhook', enabled: true, lastDeliveryStatus: 'succeeded' }],
+    })
+    collisionClient.setQueryData(['notifications', 'deliveries', 1, '', ''], {
+      items: [
+        { id: 'dlv_new', eventType: 'release.succeeded', channelId: 'nch_ok', channelName: 'Slack Ops', status: 'succeeded', attemptCount: 1 },
+        { id: 'dlv_old_fail', eventType: 'release.failed', channelId: 'nch_ok', channelName: 'Slack Ops', status: 'failed', attemptCount: 2 },
+      ],
+    })
+    expect(extractAIPageErrorInsights(collisionClient, { pathname: '/settings/notifications', search: '', hash: '' }, i18next.t)).toHaveLength(0)
+
+    collisionClient.setQueryData(['agent-observability', '1h'], {
+      range: '1h',
+      sourceStatus: { prometheus: 'ready', loki: 'ready', tempo: 'ready' },
+    })
+    collisionClient.setQueryData(['agent-observability-tools', '7d', 1, 20, ''], {
+      items: [{ operationId: 'delivery_deploy_target', totalCalls: 5, succeededCalls: 1, failedCalls: 4, otherCalls: 0, successRate: 20 }],
+    })
+    expect(extractAIPageErrorInsights(collisionClient, { pathname: '/settings/operations', search: '', hash: '' }, i18next.t, { isPlatformAdmin: true })).toHaveLength(0)
+
+    collisionClient.setQueryData(['registries', 1, 10, 'related'], { items: [], total: 0 })
+    expect(extractAIPageErrorInsights(collisionClient, { pathname: '/registries', search: '', hash: '' }, i18next.t, { isPlatformAdmin: true })).toHaveLength(0)
+
+    collisionClient.setQueryData(['registries', 1, 10, 'all'], {
+      items: [{ id: 'reg_bad', name: 'Harbor Prod', provider: 'harbor', status: 'unavailable', observationCode: 'registry.upstream_unavailable' }],
+      total: 1,
+    })
+    expect(extractAIPageErrorInsights(collisionClient, { pathname: '/registries', search: '', hash: '' }, i18next.t, { isPlatformAdmin: true })[0]?.id).toBe('ins-reg-unav-reg_bad')
   })
 })
