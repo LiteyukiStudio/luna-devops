@@ -10,6 +10,8 @@ const common = {
   remove: '移除',
   back: '返回',
   close: '关闭',
+  closeToast: '关闭通知',
+  toastRegionLabel: '系统通知',
   loading: '加载中...',
   lazyLoadFailedTitle: '功能加载失败',
   lazyLoadFailedDescription: '请刷新页面后重试，已保存的数据不会受到影响。',

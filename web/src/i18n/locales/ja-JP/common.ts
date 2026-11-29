@@ -10,6 +10,8 @@ const common = {
   remove: '削除',
   back: '戻る',
   close: '閉じる',
+  closeToast: '通知を閉じる',
+  toastRegionLabel: 'システム通知',
   loading: '読み込み中...',
   lazyLoadFailedTitle: '機能の読み込みに失敗しました',
   lazyLoadFailedDescription: 'ページを更新して再試行してください。保存済みのデータは影響を受けません。',

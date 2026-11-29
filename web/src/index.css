@@ -198,6 +198,74 @@ body {
   white-space: pre;
 }
 
+[data-sonner-toaster] {
+  --border-radius: var(--radius-popover);
+  font-family: inherit;
+}
+
+[data-sonner-toast][data-styled="true"] {
+  box-shadow: var(--surface-shadow-md);
+}
+
+[data-sonner-toast][data-styled="true"] [data-close-button] {
+  top: 0;
+  right: auto;
+  left: 0;
+  transform: translate(-35%, -35%);
+  box-shadow: var(--surface-shadow-sm);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    filter var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+[data-sonner-toast][data-styled="true"] [data-close-button]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+[data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  background: var(--normal-bg);
+  border-color: var(--normal-border);
+  filter: brightness(0.95);
+}
+
+[data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  background: var(--normal-bg);
+  border-color: var(--normal-border);
+  filter: brightness(1.22);
+}
+
+[data-sonner-toaster] [data-rich-colors="true"][data-sonner-toast][data-type="success"] [data-close-button]:hover {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+[data-sonner-toaster] [data-rich-colors="true"][data-sonner-toast][data-type="info"] [data-close-button]:hover {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+}
+
+[data-sonner-toaster] [data-rich-colors="true"][data-sonner-toast][data-type="warning"] [data-close-button]:hover {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+
+[data-sonner-toaster] [data-rich-colors="true"][data-sonner-toast][data-type="error"] [data-close-button]:hover {
+  background: var(--error-bg);
+  border-color: var(--error-border);
+}
+
+[data-sonner-toast][data-styled="true"] [data-close-button]:focus-visible {
+  box-shadow: var(--surface-shadow-sm), 0 0 0 2px var(--primary-ring);
+}
+
+[data-sonner-toast][data-dismissible="false"] [data-close-button] {
+  display: none;
+}
+
 @layer base {
   a {
     color: inherit;

@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
-import { Toaster } from 'sonner'
 import App from './App.tsx'
+import { AppToaster } from './app/app-toaster'
 import { AppUpdateChecker } from './app/app-update-checker'
 import { PublicConfigProvider } from './app/public-config'
 import { SessionProvider } from './app/session'
@@ -22,7 +22,7 @@ const router = createBrowserRouter([{
       <SessionProvider>
         <AppUpdateChecker />
         <App />
-        <Toaster richColors duration={4000} position="top-right" />
+        <AppToaster />
       </SessionProvider>
     </>
   ),

@@ -10,6 +10,8 @@ const common = {
   remove: 'Remove',
   back: 'Back',
   close: 'Close',
+  closeToast: 'Dismiss notification',
+  toastRegionLabel: 'Notifications',
   loading: 'Loading...',
   lazyLoadFailedTitle: 'Failed to load feature',
   lazyLoadFailedDescription: 'Please refresh the page and try again. Saved data will not be affected.',

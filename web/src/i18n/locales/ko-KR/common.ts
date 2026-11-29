@@ -10,6 +10,8 @@ const common = {
   remove: '제거',
   back: '뒤로',
   close: '닫기',
+  closeToast: '알림 닫기',
+  toastRegionLabel: '시스템 알림',
   loading: '로딩 중...',
   lazyLoadFailedTitle: '기능 로드 실패',
   lazyLoadFailedDescription: '페이지를 새로고침한 후 다시 시도하세요. 저장된 데이터는 영향을 받지 않습니다.',
