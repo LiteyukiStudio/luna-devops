@@ -53,7 +53,7 @@ export function InboxPanel({ inSheet = false, onClose }: { inSheet?: boolean, on
 
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className={cn('flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1.5', inSheet && 'pr-14')}>
+      <div className={cn('flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-2', inSheet && 'pr-14')}>
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="truncate text-sm font-semibold">{t('inbox.title')}</h2>
           {unreadCount > 0 && (
@@ -63,7 +63,7 @@ export function InboxPanel({ inSheet = false, onClose }: { inSheet?: boolean, on
           )}
         </div>
         <Button
-          className="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="h-7 shrink-0 gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40"
           disabled={unreadCount === 0 || markAllRead.isPending}
           size="sm"
           variant="ghost"
@@ -74,7 +74,7 @@ export function InboxPanel({ inSheet = false, onClose }: { inSheet?: boolean, on
         </Button>
       </div>
       <Tabs className="min-h-0 w-full min-w-0 flex-1 gap-0" value={filter} onValueChange={value => setFilter(value as InboxFilter)}>
-        <div className="shrink-0 border-b border-border px-4">
+        <div className="shrink-0 border-b border-border/80 px-4">
           <TabsList className="h-9 w-full justify-start gap-1 border-0">
             {filters.map(value => (
               <TabsTrigger key={value} className="h-9 flex-none px-2.5 text-xs" value={value}>
@@ -126,8 +126,8 @@ export function InboxPanel({ inSheet = false, onClose }: { inSheet?: boolean, on
                   )}
         </TabsContent>
       </Tabs>
-      <div className="shrink-0 border-t border-border bg-surface-subtle/30 p-2">
-        <Button className="h-8 w-full justify-between px-3 text-xs font-medium text-muted-foreground hover:text-foreground" size="sm" variant="ghost" onClick={viewAll}>
+      <div className="shrink-0 border-t border-border/80 p-1.5">
+        <Button className="h-8 w-full justify-between rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground" size="sm" variant="ghost" onClick={viewAll}>
           <span>{t('inbox.actions.viewAll')}</span>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </Button>

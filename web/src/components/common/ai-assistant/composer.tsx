@@ -343,7 +343,7 @@ export function AIAssistantComposer({
                 </SelectTrigger>
                 <SelectContent
                   align="start"
-                  className="max-h-72 min-w-48 max-w-72 rounded-xl border border-border/80 bg-popover p-1 shadow-overlay [&>[data-radix-select-viewport]]:h-auto [&>[data-radix-select-viewport]]:p-0"
+                  className="max-h-72 min-w-48 max-w-72 rounded-popover border border-border/80 bg-popover p-1 shadow-raised [&>[data-radix-select-viewport]]:h-auto [&>[data-radix-select-viewport]]:p-0"
                   position="popper"
                   side="top"
                   sideOffset={6}
@@ -408,7 +408,7 @@ export function AIAssistantComposer({
                   </SelectTrigger>
                   <SelectContent
                     align="end"
-                    className="w-68 rounded-xl border border-border/80 bg-popover p-1 shadow-overlay [&>[data-radix-select-viewport]]:h-auto [&>[data-radix-select-viewport]]:p-0"
+                    className="w-68 rounded-popover border border-border/80 bg-popover p-1 shadow-raised [&>[data-radix-select-viewport]]:h-auto [&>[data-radix-select-viewport]]:p-0"
                     position="popper"
                     side="top"
                     sideOffset={6}

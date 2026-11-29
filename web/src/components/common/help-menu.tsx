@@ -23,7 +23,7 @@ export function HelpMenu() {
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={t('helpMenu')}
-          className="size-8 shrink-0 hover:bg-primary-subtle-hover data-[state=open]:bg-primary-subtle-hover"
+          className="size-8 shrink-0 text-muted-foreground"
           size="icon"
           title={t('helpMenu')}
           variant="ghost"
@@ -31,7 +31,7 @@ export function HelpMenu() {
           <CircleHelp aria-hidden="true" className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48" sideOffset={8}>
+      <DropdownMenuContent align="end" className="w-52" sideOffset={12}>
         <DropdownMenuItem asChild>
           <a href={docsUrl} rel="noreferrer" target="_blank">
             <BookOpen />

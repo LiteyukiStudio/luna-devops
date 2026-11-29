@@ -17,9 +17,9 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
         destructive: 'bg-danger text-white hover:bg-danger/90 focus-visible:ring-danger/20',
-        ghost: 'hover:bg-muted hover:text-foreground',
+        ghost: 'hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground',
         link: 'text-primary-text underline-offset-4 hover:underline',
-        outline: 'border border-border bg-surface shadow-xs hover:bg-muted hover:text-foreground',
+        outline: 'border border-border bg-surface shadow-xs hover:bg-muted hover:text-foreground data-[state=open]:bg-muted/60',
         secondary: 'bg-primary-subtle text-primary-text hover:bg-primary-subtle-hover',
       },
     },

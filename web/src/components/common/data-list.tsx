@@ -212,9 +212,9 @@ function MobileActionMenu({ children, label }: { children: ReactNode, label: str
           <MoreHorizontal className="size-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-max min-w-40 max-w-[calc(100vw-2rem)] p-1.5">
+      <PopoverContent align="end" className="w-max min-w-44 max-w-[calc(100vw-2rem)] p-1.5">
         <div
-          className="flex flex-col items-stretch gap-1 [&>div]:flex-col [&>div]:items-stretch [&>div]:gap-1 [&_a]:w-full [&_a]:justify-start [&_button]:w-full [&_button]:justify-start"
+          className="flex flex-col items-stretch gap-0.5 [&>div]:flex-col [&>div]:items-stretch [&>div]:gap-0.5 [&_a]:w-full [&_a]:justify-start [&_a]:rounded-md [&_a]:px-3 [&_button]:w-full [&_button]:justify-start [&_button]:rounded-md [&_button]:px-3"
           data-slot="data-list-mobile-actions"
           onClick={closeAfterAction}
         >

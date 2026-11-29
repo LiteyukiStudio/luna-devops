@@ -32,10 +32,10 @@ export function InboxTrigger() {
   }, [queryClient])
 
   const button = (
-    <Button aria-label={count > 99 ? t('inbox.unreadCountOverflow') : count > 0 ? t('inbox.unreadCount', { count }) : t('inbox.open')} className="relative size-8 shrink-0 hover:bg-primary-subtle-hover data-[state=open]:bg-primary-subtle-hover" size="icon" variant="ghost">
+    <Button aria-label={count > 99 ? t('inbox.unreadCountOverflow') : count > 0 ? t('inbox.unreadCount', { count }) : t('inbox.open')} className="relative size-8 shrink-0 text-muted-foreground" size="icon" variant="ghost">
       <Bell aria-hidden="true" className="size-4" />
       {count > 0 && (
-        <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[0.625rem] font-semibold leading-none text-white ring-2 ring-background">
+        <span aria-hidden="true" className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[0.625rem] font-semibold leading-none text-white ring-2 ring-background">
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -58,7 +58,7 @@ export function InboxTrigger() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{button}</PopoverTrigger>
-      <PopoverContent align="end" className="flex max-h-[min(74dvh,36rem)] w-[26rem] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-container p-0">
+      <PopoverContent align="end" className="flex max-h-[min(74dvh,36rem)] w-[26rem] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0" sideOffset={12}>
         <InboxPanel onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>

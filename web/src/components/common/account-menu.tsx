@@ -57,7 +57,7 @@ export function AccountMenu({
             : (
                 <Button
                   aria-label={t('accountMenu')}
-                  className="size-9 shrink-0 rounded-full p-0 ring-offset-background transition-shadow hover:ring-2 hover:ring-primary-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  className="size-9 shrink-0 rounded-full p-0 ring-offset-background transition-shadow hover:ring-2 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=open]:ring-2 data-[state=open]:ring-border"
                   disabled={logoutPending}
                   variant="ghost"
                 >
@@ -66,7 +66,7 @@ export function AccountMenu({
               )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]" side={variant === 'sidebar' ? 'right' : 'bottom'} sideOffset={8}>
-          <DropdownMenuLabel className="grid gap-0.5 px-2 py-2 font-normal">
+          <DropdownMenuLabel className="grid gap-0.5 px-3 py-2 font-normal">
             <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
             <span className="truncate text-xs text-muted-foreground">{user.email}</span>
           </DropdownMenuLabel>

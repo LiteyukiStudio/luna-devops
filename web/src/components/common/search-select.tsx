@@ -327,7 +327,7 @@ function SearchOptionsContent({ emptyLabel, error, footer, isLimited, loading, o
       className="grid max-h-80 w-[var(--radix-popover-trigger-width)] min-w-64 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-0"
       sideOffset={6}
     >
-      <div className={cn('flex items-center gap-2 border-b border-border', size === 'sm' ? 'px-2 py-1.5' : 'p-2')}>
+      <div className={cn('flex items-center gap-2 border-b border-border/80', size === 'sm' ? 'px-2.5 py-1.5' : 'px-3 py-2')}>
         <Search className={cn(size === 'sm' ? 'size-3.5' : 'size-4', 'shrink-0 text-muted-foreground')} />
         <Input
           autoFocus
@@ -337,7 +337,7 @@ function SearchOptionsContent({ emptyLabel, error, footer, isLimited, loading, o
           onChange={event => onSearchChange(event.target.value)}
         />
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-1" onWheel={event => event.stopPropagation()}>
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-1.5" onWheel={event => event.stopPropagation()}>
         {loading && <p className={cn('px-3 py-2 text-muted-foreground', size === 'sm' ? 'text-xs' : 'text-sm')} role="status">{t('common.loading')}</p>}
         {!loading && error && options.length === 0 && <p className={cn('px-3 py-2 text-danger', size === 'sm' ? 'text-xs' : 'text-sm')} role="alert">{t('common.unavailable')}</p>}
         {!loading && !error && options.length === 0 && <p className={cn('px-3 py-2 text-muted-foreground', size === 'sm' ? 'text-xs' : 'text-sm')}>{emptyLabel ?? t('common.noOptions')}</p>}

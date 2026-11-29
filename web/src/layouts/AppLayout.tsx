@@ -437,7 +437,7 @@ export function AppLayout() {
                     <Button
                       aria-expanded={mobileSidebarOpen}
                       aria-label={t('nav.openSidebar')}
-                      className="-ml-1 size-8 shrink-0 hover:bg-primary-subtle-hover lg:hidden"
+                      className="-ml-1 size-8 shrink-0 text-muted-foreground lg:hidden"
                       size="icon"
                       variant="ghost"
                       onClick={() => setMobileSidebarOpen(true)}
@@ -447,7 +447,7 @@ export function AppLayout() {
                     <Button
                       aria-label={t('nav.toggleSidebar')}
                       aria-pressed={!desktopSidebarCollapsed}
-                      className="-ml-1 hidden size-8 shrink-0 hover:bg-primary-subtle-hover lg:inline-flex"
+                      className="-ml-1 hidden size-8 shrink-0 text-muted-foreground lg:inline-flex"
                       size="icon"
                       variant="ghost"
                       onClick={() => setDesktopSidebarCollapsed(collapsed => !collapsed)}
@@ -555,7 +555,10 @@ function AIAssistantTopbarButton() {
   return (
     <Button
       aria-pressed={open}
-      className={cn('h-8 w-8 shrink-0 gap-1.5 px-0 text-xs hover:bg-primary-subtle-hover sm:w-auto sm:px-2.5', open && 'bg-primary-subtle-hover text-primary-text hover:bg-primary-subtle-active')}
+      className={cn(
+        'h-8 w-8 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5',
+        open ? 'bg-muted text-foreground hover:bg-muted/80' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+      )}
       data-ai-assistant-trigger
       size="sm"
       title={t('aiAssistant.open')}
@@ -595,7 +598,7 @@ function ParentBackLink({ items }: { items: Breadcrumb[] }) {
   const label = parent.loading ? t('common.back') : t('nav.backToParent', { name: parent.label })
 
   return (
-    <Button asChild className="size-8 shrink-0 hover:bg-primary-subtle-hover md:hidden" size="icon" variant="ghost">
+    <Button asChild className="size-8 shrink-0 text-muted-foreground md:hidden" size="icon" variant="ghost">
       <Link aria-label={label} title={label} to={parent.to}>
         <ArrowLeft aria-hidden="true" className="size-4" />
       </Link>
@@ -642,7 +645,7 @@ function ProjectSwitcher({ currentProjectId, currentProjectName, loading = false
       <DropdownMenuTrigger asChild>
         <button
           aria-label={name ? `${name} · ${t('nav.switchProject')}` : t('nav.switchProject')}
-          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-control border border-border bg-surface px-3 text-left text-sm outline-none transition-colors duration-fast hover:bg-sidebar-nav-hover focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-control border border-border bg-surface px-3 text-left text-sm outline-none transition-colors duration-fast hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/60"
           title={t('nav.switchProject')}
           type="button"
         >

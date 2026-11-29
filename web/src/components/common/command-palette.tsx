@@ -510,7 +510,7 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
     <>
       <Button
         aria-keyshortcuts="Meta+K Control+K"
-        className="h-8 w-8 shrink-0 gap-2 px-0 text-xs hover:bg-primary-subtle-hover sm:w-48 sm:justify-start sm:px-3 sm:text-muted-foreground"
+        className="h-8 w-8 shrink-0 gap-2 px-0 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:w-48 sm:justify-start sm:px-3"
         size="sm"
         type="button"
         variant="outline"

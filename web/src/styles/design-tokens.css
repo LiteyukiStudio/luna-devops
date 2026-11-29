@@ -60,6 +60,7 @@
   --color-info-solid: var(--status-info-solid);
 
   --radius-control: 0.5rem;
+  --radius-popover: 0.625rem;
   --radius-container: 0.875rem;
   --radius-feature: 1rem;
 
