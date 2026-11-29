@@ -252,6 +252,11 @@ const aiAssistant = {
           recent: { label: '最近のイベントを要約', description: '重要な変更と影響範囲を整理', message: '最近のプラットフォームイベントとその影響を要約してください。' },
           diagnose: { label: 'イベント問題を診断', description: '最優先で対処すべき問題を特定', message: '現在のイベントページに基づいて、最優先で処理すべき問題を診断してください。' },
         },
+        inbox: {
+          unread: { label: '未読通知を要約', description: '重要なアラートと対応事項を整理', message: '受信トレイの未読通知と優先的に対処すべき事項を要約してください。' },
+          actions: { label: '保留中のリクエストを確認', description: '承認待ちや自己修復提案の影響を確認', message: '受信トレイ内の保留中のアクションリクエストを確認し、それぞれの影響を説明してください。' },
+          diagnose: { label: 'アラート原因を調査', description: '直近の異常通知から障害元を特定', message: '受信トレイの直近の異常通知をもとに障害原因の調査を支援してください。' },
+        },
         repositories: {
           connected: { label: 'コードリポジトリを見る', description: '連携済み Git と認証情報を確認', message: '接続済みの Git Provider、Git クレデンシャル、コードリポジトリの状態を確認してください。' },
           add: { label: 'コードプラットフォームに接続', description: 'GitHub や Gitea を連携', message: 'コードホスティングプラットフォームに接続したいです。対話フォームで必要な設定を収集してください。' },
@@ -409,6 +414,72 @@ const aiAssistant = {
             label: '直近のエラーイベントを調査',
             description: '{{eventType}} が発生 — 根本原因を特定',
             message: 'プロジェクトでエラーイベント（種別: {{eventType}}、ID: {{eventId}}）が発生しました。根本原因と対処案を提示してください。',
+          },
+        },
+        dashboard: {
+          readinessStatuses: {
+            notConfigured: '未設定',
+            degraded: '一部異常',
+            unavailable: '観測不可',
+          },
+          attentionItem: {
+            label: '{{subject}} の異常アラートを対処',
+            labelGeneric: '{{type}} のアラートを対処',
+            description: 'ダッシュボードの要対応アラート（計 {{count}} 回）',
+            message: 'ダッシュボードに要対応の異常（イベント種別: {{type}}、イベント ID: {{eventId}}{{meta}}）があります。原因を特定し修正操作を提示してください。',
+          },
+          appAbnormal: {
+            label: 'アプリ {{app}} の実行異常を対処',
+            description: '最近利用したアプリが未準備または削除失敗状態',
+            message: '最近のアプリ「{{app}}」（プロジェクト: {{project}}、projectId: {{projectId}}、appId: {{appId}}{{meta}}）が異常状態です。原因を確認し修正案を提示してください。',
+          },
+          clustersUnready: {
+            label: '実行クラスタの準備状態を調査',
+            description: 'プラットフォーム実行クラスタ（{{status}}）',
+            message: 'プラットフォーム準備状況で実行クラスタの状態が {{status}}{{meta}} です。クラスタ設定と接続性を確認してください。',
+          },
+          registriesUnready: {
+            label: 'グローバルレジストリを設定・修復',
+            description: 'プラットフォームレジストリ（{{status}}）',
+            message: 'プラットフォーム準備状況でレジストリの状態が {{status}}{{meta}} です。状態を確認するか利用可能なレジストリ設定を案内してください。',
+          },
+        },
+        inbox: {
+          selfHealCircuitBroken: {
+            label: '自己修復サーキットブレーカー解除と修復',
+            labelSubject: '{{subject}} の自己修復遮断を解決',
+            description: '連続自己修復が遮断中 — 診断結果をもとに調査',
+            message: '受信トレイの実行時自己修復通知（メッセージ ID: {{messageId}}{{meta}}）でサーキットブレーカーが作動しました。診断情報をもとに根本原因と安全な手動修復案を提示してください。',
+          },
+          selfHealPending: {
+            label: '実行時自己修復提案を確認・実行',
+            labelSubject: '{{subject}} の自己修復提案を実行',
+            description: '保留中の自己修復提案を確認しパラメータを調整',
+            message: '受信トレイに保留中の実行時自己修復リクエスト（メッセージ ID: {{messageId}}、リクエスト ID: {{requestId}}{{meta}}）があります。現在のリアルタイム状態を確認し修復を進めてください。',
+          },
+          actionPending: {
+            label: '保留中の承認リクエストを確認',
+            labelSubject: '{{subject}} の承認リクエストを確認',
+            description: '未処理のアクションリクエストの影響を評価',
+            message: '受信トレイに保留中のリクエスト（メッセージ ID: {{messageId}}、種別: {{requestType}}、リクエスト ID: {{requestId}}{{meta}}）があります。影響を説明し対応を支援してください。',
+          },
+          unreadHighPriority: {
+            label: '高優先度の異常通知を調査',
+            labelSubject: '{{subject}} の異常通知を調査',
+            description: '未読の重要アラートから障害原因を特定',
+            message: '受信トレイに未読の異常通知（メッセージ ID: {{messageId}}、種別: {{type}}{{meta}}）があります。原因を特定し対処案を提示してください。',
+          },
+        },
+        events: {
+          selectedAbnormal: {
+            label: 'イベント {{eventType}} を詳細診断',
+            description: '選択中の異常イベントから根本原因と修復手順を特定',
+            message: '選択中のプラットフォームイベント（ID: {{eventId}}、種別: {{eventType}}、重要度: {{severity}}、状態: {{status}}{{meta}}）に異常があります。根本原因を詳しく調査し修復操作を提示してください。',
+          },
+          listErrors: {
+            label: '現在のページ {{count}} 件の異常を集約調査',
+            description: '最新の異常：{{eventType}} — 主な原因を整理',
+            message: '現在のイベント一覧に {{count}} 件のエラーまたは失敗イベント（最新 ID: {{eventId}}、種別: {{eventType}}{{meta}}）があります。主な原因を整理し優先対応順を提案してください。',
           },
         },
       },

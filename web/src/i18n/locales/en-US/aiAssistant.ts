@@ -252,6 +252,11 @@ const aiAssistant = {
           recent: { label: 'Summarize events', description: 'Recap recent changes and impact', message: 'Summarize recent platform events and their impact.' },
           diagnose: { label: 'Diagnose events', description: 'Pinpoint top-priority issues', message: 'Use the current events page to diagnose the highest-priority issue.' },
         },
+        inbox: {
+          unread: { label: 'Summarize unread inbox', description: 'Highlight urgent alerts and action items', message: 'Summarize my unread inbox notifications and highlight what needs attention first.' },
+          actions: { label: 'Review pending requests', description: 'Inspect pending approvals and self-heal actions', message: 'Check pending action requests in my inbox and explain their impact.' },
+          diagnose: { label: 'Investigate alert causes', description: 'Trace root causes from recent alerts', message: 'Help me investigate the root causes behind recent failure notifications in my inbox.' },
+        },
         repositories: {
           connected: { label: 'View code repositories', description: 'Inspect linked Git accounts and repos', message: 'Show connected Git providers, Git credentials, and code repository status.' },
           add: { label: 'Connect a provider', description: 'Link GitHub or Gitea access', message: 'I want to connect a code hosting provider. Use an interactive form to collect the required configuration.' },
@@ -409,6 +414,72 @@ const aiAssistant = {
             label: 'Investigate recent error event',
             description: 'Recent error: {{eventType}} — inspect root cause',
             message: 'A recent error event occurred in this project (type: {{eventType}}, ID: {{eventId}}). Investigate the root cause and suggest next steps.',
+          },
+        },
+        dashboard: {
+          readinessStatuses: {
+            notConfigured: 'not configured',
+            degraded: 'degraded',
+            unavailable: 'unavailable',
+          },
+          attentionItem: {
+            label: 'Resolve {{subject}} alert',
+            labelGeneric: 'Resolve {{type}} alert',
+            description: 'Pending dashboard alert ({{count}} occurrence(s))',
+            message: 'There is a pending alert on the dashboard (event type: {{type}}, event ID: {{eventId}}{{meta}}). Help me identify the cause and propose a fix.',
+          },
+          appAbnormal: {
+            label: 'Fix unhealthy app {{app}}',
+            description: 'Recent application is degraded or failed deletion',
+            message: 'Recent application "{{app}}" (project: {{project}}, projectId: {{projectId}}, appId: {{appId}}{{meta}}) is unhealthy. Inspect the cause and recommend a fix.',
+          },
+          clustersUnready: {
+            label: 'Check runtime cluster readiness',
+            description: 'Platform runtime clusters: {{status}}',
+            message: 'Platform readiness reports runtime clusters as {{status}}{{meta}}. Check cluster configuration and connectivity.',
+          },
+          registriesUnready: {
+            label: 'Configure or fix container registries',
+            description: 'Platform registries: {{status}}',
+            message: 'Platform readiness reports container registries as {{status}}{{meta}}. Check or guide me to configure an available registry.',
+          },
+        },
+        inbox: {
+          selfHealCircuitBroken: {
+            label: 'Resolve tripped self-heal alert',
+            labelSubject: 'Resolve {{subject}} self-heal trip',
+            description: 'Auto-heal circuit breaker tripped — review diagnosis',
+            message: 'A runtime self-heal notification in my inbox (message ID: {{messageId}}{{meta}}) tripped the circuit breaker. Use the diagnosis details to identify the root cause and propose a safe manual fix.',
+          },
+          selfHealPending: {
+            label: 'Review and apply self-heal proposal',
+            labelSubject: 'Apply {{subject}} self-heal fix',
+            description: 'Pending runtime self-heal proposal ready for review',
+            message: 'There is a pending runtime self-heal request in my inbox (message ID: {{messageId}}, request ID: {{requestId}}{{meta}}). Verify live resource state and help me proceed with the fix.',
+          },
+          actionPending: {
+            label: 'Review pending approval request',
+            labelSubject: 'Review {{subject}} approval request',
+            description: 'Pending inbox action request — assess impact',
+            message: 'There is a pending action request in my inbox (message ID: {{messageId}}, type: {{requestType}}, request ID: {{requestId}}{{meta}}). Explain its impact and help me handle it.',
+          },
+          unreadHighPriority: {
+            label: 'Investigate urgent alert notification',
+            labelSubject: 'Investigate {{subject}} alert',
+            description: 'Unread high-priority failure alert in inbox',
+            message: 'There is an unread alert notification in my inbox (message ID: {{messageId}}, type: {{type}}{{meta}}). Help me trace the cause and suggest next steps.',
+          },
+        },
+        events: {
+          selectedAbnormal: {
+            label: 'Diagnose event {{eventType}}',
+            description: 'Selected abnormal event — trace root cause and fix',
+            message: 'The selected platform event (ID: {{eventId}}, type: {{eventType}}, severity: {{severity}}, status: {{status}}{{meta}}) indicates an anomaly. Investigate the root cause and suggest remediation.',
+          },
+          listErrors: {
+            label: 'Analyze {{count}} error events on page',
+            description: 'Latest anomaly: {{eventType}} — group root causes',
+            message: 'There are {{count}} error or failed event(s) in the current events view (latest ID: {{eventId}}, type: {{eventType}}{{meta}}). Group the main root causes and suggest a triage order.',
           },
         },
       },

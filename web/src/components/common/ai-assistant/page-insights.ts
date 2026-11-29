@@ -3,7 +3,6 @@ import type { Query, QueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import type { AIAssistantWorkspaceLocation } from './runtime-context'
 import type {
-  AIDeliveryDiagnosisView,
   AIProposedAction,
   AIUIAction,
   Application,
@@ -21,6 +20,7 @@ import type {
 } from '@/api'
 import { useEffect, useState } from 'react'
 import { normalizeProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
+import { extractDashboardInsights, extractEventsInsights, extractInboxInsights } from './page-insights-global'
 
 export const MAX_PAGE_ERROR_INSIGHTS = 3
 
@@ -30,15 +30,20 @@ const MAX_DESCRIPTION_LENGTH = 180
 const MAX_MESSAGE_LENGTH = 1900
 const MAX_ROOT_CAUSE_LENGTH = 420
 const MAX_INLINE_SUMMARY_LENGTH = 96
-const FRESH_RUNTIME_DIAGNOSIS_WINDOW_MS = 24 * 60 * 60 * 1000
+export const FRESH_RUNTIME_DIAGNOSIS_WINDOW_MS = 24 * 60 * 60 * 1000
 
 const INSIGHT_ROOT_QUERY_KEYS = new Set<string>([
   'application-runtime',
   'applications',
   'build-runs',
   'build-runs-page',
+  'dashboard',
+  'dashboard-applications',
   'deployment-targets',
   'gateway-routes',
+  'inbox',
+  'platform-event',
+  'platform-events',
   'project',
   'project-ai-diagnoses',
   'project-overview',
@@ -51,11 +56,13 @@ const INSIGHT_ROOT_QUERY_KEYS = new Set<string>([
 ])
 
 const SAFE_PROPOSED_ARG_KEYS = new Set([
+  'application',
   'applicationId',
   'buildContext',
   'buildCpuRequest',
   'buildDirectory',
   'buildMemoryRequest',
+  'buildRunId',
   'buildTimeoutSeconds',
   'cpuLimit',
   'cpuRequest',
@@ -65,6 +72,7 @@ const SAFE_PROPOSED_ARG_KEYS = new Set([
   'imageRef',
   'memoryLimit',
   'memoryRequest',
+  'project',
   'projectId',
   'releaseId',
   'replicas',
@@ -72,10 +80,20 @@ const SAFE_PROPOSED_ARG_KEYS = new Set([
   'servicePort',
   'sourceBranch',
   'stage',
+  'target',
   'targetId',
+  'toReleaseId',
 ])
 
-interface DiagnosisLike {
+const SAFE_AUTOSCALING_SUBKEYS = [
+  'enabled',
+  'minReplicas',
+  'maxReplicas',
+  'cpuPercent',
+  'memoryPercent',
+] as const
+
+export interface DiagnosisLike {
   confidence?: string
   failureCode?: string
   proposedAction?: AIProposedAction
@@ -85,9 +103,13 @@ interface DiagnosisLike {
   triggerCode?: string
 }
 
-interface RankedInsight {
+export interface RankedInsight {
   action: AIUIAction
   priority: number
+}
+
+export interface ExtractPageInsightsOptions {
+  isPlatformAdmin?: boolean
 }
 
 /**
@@ -140,8 +162,21 @@ export function extractAIPageErrorInsights(
   queryClient: QueryClient,
   location: Pick<AIAssistantWorkspaceLocation, 'pathname' | 'search' | 'hash'>,
   t: TFunction,
+  options: ExtractPageInsightsOptions = {},
 ): AIUIAction[] {
   const normalized = location.pathname.replace(/\/+$/u, '') || '/'
+
+  if (normalized === '/' || normalized === '/dashboard') {
+    return finalizeInsights(extractDashboardInsights(queryClient, t, options))
+  }
+
+  if (normalized === '/inbox') {
+    return finalizeInsights(extractInboxInsights(queryClient, location, t))
+  }
+
+  if (normalized === '/events') {
+    return finalizeInsights(extractEventsInsights(queryClient, location, t))
+  }
 
   const appEditMatch = normalized.match(/^\/projects\/([^/]+)\/apps\/([^/]+)\/deployments\/([^/]+)\/edit$/)
   if (appEditMatch?.[1] && appEditMatch[2] && appEditMatch[3]) {
@@ -872,7 +907,7 @@ function collectProjectVolumes(queryClient: QueryClient, projectId: string) {
   return [...byId.values()]
 }
 
-function collectProjectDiagnosisRecords(queryClient: QueryClient, projectId: string): ProjectAIDiagnosisRecord[] {
+export function collectProjectDiagnosisRecords(queryClient: QueryClient, projectId: string): ProjectAIDiagnosisRecord[] {
   const pages = readAllFreshQueryData<PaginatedResponse<ProjectAIDiagnosisRecord>>(queryClient, ['project-ai-diagnoses', projectId])
   const byId = new Map<string, ProjectAIDiagnosisRecord>()
   for (const page of pages) {
@@ -902,7 +937,7 @@ function collectFirstPageProjectDiagnosisRecords(queryClient: QueryClient, proje
   )
 }
 
-function findProjectDiagnosisRecord(
+export function findProjectDiagnosisRecord(
   queryClient: QueryClient,
   projectId: string,
   subjectType: ProjectAIDiagnosisRecord['subjectType'],
@@ -913,7 +948,7 @@ function findProjectDiagnosisRecord(
   )
 }
 
-function findMatchingRuntimeTargetDiagnosis(
+export function findMatchingRuntimeTargetDiagnosis(
   queryClient: QueryClient,
   projectId: string,
   target: {
@@ -948,7 +983,7 @@ function runtimeObservationMatchesTrigger(observationCode: string, triggerCode: 
   return normalize(observationCode) === normalize(triggerCode)
 }
 
-function isWithinWindow(isoTimestamp: string, maxAgeMs: number): boolean {
+export function isWithinWindow(isoTimestamp: string, maxAgeMs: number): boolean {
   const parsed = Date.parse(isoTimestamp)
   if (!Number.isFinite(parsed))
     return false
@@ -1131,7 +1166,7 @@ function localizeWorkflowFailureCode(code: string, t: TFunction): string {
 }
 
 export function formatInsightDescription(
-  diagnosis: AIDeliveryDiagnosisView | ProjectAIDiagnosisRecord | undefined,
+  diagnosis: DiagnosisLike | undefined,
   fallbackDescription: string,
   t: TFunction,
 ): string {
@@ -1194,6 +1229,15 @@ function sanitizeProposedArguments(rawArgs: Record<string, unknown> | undefined)
     return ''
   const pairs: string[] = []
   for (const [key, value] of Object.entries(rawArgs)) {
+    if (key === 'autoScaling' && value && typeof value === 'object' && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>
+      for (const subKey of SAFE_AUTOSCALING_SUBKEYS) {
+        const subVal = record[subKey]
+        if (typeof subVal === 'number' || typeof subVal === 'boolean')
+          pairs.push(`autoScaling.${subKey}=${String(subVal)}`)
+      }
+      continue
+    }
     if (!SAFE_PROPOSED_ARG_KEYS.has(key))
       continue
     if (typeof value === 'string' && value.trim()) {
@@ -1239,15 +1283,25 @@ export function toInsightActionId(prefix: string, rawId?: string): string {
   return `ins-${cleanPrefix}-${suffix}`.slice(0, MAX_ACTION_ID_LENGTH)
 }
 
-function findFreshQueries(queryClient: QueryClient, queryKey: readonly unknown[]): Query[] {
+export function findFreshQueries(queryClient: QueryClient, queryKey: readonly unknown[]): Query[] {
   return queryClient
     .getQueryCache()
     .findAll({ queryKey })
     .filter(query => query.state.status === 'success' && !query.state.error && query.state.data !== undefined)
-    .sort((left, right) => right.state.dataUpdatedAt - left.state.dataUpdatedAt)
+    .sort((left, right) => {
+      const leftActive = left.getObserversCount() > 0 ? 1 : 0
+      const rightActive = right.getObserversCount() > 0 ? 1 : 0
+      if (leftActive !== rightActive)
+        return rightActive - leftActive
+      const leftValid = left.state.isInvalidated ? 0 : 1
+      const rightValid = right.state.isInvalidated ? 0 : 1
+      if (leftValid !== rightValid)
+        return rightValid - leftValid
+      return right.state.dataUpdatedAt - left.state.dataUpdatedAt
+    })
 }
 
-function readFreshestQueryData<T>(queryClient: QueryClient, queryKey: readonly unknown[]): T | undefined {
+export function readFreshestQueryData<T>(queryClient: QueryClient, queryKey: readonly unknown[]): T | undefined {
   return findFreshQueries(queryClient, queryKey)[0]?.state.data as T | undefined
 }
 

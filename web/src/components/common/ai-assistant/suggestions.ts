@@ -52,6 +52,11 @@ export const presetGroups: PresetGroup[] = [
     ['recent', 'list-checks'],
     ['diagnose', 'wrench'],
   ]),
+  preset('/inbox', '/inbox', 'inbox', [
+    ['unread', 'message-circle'],
+    ['actions', 'list-checks'],
+    ['diagnose', 'wrench'],
+  ]),
   preset('/code-repositories', '/code-repositories', 'repositories', [
     ['connected', 'git-branch'],
     ['add', 'code'],

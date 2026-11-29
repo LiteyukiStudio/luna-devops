@@ -418,3 +418,349 @@ describe('tier 1 AI page error insights', () => {
     expect(truncated.includes('\uFFFD')).toBe(false)
   })
 })
+
+describe('tier 2 AI page error insights (dashboard, inbox, events)', () => {
+  const recentIso = () => new Date(Date.now() - 5 * 60 * 1000).toISOString()
+  const futureIso = () => new Date(Date.now() + 60 * 60 * 1000).toISOString()
+
+  beforeEach(async () => {
+    await i18next.changeLanguage('zh-CN')
+    await loadTranslationBundles(['aiAssistant'])
+  })
+
+  it('extracts dashboard attention items, deduplicates recent apps, and gates readiness insights by platformAdmin', () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['dashboard', 'related'], {
+      generatedAt: recentIso(),
+      summary: { projects: 2, applications: 3, activeBuilds: 0, activeReleases: 0, attentionItems: 1, healthyClusters: 0, totalClusters: 1 },
+      projects: [{ id: 'prj_1', name: '核心业务', identifier: 'core', description: '', pinned: true, applicationCount: 2 }],
+      attention: [
+        {
+          key: 'att_1',
+          category: 'release',
+          severity: 'error',
+          occurrences: 3,
+          latest: {
+            id: 'evt_rel_1',
+            type: 'release.failed',
+            category: 'release',
+            severity: 'error',
+            status: 'failed',
+            message: 'rollout failed',
+            project: { id: 'prj_1', name: '核心业务', identifier: 'core' },
+            application: { id: 'app_covered', name: 'api-gateway', identifier: 'api-gateway' },
+            deploymentTarget: { id: 'dt_prod', name: 'prod', identifier: 'prod' },
+            resourceType: 'release',
+            resourceId: 'rel_99',
+            links: {},
+            occurredAt: recentIso(),
+          },
+        },
+      ],
+      activities: [],
+      applicationActivities: [],
+      readiness: {
+        clusters: { status: 'unavailable', available: 0, total: 2 },
+        registries: { status: 'not-configured', available: 0, total: 0 },
+      },
+    })
+    queryClient.setQueryData(['dashboard-applications', 'prj_1', 20], {
+      items: [
+        {
+          id: 'app_covered',
+          projectId: 'prj_1',
+          name: 'api-gateway',
+          identifier: 'api-gateway',
+          deleteStatus: 'active',
+          deploymentSummary: { targetCount: 1, desiredReplicas: 2, readyReplicas: 0, status: 'unavailable', targets: [] },
+        },
+        {
+          id: 'app_other',
+          projectId: 'prj_1',
+          name: 'worker-cron',
+          identifier: 'worker-cron',
+          deleteStatus: 'active',
+          deploymentSummary: { targetCount: 1, desiredReplicas: 1, readyReplicas: 0, status: 'degraded', targets: [] },
+        },
+      ],
+    })
+
+    const memberInsights = extractAIPageErrorInsights(queryClient, {
+      pathname: '/dashboard',
+      search: '',
+      hash: '',
+    }, i18next.t, { isPlatformAdmin: false })
+    expect(memberInsights.map(item => item.id)).toEqual(['ins-dash-att-evt_rel_1', 'ins-dash-app-app_other'])
+
+    const adminInsights = extractAIPageErrorInsights(queryClient, {
+      pathname: '/dashboard',
+      search: '',
+      hash: '',
+    }, i18next.t, { isPlatformAdmin: true })
+    expect(adminInsights).toHaveLength(3)
+    expect(adminInsights.map(item => item.id)).toEqual([
+      'ins-dash-att-evt_rel_1',
+      'ins-dash-app-app_other',
+      'ins-dash-clusters',
+    ])
+    const clusterInsight = adminInsights[2]
+    expect(clusterInsight?.type === 'send_message' && clusterInsight.payload.message).not.toContain('0/2')
+  })
+
+  it('extracts inbox runtime self-heal diagnosis & proposal, skips expired/completed/billing messages, and validates all 5 locales', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['inbox', 'detail', 'msg_cb'], {
+      id: 'msg_cb',
+      type: 'runtime.pod_oom_killed',
+      category: 'delivery',
+      priority: 'critical',
+      projectId: 'prj_1',
+      resourceType: 'deployment_target',
+      resourceId: 'dt_prod',
+      deepLink: '/projects/prj_1/apps/app_1?tab=deployments',
+      params: {
+        applicationName: 'order-service',
+        targetName: 'prod',
+        aiCircuitBreakerTripped: true,
+        aiRootCauseSummary: '连续两次扩容后 **JVM** 堆外内存仍溢出触发熔断',
+        aiSuggestions: ['限制 DirectMemory 参数', '排查 native 内存泄漏'],
+      },
+      actionRequestId: 'req_cb',
+      actionRequest: {
+        id: 'req_cb',
+        type: 'runtime.self_heal',
+        status: 'failed',
+        rowVersion: 2,
+        allowedDecisions: [],
+        proposal: {
+          applicationId: 'app_1',
+          deploymentTargetId: 'dt_prod',
+          toolName: 'delivery_update_target_runtime',
+          expectedSummary: '调整自动扩缩容上限',
+          arguments: {
+            project: 'core',
+            application: 'order-service',
+            target: 'prod',
+            autoScaling: { enabled: true, minReplicas: 2, maxReplicas: 6, memoryPercent: 75 },
+            secretKey: 'DO_NOT_INCLUDE',
+          },
+        },
+      },
+      createdAt: recentIso(),
+    })
+    queryClient.setQueryData(['inbox', 'list', 'all', 1, 20], {
+      items: [
+        {
+          id: 'msg_pending_sh',
+          type: 'runtime.pod_crash_loop',
+          category: 'action',
+          priority: 'high',
+          projectId: 'prj_1',
+          resourceType: 'deployment_target',
+          resourceId: 'dt_api',
+          params: {
+            applicationName: 'auth-api',
+            aiRootCauseSummary: '启动命令缺少配置文件路径导致退出码 2',
+            aiSuggestions: ['回滚到上一稳定版本'],
+          },
+          actionRequestId: 'req_sh_1',
+          actionRequest: {
+            id: 'req_sh_1',
+            type: 'runtime.self_heal',
+            status: 'pending',
+            rowVersion: 1,
+            expiresAt: futureIso(),
+            allowedDecisions: ['accept', 'reject'],
+            proposal: {
+              applicationId: 'app_2',
+              deploymentTargetId: 'dt_api',
+              toolName: 'delivery_rollback_target',
+              expectedSummary: '回滚至稳定发布版本',
+              arguments: { target: 'prod', toReleaseId: 'rel_prev' },
+            },
+          },
+          createdAt: recentIso(),
+        },
+        {
+          id: 'msg_completed_by_peer',
+          type: 'runtime.pod_crash_loop',
+          category: 'action',
+          priority: 'high',
+          params: { applicationName: 'already-fixed' },
+          actionRequestId: 'req_done',
+          actionRequest: {
+            id: 'req_done',
+            type: 'runtime.self_heal',
+            status: 'completed',
+            rowVersion: 2,
+            allowedDecisions: [],
+          },
+          createdAt: recentIso(),
+        },
+        {
+          id: 'msg_billing_transfer',
+          type: 'project.billing_owner_transfer_completed',
+          category: 'billing',
+          priority: 'high',
+          params: { projectName: 'core' },
+          actionRequestId: '',
+          createdAt: recentIso(),
+        },
+        {
+          id: 'msg_expired',
+          type: 'runtime.pod_crash_loop',
+          category: 'action',
+          priority: 'normal',
+          readAt: recentIso(),
+          params: {},
+          actionRequestId: 'req_expired',
+          actionRequest: {
+            id: 'req_expired',
+            type: 'runtime.self_heal',
+            status: 'pending',
+            rowVersion: 1,
+            expiresAt: '2020-01-01T00:00:00Z',
+            allowedDecisions: ['accept', 'reject'],
+          },
+          createdAt: '2020-01-01T00:00:00Z',
+        },
+      ],
+    })
+
+    for (const language of supportedLanguages) {
+      await i18next.changeLanguage(language)
+      await loadTranslationBundles(['aiAssistant'])
+      const insights = extractAIPageErrorInsights(queryClient, {
+        pathname: '/inbox',
+        search: '?message=msg_cb',
+        hash: '',
+      }, i18next.t)
+      expect(insights).toHaveLength(2)
+      const parsed = parseAIOptionActions(insights)
+      expect(parsed).toHaveLength(2)
+      expect(parsed.map(item => item.id)).toEqual(['ins-inb-cb-msg_cb', 'ins-inb-sh-req_sh_1'])
+      expect(parsed[0]?.label).toContain('order-service')
+      if (parsed[0]?.type === 'send_message') {
+        expect(parsed[0].payload.message).toContain('JVM')
+        expect(parsed[0].payload.message).toContain('autoScaling.maxReplicas=6')
+        expect(parsed[0].payload.message).not.toContain('DO_NOT_INCLUDE')
+      }
+      if (parsed[1]?.type === 'send_message') {
+        expect(parsed[1].payload.message).toContain('toReleaseId=rel_prev')
+      }
+    }
+  })
+
+  it('surfaces selected abnormal event with diagnosis and aggregates remaining error events on /events', () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['project-ai-diagnoses', 'prj_1', 1, 10, 'all', 'all'], {
+      items: [
+        {
+          id: 'pdiag_bld',
+          projectId: 'prj_1',
+          applicationId: 'app_1',
+          applicationName: 'web',
+          deploymentTargetId: 'dt_1',
+          deploymentTargetName: 'prod',
+          category: 'delivery',
+          subjectType: 'build_run',
+          subjectId: 'br_77',
+          status: 'succeeded',
+          triggerCode: 'job_failed',
+          rootCauseSummary: 'TypeScript 编译存在未定义类型引用',
+          confidence: 'high',
+          suggestions: ['修复类型导入后重新触发构建'],
+          deepLink: '',
+          createdAt: recentIso(),
+        },
+      ],
+    })
+    queryClient.setQueryData(['platform-event', 'evt_selected'], {
+      id: 'evt_selected',
+      type: 'build.failed',
+      category: 'build',
+      severity: 'error',
+      status: 'failed',
+      projectId: 'prj_1',
+      applicationId: 'app_1',
+      deploymentTargetId: 'dt_1',
+      resourceType: 'build_run',
+      resourceId: 'br_77',
+    })
+    queryClient.setQueryData(['platform-events', 1, 20], {
+      items: [
+        {
+          id: 'evt_selected',
+          type: 'build.failed',
+          severity: 'error',
+          status: 'failed',
+          projectId: 'prj_1',
+          resourceId: 'br_77',
+        },
+        {
+          id: 'evt_other_1',
+          type: 'certificate.failed',
+          severity: 'error',
+          status: 'failed',
+          projectId: 'prj_1',
+          applicationId: 'app_1',
+          resourceId: 'gw_1',
+        },
+        {
+          id: 'evt_other_2',
+          type: 'gateway.apply_failed',
+          severity: 'error',
+          status: 'failed',
+          projectId: 'prj_1',
+          applicationId: 'app_1',
+          resourceId: 'gw_2',
+        },
+      ],
+    })
+
+    const insights = extractAIPageErrorInsights(queryClient, {
+      pathname: '/events',
+      search: '?eventId=evt_selected',
+      hash: '',
+    }, i18next.t)
+    expect(insights).toHaveLength(2)
+    expect(insights[0]?.id).toBe('ins-evt-sel-evt_selected')
+    expect(insights[0]?.description).toContain('TypeScript')
+    expect(insights[1]?.id).toBe('ins-evt-list-evt_other_1')
+    expect(insights[1]?.label).toContain('2')
+
+    // Fallback to selectedEvent.detail.aiDiagnosis when project-ai-diagnoses is not in cache
+    const directEventClient = new QueryClient()
+    directEventClient.setQueryData(['platform-event', 'evt_rt'], {
+      id: 'evt_rt',
+      type: 'runtime.pod_oom_killed',
+      category: 'runtime',
+      severity: 'error',
+      status: 'failed',
+      projectId: 'prj_2',
+      applicationId: 'app_2',
+      deploymentTargetId: 'dt_2',
+      resourceType: 'deployment_target',
+      resourceId: 'dt_2',
+      occurredAt: recentIso(),
+      detail: {
+        aiDiagnosis: {
+          rootCauseSummary: 'Node.js Worker 内存溢出超过 512Mi',
+          suggestions: ['提升 memoryRequest 至 1Gi'],
+          proposedActionSummary: '扩容部署目标内存上限',
+        },
+      },
+    })
+    const snapshotInsights = extractAIPageErrorInsights(directEventClient, {
+      pathname: '/events',
+      search: '?eventId=evt_rt',
+      hash: '',
+    }, i18next.t)
+    expect(snapshotInsights).toHaveLength(1)
+    expect(snapshotInsights[0]?.description).toContain('Node.js Worker')
+    if (snapshotInsights[0]?.type === 'send_message') {
+      expect(snapshotInsights[0].payload.message).toContain('512Mi')
+      expect(snapshotInsights[0].payload.message).toContain('扩容部署目标内存上限')
+    }
+  })
+})

@@ -4,7 +4,7 @@ import type { DataListColumn } from '@/components/common/data-list'
 import type { SearchSelectOption } from '@/components/common/search-select'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Activity, ArrowRight, ExternalLink, FileKey2, Globe2, Hammer, RefreshCw, Rocket, SearchX, SlidersHorizontal, Workflow, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '@/api'
@@ -30,7 +30,7 @@ import { initialEventFilterValues, initialEventSeverityFilters } from './event-f
 export function EventsPage() {
   const { t } = useTranslation()
   const { user } = useSession()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const platformAdmin = isPlatformAdmin(user?.role)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -45,8 +45,18 @@ export function EventsPage() {
   const [statuses, setStatuses] = useState(() => initialEventFilterValues(searchParams, 'statuses', 'status'))
   const [dateFrom, setDateFrom] = useState(() => dateDaysAgo(7))
   const [dateTo, setDateTo] = useState(() => dateDaysAgo(0))
-  // 从概览等页面带 eventId 进入时直接打开该事件详情。
-  const [selectedEventId, setSelectedEventId] = useState(() => searchParams.get('eventId')?.trim() ?? '')
+  // 从概览等页面带 eventId 进入或点击行时直接同步到 URL，刷新与 AI 上下文共用同一状态源。
+  const selectedEventId = searchParams.get('eventId')?.trim() ?? ''
+  const setSelectedEventId = useCallback((nextId: string) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (nextId)
+        next.set('eventId', nextId)
+      else
+        next.delete('eventId')
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
 
   const projects = useQuery({ queryKey: ['projects', 'options', visibility], queryFn: () => api.listProjects(visibility) })
   const applicationQueries = useQueries({

@@ -252,6 +252,11 @@ const aiAssistant = {
           recent: { label: '최근 이벤트 요약', description: '주요 변경 사항과 영향 범위 정리', message: '최근 플랫폼 이벤트와 그 영향을 요약해 주세요.' },
           diagnose: { label: '이벤트 문제 진단', description: '최우선 처리 대상 이슈 파악', message: '현재 이벤트 페이지를 기반으로 가장 우선 처리해야 할 문제를 진단해 주세요.' },
         },
+        inbox: {
+          unread: { label: '읽지 않은 알림 요약', description: '주요 경고 및 우선 처리 항목 정리', message: '수신함의 읽지 않은 알림과 우선 처리해야 할 항목을 요약해 주세요.' },
+          actions: { label: '대기 중인 요청 확인', description: '승인 대기 및 자가 치유 제안 검토', message: '수신함에서 대기 중인 작업 요청을 확인하고 각 영향을 설명해 주세요.' },
+          diagnose: { label: '경고 원인 조사', description: '최근 이상 알림을 바탕으로 원인 추적', message: '수신함의 최근 이상 알림을 바탕으로 장애 원인 조사를 도와주세요.' },
+        },
         repositories: {
           connected: { label: '코드 리포지토리 보기', description: '연결된 Git 계정과 저장소 확인', message: '연결된 Git Provider, Git 자격 증명, 코드 리포지토리 상태를 확인해 주세요.' },
           add: { label: '코드 플랫폼 연결', description: 'GitHub 또는 Gitea 계정 연동', message: '코드 호스팅 플랫폼에 연결하고 싶습니다. 대화형 폼으로 필요한 설정을 수집해 주세요.' },
@@ -409,6 +414,72 @@ const aiAssistant = {
             label: '최근 프로젝트 오류 이벤트 점검',
             description: '최근 {{eventType}} 발생 — 근본 원인 확인',
             message: '현재 프로젝트에서 최근 오류 이벤트(유형: {{eventType}}, ID: {{eventId}})가 발생했습니다. 근본 원인을 분석하고 조치 방안을 알려주세요.',
+          },
+        },
+        dashboard: {
+          readinessStatuses: {
+            notConfigured: '미구성',
+            degraded: '일부 이상',
+            unavailable: '관찰 불가',
+          },
+          attentionItem: {
+            label: '{{subject}} 이상 경고 처리',
+            labelGeneric: '{{type}} 대기 경고 처리',
+            description: '대시보드 처리 대기 이상 (누적 {{count}}회)',
+            message: '콘솔 대시보드에 처리 대기 중인 이상(이벤트 유형: {{type}}, 이벤트 ID: {{eventId}}{{meta}})이 있습니다. 원인을 파악하고 복구 작업을 제안해 주세요.',
+          },
+          appAbnormal: {
+            label: '애플리케이션 {{app}} 실행 이상 처리',
+            description: '최근 사용한 앱이 미준비 또는 삭제 실패 상태',
+            message: '대시보드 최근 애플리케이션 "{{app}}"(프로젝트: {{project}}, projectId: {{projectId}}, appId: {{appId}}{{meta}}) 상태가 비정상입니다. 원인을 점검하고 복구 방안을 제시해 주세요.',
+          },
+          clustersUnready: {
+            label: '런타임 클러스터 준비 상태 점검',
+            description: '플랫폼 런타임 클러스터 ({{status}})',
+            message: '플랫폼 준비 상태 요약에서 런타임 클러스터가 {{status}}{{meta}} 상태입니다. 클러스터 구성과 연결성을 점검해 주세요.',
+          },
+          registriesUnready: {
+            label: '전역 레지스트리 구성 또는 복구',
+            description: '플랫폼 레지스트리 ({{status}})',
+            message: '플랫폼 준비 상태 요약에서 레지스트리가 {{status}}{{meta}} 상태입니다. 상태를 점검하거나 사용 가능한 레지스트리 구성을 안내해 주세요.',
+          },
+        },
+        inbox: {
+          selfHealCircuitBroken: {
+            label: '자가 치유 서킷 브레이커 해제 및 복구',
+            labelSubject: '{{subject}} 자가 치유 차단 해결',
+            description: '연속 자가 치유 차단됨 — 진단 결과 기반 점검',
+            message: '수신함의 런타임 자가 치유 알림(메시지 ID: {{messageId}}{{meta}})에서 서킷 브레이커가 작동했습니다. 진단 정보를 바탕으로 근본 원인을 파악하고 안전한 수동 복구 방안을 제안해 주세요.',
+          },
+          selfHealPending: {
+            label: '런타임 자가 치유 제안 검토 및 진행',
+            labelSubject: '{{subject}} 자가 치유 제안 진행',
+            description: '대기 중인 자가 치유 제안 검토 및 매개변수 조정',
+            message: '수신함에 대기 중인 런타임 자가 치유 요청(메시지 ID: {{messageId}}, 요청 ID: {{requestId}}{{meta}})이 있습니다. 현재 리소스의 실시간 상태를 확인하고 복구를 진행해 주세요.',
+          },
+          actionPending: {
+            label: '대기 중인 승인 요청 확인',
+            labelSubject: '{{subject}} 승인 요청 확인',
+            description: '미처리 수신함 작업 요청의 영향 평가',
+            message: '수신함에 대기 중인 요청(메시지 ID: {{messageId}}, 요청 유형: {{requestType}}, 요청 ID: {{requestId}}{{meta}})이 있습니다. 영향을 설명하고 처리를 도와주세요.',
+          },
+          unreadHighPriority: {
+            label: '긴급 이상 경고 알림 조사',
+            labelSubject: '{{subject}} 이상 경고 조사',
+            description: '읽지 않은 고우선순위 경고에서 장애 원인 추적',
+            message: '수신함에 읽지 않은 이상 알림(메시지 ID: {{messageId}}, 유형: {{type}}{{meta}})이 있습니다. 원인을 파악하고 조치 방안을 제안해 주세요.',
+          },
+        },
+        events: {
+          selectedAbnormal: {
+            label: '이벤트 {{eventType}} 심층 진단',
+            description: '선택된 이상 이벤트 — 근본 원인 및 복구 단계 파악',
+            message: '선택된 플랫폼 이벤트(ID: {{eventId}}, 유형: {{eventType}}, 심각도: {{severity}}, 상태: {{status}}{{meta}})에 이상이 있습니다. 근본 원인을 심층 분석하고 복구 작업을 제안해 주세요.',
+          },
+          listErrors: {
+            label: '현재 페이지 이상 이벤트 {{count}}건 집계 점검',
+            description: '최근 이상: {{eventType}} — 주요 원인 정리',
+            message: '현재 이벤트 목록에 {{count}}건의 오류 또는 실패 이벤트(최신 ID: {{eventId}}, 유형: {{eventType}}{{meta}})가 있습니다. 주요 원인을 정리하고 우선 처리 순서를 제안해 주세요.',
           },
         },
       },

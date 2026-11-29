@@ -252,6 +252,11 @@ const aiAssistant = {
           recent: { label: '總結近期事件', description: '梳理近期關鍵變更與影響', message: '請總結近期平臺事件及其影響。' },
           diagnose: { label: '診斷事件問題', description: '定位當前最需優先處理的故障', message: '請根據當前事件頁面診斷最值得優先處理的問題。' },
         },
+        inbox: {
+          unread: { label: '彙總未讀通知', description: '提煉重要告警與待處理事項', message: '請幫我彙總收件匣中的未讀通知和需要優先處理的事項。' },
+          actions: { label: '檢視待辦請求', description: '核查待確認的審批與自癒提案', message: '請檢查收件匣中待處理的動作請求，並說明各項影響。' },
+          diagnose: { label: '排查告警根因', description: '結合最近告警定位故障來源', message: '請結合收件匣最近的異常通知幫我排查故障原因。' },
+        },
         repositories: {
           connected: { label: '檢視程式碼倉庫', description: '檢查已綁定的程式碼源與憑據', message: '請檢視已連線的 Git Provider、Git 憑據和程式碼倉庫狀態。' },
           add: { label: '連線程式碼平臺', description: '接入 GitHub 或 Gitea 賬號', message: '我想連線一個程式碼託管平臺，請用互動表單收集必要配置。' },
@@ -409,6 +414,72 @@ const aiAssistant = {
             label: '排查近期專案錯誤事件',
             description: '最近發生 {{eventType}}，點擊定位根因',
             message: '當前專案空間近期出現錯誤事件（類型: {{eventType}}，事件 ID: {{eventId}}），請幫我排查根因並給出處理建議。',
+          },
+        },
+        dashboard: {
+          readinessStatuses: {
+            notConfigured: '未配置',
+            degraded: '部分異常',
+            unavailable: '觀測不可達',
+          },
+          attentionItem: {
+            label: '處理 {{subject}} 異常告警',
+            labelGeneric: '處理 {{type}} 待辦告警',
+            description: '首頁待處理異常（累計 {{count}} 次）',
+            message: '控制台首頁存在待處理異常（事件類型: {{type}}，事件 ID: {{eventId}}{{meta}}），請幫我定位原因並給出修復操作。',
+          },
+          appAbnormal: {
+            label: '處理應用 {{app}} 執行異常',
+            description: '近期常用應用處於未就緒或刪除失敗狀態',
+            message: '控制台近期應用「{{app}}」（專案空間: {{project}}，專案 ID: {{projectId}}，應用 ID: {{appId}}{{meta}}）狀態異常，請幫我檢查並給出修復方案。',
+          },
+          clustersUnready: {
+            label: '排查執行叢集就緒狀態',
+            description: '平臺執行叢集未完全就緒（{{status}}）',
+            message: '平臺就緒概覽顯示執行叢集狀態為 {{status}}{{meta}}，請幫我檢查叢集配置與連通性。',
+          },
+          registriesUnready: {
+            label: '配置或修復全域映象站',
+            description: '平臺映象站未就緒（{{status}}）',
+            message: '平臺就緒概覽顯示映象站狀態為 {{status}}{{meta}}，請幫我檢查或引導配置可用映象站。',
+          },
+        },
+        inbox: {
+          selfHealCircuitBroken: {
+            label: '解除自癒熔斷並人工修復',
+            labelSubject: '處理 {{subject}} 自癒熔斷',
+            description: '連續自癒已觸發熔斷，點擊結合診斷排查',
+            message: '收件匣中的執行時自癒通知（訊息 ID: {{messageId}}{{meta}}）已觸發連續自癒熔斷，請結合診斷資訊幫我排查根因並給出安全的修復方案。',
+          },
+          selfHealPending: {
+            label: '評估並推進執行時自癒方案',
+            labelSubject: '推進 {{subject}} 自癒提案',
+            description: '存在待確認的自癒提案，可互動微調修復參數',
+            message: '收件匣中有一條待決策的執行時自癒請求（訊息 ID: {{messageId}}，請求 ID: {{requestId}}{{meta}}），請幫我核驗當前資源即時狀態並推進修復方案。',
+          },
+          actionPending: {
+            label: '核查待處理的審批請求',
+            labelSubject: '核查 {{subject}} 審批請求',
+            description: '存在待確認的收件匣操作請求，點擊評估影響',
+            message: '收件匣中有一條待處理請求（訊息 ID: {{messageId}}，請求類型: {{requestType}}，請求 ID: {{requestId}}{{meta}}），請幫我說明影響並協助處理。',
+          },
+          unreadHighPriority: {
+            label: '排查高優異常告警通知',
+            labelSubject: '排查 {{subject}} 異常告警',
+            description: '存在未讀高優先順序告警，點擊定位故障來源',
+            message: '收件匣中有一條未讀異常通知（訊息 ID: {{messageId}}，類型: {{type}}{{meta}}），請幫我定位原因並給出處理建議。',
+          },
+        },
+        events: {
+          selectedAbnormal: {
+            label: '深度診斷事件 {{eventType}}',
+            description: '當前已選中異常事件，定位根因與修復步驟',
+            message: '當前選中的平臺事件（ID: {{eventId}}，類型: {{eventType}}，級別: {{severity}}，狀態: {{status}}{{meta}}）存在異常，請幫我深入排查根因並給出修復操作。',
+          },
+          listErrors: {
+            label: '聚合排查當前頁 {{count}} 條異常事件',
+            description: '最新異常：{{eventType}}，點擊歸納主因',
+            message: '當前事件列表中有 {{count}} 條錯誤或失敗事件（最新事件 ID: {{eventId}}，類型: {{eventType}}{{meta}}），請幫我歸納主要故障根因並給出優先處理順序。',
           },
         },
       },

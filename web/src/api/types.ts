@@ -927,6 +927,14 @@ export interface PlatformEventSnapshot {
   hook?: Record<string, unknown>
   gateway?: Record<string, unknown>
   certificate?: Record<string, unknown>
+  aiDiagnosis?: {
+    rootCauseSummary?: string
+    confidence?: string
+    autoHealSummary?: string
+    proposedActionSummary?: string
+    suggestions?: string[]
+    circuitBreakerTripped?: boolean
+  }
 }
 
 export interface PlatformEvent {

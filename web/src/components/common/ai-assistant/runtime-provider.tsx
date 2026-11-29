@@ -604,11 +604,11 @@ export function AIAssistantRuntimeProvider({
           hash: workspaceLocation.hash,
           pathname: workspaceLocation.pathname,
           search: workspaceLocation.search,
-        }, t)
+        }, t, { isPlatformAdmin: canDebugInternalTools })
       : []
     void insightCacheRevision
     return resolveAIPresetSuggestions(workspaceLocation.pathname, t, true, insights)
-  }, [allowPresetSuggestions, insightCacheRevision, queryClient, surfaceVisible, t, workspaceLocation.hash, workspaceLocation.pathname, workspaceLocation.search])
+  }, [allowPresetSuggestions, canDebugInternalTools, insightCacheRevision, queryClient, surfaceVisible, t, workspaceLocation.hash, workspaceLocation.pathname, workspaceLocation.search])
   const { mutateAsync: requestToolActionAsync } = useMutation({
     mutationFn: async ({
       action,

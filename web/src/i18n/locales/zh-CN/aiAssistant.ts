@@ -252,6 +252,11 @@ const aiAssistant = {
           recent: { label: '总结近期事件', description: '梳理近期关键变更与影响', message: '请总结近期平台事件及其影响。' },
           diagnose: { label: '诊断事件问题', description: '定位当前最需优先处理的故障', message: '请根据当前事件页面诊断最值得优先处理的问题。' },
         },
+        inbox: {
+          unread: { label: '汇总未读通知', description: '提炼重要告警与待处理事项', message: '请帮我汇总收件箱中的未读通知和需要优先处理的事项。' },
+          actions: { label: '查看待办请求', description: '核查待确认的审批与自愈提案', message: '请检查收件箱中待处理的动作请求，并说明各项影响。' },
+          diagnose: { label: '排查告警根因', description: '结合最近告警定位故障来源', message: '请结合收件箱最近的异常通知帮我排查故障原因。' },
+        },
         repositories: {
           connected: { label: '查看代码仓库', description: '检查已绑定的代码源与凭据', message: '请查看已连接的 Git Provider、Git 凭据和代码仓库状态。' },
           add: { label: '连接代码平台', description: '接入 GitHub 或 Gitea 账号', message: '我想连接一个代码托管平台，请用交互表单收集必要配置。' },
@@ -409,6 +414,72 @@ const aiAssistant = {
             label: '排查近期项目错误事件',
             description: '最近发生 {{eventType}}，点击定位根因',
             message: '当前项目空间近期出现错误事件（类型: {{eventType}}，事件 ID: {{eventId}}），请帮我排查根因并给出处理建议。',
+          },
+        },
+        dashboard: {
+          readinessStatuses: {
+            notConfigured: '未配置',
+            degraded: '部分异常',
+            unavailable: '观测不可达',
+          },
+          attentionItem: {
+            label: '处理 {{subject}} 异常告警',
+            labelGeneric: '处理 {{type}} 待办告警',
+            description: '首页待处理异常（累计 {{count}} 次）',
+            message: '控制台首页存在待处理异常（事件类型: {{type}}，事件 ID: {{eventId}}{{meta}}），请帮我定位原因并给出修复操作。',
+          },
+          appAbnormal: {
+            label: '处理应用 {{app}} 运行异常',
+            description: '近期常用应用处于未就绪或删除失败状态',
+            message: '控制台近期应用「{{app}}」（项目空间: {{project}}，项目 ID: {{projectId}}，应用 ID: {{appId}}{{meta}}）状态异常，请帮我检查并给出修复方案。',
+          },
+          clustersUnready: {
+            label: '排查运行集群就绪状态',
+            description: '平台运行集群未完全就绪（{{status}}）',
+            message: '平台就绪概览显示运行集群状态为 {{status}}{{meta}}，请帮我检查集群配置与连通性。',
+          },
+          registriesUnready: {
+            label: '配置或修复全局镜像站',
+            description: '平台镜像站未就绪（{{status}}）',
+            message: '平台就绪概览显示镜像站状态为 {{status}}{{meta}}，请帮我检查或引导配置可用镜像站。',
+          },
+        },
+        inbox: {
+          selfHealCircuitBroken: {
+            label: '解除自愈熔断并人工修复',
+            labelSubject: '处理 {{subject}} 自愈熔断',
+            description: '连续自愈已触发熔断，点击结合诊断排查',
+            message: '收件箱中的运行时自愈通知（消息 ID: {{messageId}}{{meta}}）已触发连续自愈熔断，请结合诊断信息帮我排查根因并给出安全的修复方案。',
+          },
+          selfHealPending: {
+            label: '评估并推进运行时自愈方案',
+            labelSubject: '推进 {{subject}} 自愈提案',
+            description: '存在待确认的自愈提案，可交互微调修复参数',
+            message: '收件箱中有一条待决策的运行时自愈请求（消息 ID: {{messageId}}，请求 ID: {{requestId}}{{meta}}），请帮我核验当前资源实时状态并推进修复方案。',
+          },
+          actionPending: {
+            label: '核查待处理的审批请求',
+            labelSubject: '核查 {{subject}} 审批请求',
+            description: '存在待确认的收件箱操作请求，点击评估影响',
+            message: '收件箱中有一条待处理请求（消息 ID: {{messageId}}，请求类型: {{requestType}}，请求 ID: {{requestId}}{{meta}}），请帮我说明影响并协助处理。',
+          },
+          unreadHighPriority: {
+            label: '排查高优异常告警通知',
+            labelSubject: '排查 {{subject}} 异常告警',
+            description: '存在未读高优先级告警，点击定位故障来源',
+            message: '收件箱中有一条未读异常通知（消息 ID: {{messageId}}，类型: {{type}}{{meta}}），请帮我定位原因并给出处理建议。',
+          },
+        },
+        events: {
+          selectedAbnormal: {
+            label: '深度诊断事件 {{eventType}}',
+            description: '当前已选中异常事件，定位根因与修复步骤',
+            message: '当前选中的平台事件（ID: {{eventId}}，类型: {{eventType}}，级别: {{severity}}，状态: {{status}}{{meta}}）存在异常，请帮我深入排查根因并给出修复操作。',
+          },
+          listErrors: {
+            label: '聚合排查当前页 {{count}} 条异常事件',
+            description: '最新异常：{{eventType}}，点击归纳主因',
+            message: '当前事件列表中有 {{count}} 条错误或失败事件（最新事件 ID: {{eventId}}，类型: {{eventType}}{{meta}}），请帮我归纳主要故障根因并给出优先处理顺序。',
           },
         },
       },
