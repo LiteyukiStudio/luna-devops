@@ -302,8 +302,35 @@ func TestConfiguredAllowedOriginsUsesPublicBaseAndEnv(t *testing.T) {
 	if !containsString(origins, "https://admin.example.com") {
 		t.Fatalf("expected APP_CORS_ORIGINS origin, got %#v", origins)
 	}
-	if containsString(origins, "http://localhost:5173") {
+	if containsString(origins, "http://localhost:5173") || containsString(origins, "http://localhost:5174") {
 		t.Fatalf("did not expect development origin in production, got %#v", origins)
+	}
+}
+
+func TestDevelopmentConfigAllowsFallbackViteOrigin(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("PUBLIC_BASE_URL", "http://localhost:5173")
+	t.Setenv("APP_CORS_ORIGINS", "")
+
+	origins := configuredAllowedOrigins(mustTestConfig(t))
+	for _, want := range []string{"http://localhost:5173", "http://localhost:5174", "http://127.0.0.1:5174"} {
+		if !containsString(origins, want) {
+			t.Fatalf("expected development origin %q in %#v", want, origins)
+		}
+	}
+}
+
+func TestRequiresCSRFOriginCheckExemptsReadOnlyPublicConfigsPost(t *testing.T) {
+	publicConfigsCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	publicConfigsCtx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/public/configs", nil)
+	if requiresCSRForiginCheck(publicConfigsCtx) {
+		t.Fatal("expected POST /api/v1/public/configs to bypass CSRF origin check")
+	}
+
+	mutationCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	mutationCtx.Request = httptest.NewRequest(http.MethodPut, "/api/v1/users/me", nil)
+	if !requiresCSRForiginCheck(mutationCtx) {
+		t.Fatal("expected PUT /api/v1/users/me to require CSRF origin check")
 	}
 }
 

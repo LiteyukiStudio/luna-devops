@@ -136,7 +136,7 @@ func (h *Handlers) ListMyExternalIdentities(ctx *gin.Context) {
 		return
 	}
 
-	var identities []externalIdentityResponse
+	identities := make([]externalIdentityResponse, 0)
 	if err := h.dbFor(ctx).Table("external_identities").
 		Select("external_identities.id, external_identities.user_id, external_identities.provider_id, auth_providers.name as provider_name, external_identities.subject, external_identities.email, external_identities.email_verified, external_identities.username, external_identities.last_login_at, external_identities.created_at").
 		Joins("join auth_providers on auth_providers.id = external_identities.provider_id").

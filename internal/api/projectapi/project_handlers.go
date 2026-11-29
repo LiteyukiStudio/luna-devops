@@ -408,7 +408,7 @@ func (h *Handler) SearchProjectMemberCandidates(ctx *gin.Context) {
 	}
 
 	like := "%" + strings.ToLower(search) + "%"
-	var users []projectMemberCandidateResponse
+	users := make([]projectMemberCandidateResponse, 0)
 	err := h.dbFor(ctx).Table("users").
 		Select("users.id, users.email, users.name, users.avatar_url").
 		Where("users.disabled = ?", false).

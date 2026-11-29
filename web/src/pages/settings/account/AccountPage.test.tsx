@@ -237,6 +237,16 @@ describe('account page tab tools and MCP access guide', () => {
     expect(await screen.findByText(i18next.t('settings.providerLoadFailedTitle'))).toBeInTheDocument()
     expect(screen.queryByText(i18next.t('settings.noIdentitiesTitle'))).not.toBeInTheDocument()
   })
+
+  it('does not crash on #tab=security when listMyExternalIdentities resolves null', async () => {
+    window.history.replaceState(null, '', '/settings/account#tab=security')
+    mocks.listMyExternalIdentities.mockResolvedValue(null)
+    mocks.listAuthProviders.mockResolvedValue([])
+
+    renderPage()
+
+    expect(await screen.findByText(i18next.t('settings.noIdentitiesTitle'))).toBeInTheDocument()
+  })
 })
 
 function renderPage() {

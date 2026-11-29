@@ -532,7 +532,8 @@ func requiresCSRForiginCheck(ctx *gin.Context) bool {
 		return false
 	}
 	path := ctx.Request.URL.Path
-	if path == "/api/v1/mcp" ||
+	if path == "/api/v1/public/configs" ||
+		path == "/api/v1/mcp" ||
 		path == "/api/v1/oauth/register" ||
 		path == "/api/v1/oauth/token" ||
 		path == "/api/v1/oauth/revoke" ||
