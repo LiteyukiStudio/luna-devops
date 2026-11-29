@@ -30,7 +30,7 @@ export const presetGroups: PresetGroup[] = [
     ['projects', 'folder-kanban'],
     ['events', 'activity'],
   ]),
-  preset(/^\/projects\/[^/]+\/apps\/[^/]+$/, '/projects/prj_1/apps/app_1', 'application', [
+  preset(/^\/projects\/[^/]+\/apps\/[^/]+(?:\/deployments\/(?:new|[^/]+\/edit))?$/, '/projects/prj_1/apps/app_1', 'application', [
     ['status', 'activity'],
     ['releases', 'rocket'],
     ['logs', 'terminal'],
@@ -115,24 +115,45 @@ const fallbackSuggestions = suggestions('general', [
   ['guide', 'circle-help'],
 ])
 
-export function resolveAIPresetSuggestions(pathname: string, t: TFunction, allowPresets: boolean): AISuggestionSet | null {
+export const MAX_WELCOME_SUGGESTIONS = 5
+
+export function resolveAIPresetSuggestions(
+  pathname: string,
+  t: TFunction,
+  allowPresets: boolean,
+  insights: readonly AIUIAction[] = [],
+): AISuggestionSet | null {
   if (!allowPresets)
     return null
 
   const group = presetGroups.find(candidate => candidate.matches(pathname))
   const presets = group?.suggestions ?? fallbackSuggestions
+  const presetActions: AIUIAction[] = presets.map(item => ({
+    version: 1,
+    id: `preset-${item.id}`,
+    repeatable: false,
+    type: 'send_message',
+    label: t(`${item.labelKey}.label`),
+    description: t(`${item.labelKey}.description`),
+    tone: item.tone ?? 'default',
+    visual: { type: 'icon', value: item.icon },
+    payload: { message: t(`${item.messageKey}.message`) },
+  }))
+
+  const merged: AIUIAction[] = []
+  const seenIds = new Set<string>()
+  for (const action of [...insights, ...presetActions]) {
+    const key = action.id ?? `${action.type}:${action.label ?? ''}`
+    if (seenIds.has(key))
+      continue
+    seenIds.add(key)
+    merged.push(action)
+    if (merged.length >= MAX_WELCOME_SUGGESTIONS)
+      break
+  }
+
   return {
-    actions: presets.map(item => ({
-      version: 1,
-      id: `preset-${item.id}`,
-      repeatable: false,
-      type: 'send_message',
-      label: t(`${item.labelKey}.label`),
-      description: t(`${item.labelKey}.description`),
-      tone: item.tone ?? 'default',
-      visual: { type: 'icon', value: item.icon },
-      payload: { message: t(`${item.messageKey}.message`) },
-    })),
+    actions: merged,
     sourceKey: `preset:${group ? pathname : 'general'}`,
   }
 }

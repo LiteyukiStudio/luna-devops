@@ -57,4 +57,39 @@ describe('ai assistant suggestion selection', () => {
   it('does not flash presets before an existing conversation timeline loads', () => {
     expect(resolveAIPresetSuggestions('/projects', i18next.t, false)).toBeNull()
   })
+
+  it('prepends page error insights ahead of static presets and caps total options at 5', () => {
+    const insights = [
+      {
+        version: 1 as const,
+        id: 'ins-app-build-1',
+        repeatable: false,
+        type: 'send_message' as const,
+        label: '修复 main 构建失败',
+        description: 'AI 已诊断 · 缺少锁文件',
+        tone: 'danger' as const,
+        visual: { type: 'icon' as const, value: 'wrench' as const },
+        payload: { message: '请修复构建 1' },
+      },
+      {
+        version: 1 as const,
+        id: 'ins-app-rel-2',
+        repeatable: false,
+        type: 'send_message' as const,
+        label: '修复 prod 发布失败',
+        description: '滚动更新超时',
+        tone: 'danger' as const,
+        visual: { type: 'icon' as const, value: 'rocket' as const },
+        payload: { message: '请修复发布 2' },
+      },
+    ]
+    const result = resolveAIPresetSuggestions('/projects/prj_1/apps/app_1', i18next.t, true, insights)
+    expect(result?.actions).toHaveLength(5)
+    expect(result?.actions.slice(0, 2).map(item => item.id)).toEqual(['ins-app-build-1', 'ins-app-rel-2'])
+    expect(result?.actions.slice(2).map(item => item.id)).toEqual([
+      'preset-application-status',
+      'preset-application-releases',
+      'preset-application-logs',
+    ])
+  })
 })

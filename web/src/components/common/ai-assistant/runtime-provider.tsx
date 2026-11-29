@@ -25,6 +25,7 @@ import {
   resolveAIConversationModel,
 } from './model-selection'
 import { buildAIPageContext } from './page-context'
+import { extractAIPageErrorInsights, useQueryCacheInsightRevision } from './page-insights'
 import { AIRefreshConversationReturn } from './refresh-conversation-return'
 import { isAIAssistantRoutePath, readAIAssistantRouteState } from './route-state'
 import { useAIRunStreamManager } from './run-stream-manager'
@@ -93,9 +94,14 @@ export function AIAssistantRuntimeProvider({
     ? readAIAssistantRouteState(location.state).returnTo
     : currentWorkspaceLocation)
   const [, refreshWorkspaceLocation] = useReducer(version => version + 1, 0)
-  const workspaceLocation = assistantRoute
+  const rawWorkspaceLocation = assistantRoute
     ? readAIAssistantRouteState(location.state).returnTo
     : currentWorkspaceLocation
+  const workspaceLocation = useMemo(() => ({
+    hash: rawWorkspaceLocation.hash,
+    pathname: rawWorkspaceLocation.pathname,
+    search: rawWorkspaceLocation.search,
+  }), [rawWorkspaceLocation.hash, rawWorkspaceLocation.pathname, rawWorkspaceLocation.search])
   const pageContext = useCallback(() => buildAIPageContext(workspaceLocation.pathname, workspaceLocation.search, i18n.language, {
     hash: workspaceLocation.hash,
   }), [i18n.language, workspaceLocation.hash, workspaceLocation.pathname, workspaceLocation.search])
@@ -589,10 +595,20 @@ export function AIAssistantRuntimeProvider({
   const allowPresetSuggestions = !conversations.isLoading
     && (!selectedConversationId || timelineData?.snapshot?.turns.length === 0)
     && !activeRunId
-  const suggestions = useMemo(
-    () => resolveAIPresetSuggestions(workspaceLocation.pathname, t, allowPresetSuggestions),
-    [allowPresetSuggestions, t, workspaceLocation.pathname],
-  )
+  const insightCacheRevision = useQueryCacheInsightRevision(queryClient, surfaceVisible && allowPresetSuggestions)
+  const suggestions = useMemo(() => {
+    if (!allowPresetSuggestions)
+      return null
+    const insights = surfaceVisible
+      ? extractAIPageErrorInsights(queryClient, {
+          hash: workspaceLocation.hash,
+          pathname: workspaceLocation.pathname,
+          search: workspaceLocation.search,
+        }, t)
+      : []
+    void insightCacheRevision
+    return resolveAIPresetSuggestions(workspaceLocation.pathname, t, true, insights)
+  }, [allowPresetSuggestions, insightCacheRevision, queryClient, surfaceVisible, t, workspaceLocation.hash, workspaceLocation.pathname, workspaceLocation.search])
   const { mutateAsync: requestToolActionAsync } = useMutation({
     mutationFn: async ({
       action,

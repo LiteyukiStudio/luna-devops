@@ -76,6 +76,7 @@ describe('ai assistant options', () => {
 
     await user.click(screen.getByRole('button', { name: /继续诊断/ }))
     expect(onAction).toHaveBeenCalledWith(presetLikeActions[1])
+    expect(screen.getByRole('button', { name: /重新执行/ })).toHaveAttribute('data-ai-option-tone', 'danger')
   })
 
   it('keeps repeatable navigation and sibling actions available after a one-time choice', async () => {
