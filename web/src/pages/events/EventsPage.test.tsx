@@ -115,8 +115,9 @@ describe('events page resources', () => {
 
     await user.click(await screen.findByText('LiteyukiStudio/neo-blog'))
 
-    expect(document.querySelector('[data-slot="data-list"]')).toHaveClass('md:h-[calc(100dvh-24rem)]')
-    expect(document.querySelector('[data-slot="scroll-area"]')).toHaveAttribute('data-scrollbars', 'both')
+    expect(document.querySelector('[data-slot="data-list"]')?.className).not.toMatch(/md:h-\[calc\(100d?vh-/)
+    expect(document.querySelector('[data-slot="table-frame"]')).toHaveClass('overflow-x-clip')
+    expect(document.querySelector('[data-slot="table-header"]')).toHaveAttribute('data-sticky', '')
 
     const sheet = await screen.findByRole('dialog')
     expect(await within(sheet).findByText('Repository binding · LiteyukiStudio/neo-blog')).toBeInTheDocument()

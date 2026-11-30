@@ -19,18 +19,21 @@
 
 /* Radix Colors 3.0.0 scale roles: 3-5 component states, 7-8 borders,
  * 9-10 solid controls, and 11-12 text. Values stay owned by Radix. */
+/* Default `blue` preset aligns with Cloudflare Kumo UI brand blue (`oklch(0.5772 0.2324 260)`),
+ * with sRGB hex fallbacks and progressive wide-gamut OKLCH overrides. */
 :root,
 :root[data-brand-theme="blue"] {
-  --primary-subtle: #e2f0ff;
-  --primary-subtle-hover: #cfe5ff;
-  --primary-subtle-active: #b5d7fd;
-  --primary-border: #a6d2ff;
-  --primary-ring: #1f74bf;
-  --primary: #1f74bf;
-  --primary-hover: #0465af;
-  --primary-text: #00569f;
-  --primary-text-strong: #162330;
-  --primary-foreground: #f4f9ff;
+  --brand-swatch-blue: #056dff;
+  --primary-subtle: #e6f1ff;
+  --primary-subtle-hover: #d6e8ff;
+  --primary-subtle-active: #c0ddff;
+  --primary-border: #92c1ff;
+  --primary-ring: #056dff;
+  --primary: #056dff;
+  --primary-hover: #1447e6;
+  --primary-text: #193cb8;
+  --primary-text-strong: #162456;
+  --primary-foreground: #ffffff;
   --theme-secondary: var(--primary);
   --theme-supporting: var(--primary);
   --theme-highlight: var(--primary);
@@ -38,16 +41,47 @@
 
 :root[data-theme="dark"]:not([data-brand-theme]),
 :root[data-theme="dark"][data-brand-theme="blue"] {
-  --primary-subtle: #283747;
-  --primary-subtle-hover: #2f4256;
-  --primary-subtle-active: #36506a;
-  --primary-border: #36506a;
-  --primary-ring: #63b3ff;
-  --primary: #63b3ff;
-  --primary-hover: #80c3ff;
-  --primary-text: #a6d2ff;
-  --primary-text-strong: #e3e8ee;
-  --primary-foreground: #0b1723;
+  --brand-swatch-blue: #056dff;
+  --primary-subtle: #111f3c;
+  --primary-subtle-hover: #132850;
+  --primary-subtle-active: #163269;
+  --primary-border: #174194;
+  --primary-ring: #3b82f6;
+  --primary: #005fe3;
+  --primary-hover: #1447e6;
+  --primary-text: #51a2ff;
+  --primary-text-strong: #cbe2ff;
+  --primary-foreground: #ffffff;
+}
+
+@supports (color: oklch(0 0 0)) {
+  :root,
+  :root[data-brand-theme="blue"] {
+    --brand-swatch-blue: oklch(0.5772 0.2324 260);
+    --primary-subtle: oklch(0.955 0.024 258);
+    --primary-subtle-hover: oklch(0.926 0.042 258);
+    --primary-subtle-active: oklch(0.89 0.068 259);
+    --primary-border: oklch(0.805 0.115 259);
+    --primary-ring: oklch(0.5772 0.2324 260);
+    --primary: oklch(0.5772 0.2324 260);
+    --primary-hover: oklch(0.488 0.243 264.376);
+    --primary-text: oklch(0.424 0.199 265.638);
+    --primary-text-strong: oklch(0.282 0.091 267.935);
+  }
+
+  :root[data-theme="dark"]:not([data-brand-theme]),
+  :root[data-theme="dark"][data-brand-theme="blue"] {
+    --brand-swatch-blue: oklch(0.5772 0.2324 260);
+    --primary-subtle: oklch(0.245 0.058 262);
+    --primary-subtle-hover: oklch(0.285 0.078 262);
+    --primary-subtle-active: oklch(0.33 0.102 262);
+    --primary-border: oklch(0.4 0.145 262);
+    --primary-ring: oklch(0.623 0.188 259.8);
+    --primary: color-mix(in oklch, oklch(0.5772 0.2324 260), black 10%);
+    --primary-hover: oklch(0.488 0.243 264.376);
+    --primary-text: oklch(0.707 0.165 254.624);
+    --primary-text-strong: oklch(0.905 0.048 255);
+  }
 }
 
 :root[data-brand-theme="orange"] {

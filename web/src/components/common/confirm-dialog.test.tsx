@@ -24,8 +24,10 @@ describe('confirm dialog', () => {
     const confirm = screen.getByRole('button', { name: 'Delete' })
     const cancel = screen.getByRole('button', { name: 'Cancel' })
 
-    expect(confirm).toHaveClass('bg-danger')
-    expect(cancel).toHaveClass('border-border', 'bg-surface')
+    expect(confirm).toHaveAttribute('data-variant', 'destructive')
+    expect(confirm).toHaveClass('kumo-btn-destructive', 'bg-linear-to-b')
+    expect(cancel).toHaveAttribute('data-variant', 'outline')
+    expect(cancel).toHaveClass('border-(--kumo-button-line)', 'bg-surface')
     await interaction.click(confirm)
     expect(onConfirm).toHaveBeenCalledOnce()
     expect(confirm).toBeDisabled()

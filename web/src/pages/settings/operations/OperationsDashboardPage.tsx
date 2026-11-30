@@ -356,7 +356,6 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
         <TabsContent value="turns">
           <DataList
             columns={turnColumns}
-            constrainedHeight
             emptyDescription={t('operationsDashboardPage.noRunsDescription')}
             emptyMode={turnSearch ? 'filtered' : 'actionable'}
             emptyTitle={t('operationsDashboardPage.noRuns')}
@@ -383,14 +382,12 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
             rowKey={item => item.id}
             search={{ value: turnSearch, placeholder: t('operationsDashboardPage.searchTurns'), onChange: changeTurnSearch }}
             title={dataTabs}
-            viewportOffset={28}
             onRowClick={setSelectedTurn}
           />
         </TabsContent>
         <TabsContent value="tools">
           <DataList
             columns={toolColumns}
-            constrainedHeight
             emptyDescription={t('operationsDashboardPage.noToolsDescription')}
             emptyMode={toolSearch ? 'filtered' : 'actionable'}
             emptyTitle={t('operationsDashboardPage.noTools')}
@@ -417,7 +414,6 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
             rowKey={item => item.operationId}
             search={{ value: toolSearch, placeholder: t('operationsDashboardPage.searchTools'), onChange: changeToolSearch }}
             title={dataTabs}
-            viewportOffset={28}
             onRowClick={setSelectedTool}
           />
         </TabsContent>

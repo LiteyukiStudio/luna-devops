@@ -99,7 +99,7 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
   }), [form])
 
   return (
-    <Card className="min-w-0 overflow-hidden p-0">
+    <Card className="min-w-0 overflow-x-clip p-0">
       <div className="border-b border-border px-4 py-4">
         <div className="min-w-0">
           <h2 className="text-base font-semibold">{t('buildsPage.variablesAndSecrets')}</h2>

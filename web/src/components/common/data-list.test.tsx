@@ -253,50 +253,106 @@ describe('data list behavior', () => {
     expect(screen.queryByText('Nothing here')).not.toBeInTheDocument()
   })
 
-  it('expands naturally without viewport max-height clipping when constrainedHeight is false', () => {
+  it('expands naturally without viewport height clipping and uses overflow-x-clip so native CSS sticky reaches the outer scroll container', () => {
     const { container } = render(
       <DataList
         columns={columns}
         emptyTitle="Empty"
-        items={[{ id: 'one', name: 'One' }]}
+        items={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }]}
         rowKey={item => item.id}
-        viewportOffset={24}
       />,
     )
 
     const root = container.querySelector('[data-slot="data-list"]')
     const tableFrame = container.querySelector('[data-slot="table-frame"]')
-    const scrollArea = container.querySelector('[data-slot="scroll-area"]')
+    const tableViewport = container.querySelector('[data-slot="table-viewport"]')
+    const header = container.querySelector('[data-slot="table-header"]')
+    const headCell = container.querySelector('[data-slot="table-head"]')
 
     expect(root).not.toBeNull()
     expect(root?.className).not.toMatch(/md:max-h-\[calc\(100d?vh-/)
     expect(root?.className).not.toMatch(/md:h-\[calc\(100d?vh-/)
     expect(tableFrame).not.toHaveClass('flex-1')
-    expect(scrollArea).not.toHaveClass('h-full')
-    expect(scrollArea).toHaveAttribute('data-scrollbars', 'horizontal')
+    expect(tableFrame).not.toHaveClass('overflow-hidden')
+    expect(tableFrame).toHaveClass('overflow-x-clip')
+    expect(tableViewport).toHaveClass('overflow-x-clip')
+    expect(header).toHaveAttribute('data-sticky', '')
+    expect(header).toHaveAttribute('data-compact', '')
+    expect(headCell).toHaveClass('group-data-[sticky]/header:sticky', 'group-data-[sticky]/header:top-0')
   })
 
-  it('applies definite viewport height and internal bidirectional scroll area when constrainedHeight is true', () => {
+  it('toggles stuck shadow state without main-thread Y translation when the parent vertical scroll container scrolls past the table top', () => {
     const { container } = render(
-      <DataList
-        columns={columns}
-        constrainedHeight
-        emptyTitle="Empty"
-        items={[{ id: 'one', name: 'One' }]}
-        rowKey={item => item.id}
-        viewportOffset={24}
-      />,
+      <div style={{ overflowY: 'auto' }}>
+        <DataList
+          columns={columns}
+          emptyTitle="Empty"
+          items={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }, { id: 'three', name: 'Three' }]}
+          rowKey={item => item.id}
+        />
+      </div>,
     )
 
-    const root = container.querySelector('[data-slot="data-list"]')
-    const tableFrame = container.querySelector('[data-slot="table-frame"]')
-    const scrollArea = container.querySelector('[data-slot="scroll-area"]')
+    const scrollHost = container.firstElementChild as HTMLElement
+    const table = container.querySelector('table') as HTMLElement
+    const header = container.querySelector('[data-slot="table-header"]') as HTMLElement
 
-    expect(root).toHaveClass('md:h-[calc(100dvh-24rem)]')
-    expect(root?.className).not.toMatch(/md:max-h-\[calc\(100d?vh-/)
-    expect(tableFrame).toHaveClass('min-h-0', 'flex-1')
-    expect(scrollArea).toHaveClass('h-full')
-    expect(scrollArea).toHaveAttribute('data-scrollbars', 'both')
+    vi.spyOn(scrollHost, 'getBoundingClientRect').mockReturnValue({
+      top: 48,
+      bottom: 648,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 48,
+      toJSON: () => ({}),
+    })
+    vi.spyOn(header, 'getBoundingClientRect').mockReturnValue({
+      top: 48,
+      bottom: 88,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 40,
+      x: 0,
+      y: 48,
+      toJSON: () => ({}),
+    })
+
+    // Scrolled 120px past the top of scrollHost: native CSS sticky holds Y, JS only marks data-stuck
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue({
+      top: -72,
+      bottom: 928,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 1000,
+      x: 0,
+      y: -72,
+      toJSON: () => ({}),
+    })
+    fireEvent.scroll(scrollHost)
+
+    expect(header).toHaveAttribute('data-stuck', '')
+    expect(header.style.getPropertyValue('--kumo-table-sticky-y')).toBe('')
+
+    // Scrolled back to top: header unsticks cleanly
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue({
+      top: 68,
+      bottom: 1068,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 1000,
+      x: 0,
+      y: 68,
+      toJSON: () => ({}),
+    })
+    fireEvent.scroll(scrollHost)
+
+    expect(header).not.toHaveAttribute('data-stuck')
+    expect(header.style.getPropertyValue('--kumo-table-sticky-y')).toBe('')
   })
 
   it('enforces 32px button height in toolbar and collapses empty null-rendering permission toolbar slots', () => {

@@ -371,7 +371,6 @@ export function ImagesPanel({ error, images, loading, registries, registriesLoad
       }}
       items={images}
       loading={loading}
-      constrainedHeight
       pagination={dataListPagination(t, pagination, IMAGE_PAGE_SIZE_OPTIONS)}
       rowKey={image => image.id}
       toolbar={toolbar}

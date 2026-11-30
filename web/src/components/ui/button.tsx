@@ -22,6 +22,7 @@ function Button({
       className={cn(buttonVariants({ className, size, variant }))}
       data-size={size ?? 'default'}
       data-slot="button"
+      data-variant={variant ?? 'default'}
       type={asChild ? undefined : type}
       {...props}
     />

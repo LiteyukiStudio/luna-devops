@@ -315,7 +315,6 @@ export function EventsPage() {
     <PageShell spacing="compact" width="full">
       <DataList
         columns={columns}
-        constrainedHeight
         emptyActions={filtered
           ? (
               <Button
@@ -344,7 +343,6 @@ export function EventsPage() {
         items={events.data?.items ?? []}
         loading={events.isPending}
         rowActionLabel={() => t('eventsPage.viewDetails')}
-        viewportOffset={24}
         pagination={{
           page: events.data?.page ?? page,
           pageSize,

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import type { AIAssistantWorkspaceLocation } from './runtime-context'
 import type { Project } from '@/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '@/api'
 import { useSession } from '@/app/session-context'
@@ -156,16 +157,19 @@ export function useWorkspaceContextDisplay(location: AIAssistantWorkspaceLocatio
   const projectId = projectMatch?.[1] ?? ''
   const appId = appMatch?.[2] ?? ''
 
+  const fetchProject = useCallback(() => api.getProject(projectId), [projectId])
+  const fetchApplication = useCallback(() => api.getApplication(projectId, appId), [projectId, appId])
+
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
-    queryFn: () => api.getProject(projectId),
+    queryFn: fetchProject,
     enabled: Boolean(user && projectId),
     retry: false,
     staleTime: 60_000,
   })
   const applicationQuery = useQuery({
     queryKey: ['application', projectId, appId],
-    queryFn: () => api.getApplication(projectId, appId),
+    queryFn: fetchApplication,
     enabled: Boolean(user && projectId && appId),
     retry: false,
     staleTime: 60_000,

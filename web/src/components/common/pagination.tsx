@@ -114,10 +114,11 @@ export function PaginationController({
         aria-current={page === effectivePage ? 'page' : undefined}
         aria-label={t('pagination.goToPage', { page })}
         className={cn(
-          'h-9 min-w-9 rounded-md px-3 text-sm',
-          page === effectivePage && 'border-theme-emphasis/35 bg-theme-emphasis/12 text-foreground shadow-none hover:bg-theme-emphasis/18 hover:text-foreground',
+          'h-8 min-w-8 rounded-control px-2.5 text-[13px] tabular-nums',
+          page === effectivePage && 'border-primary-border bg-primary-subtle/80 text-primary-text shadow-none hover:bg-primary-subtle hover:text-primary-text',
         )}
         isActive={page === effectivePage}
+        size="sm"
         tabIndex={disabled ? -1 : 0}
         onClick={(event) => {
           event.preventDefault()
@@ -133,9 +134,9 @@ export function PaginationController({
   const nextDisabled = disabled || effectivePage === totalPages
 
   return (
-    <div className={cn('flex flex-wrap items-center justify-center gap-3', className)} {...rest}>
+    <div className={cn('flex flex-wrap items-center justify-center gap-2.5', className)} {...rest}>
       {onPageSizeChange && (
-        <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <label className="whitespace-nowrap" htmlFor={pageSizeSelectId}>{t('pagination.pageSize')}</label>
           <Select
             disabled={disabled}
@@ -150,13 +151,14 @@ export function PaginationController({
             <SelectTrigger
               id={pageSizeSelectId}
               aria-label={t('pagination.pageSizeAria')}
-              className="h-9 w-24 bg-surface px-3 text-sm"
+              className="h-8 w-22 bg-surface px-2.5 text-[13px] tabular-nums"
+              size="sm"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {normalizedPageSizeOptions.map(option => (
-                <SelectItem key={option} value={String(option)}>
+                <SelectItem key={option} className="tabular-nums" value={String(option)}>
                   {option}
                 </SelectItem>
               ))}
@@ -165,11 +167,12 @@ export function PaginationController({
         </div>
       )}
       <Pagination className="mx-0 w-auto">
-        <PaginationContent className="select-none gap-2">
+        <PaginationContent className="select-none gap-1">
           <PaginationItem>
             <PaginationPrevious
               aria-disabled={previousDisabled}
-              className={cn('h-9 whitespace-nowrap text-sm text-foreground/70 hover:text-primary-text', previousDisabled && 'pointer-events-none text-muted-foreground opacity-60')}
+              className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', previousDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
+              size="sm"
               tabIndex={previousDisabled ? -1 : 0}
               onClick={(event) => {
                 event.preventDefault()
@@ -188,7 +191,7 @@ export function PaginationController({
               {pages.start > 3
                 ? (
                     <PaginationItem>
-                      <PaginationEllipsis />
+                      <PaginationEllipsis className="size-8" />
                     </PaginationItem>
                   )
                 : renderPage(2)}
@@ -198,7 +201,7 @@ export function PaginationController({
               {pages.end < totalPages - 2
                 ? (
                     <PaginationItem>
-                      <PaginationEllipsis />
+                      <PaginationEllipsis className="size-8" />
                     </PaginationItem>
                   )
                 : renderPage(totalPages - 1)}
@@ -209,7 +212,8 @@ export function PaginationController({
           <PaginationItem>
             <PaginationNext
               aria-disabled={nextDisabled}
-              className={cn('h-9 whitespace-nowrap text-sm text-foreground/70 hover:text-primary-text', nextDisabled && 'pointer-events-none text-muted-foreground opacity-60')}
+              className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', nextDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
+              size="sm"
               tabIndex={nextDisabled ? -1 : 0}
               onClick={(event) => {
                 event.preventDefault()

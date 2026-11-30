@@ -69,7 +69,7 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
             <SheetTitle>{summary ? toolDisplayName(t, summary.operationId) : t('operationsDashboardPage.toolDetail.titleFallback')}</SheetTitle>
             <SheetDescription>{t('operationsDashboardPage.toolDetail.description', { range: t(`operationsDashboardPage.timeRange.${range}`) })}</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-auto p-6">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-6">
             {summary && (
               <div className="grid gap-6">
                 <MetricGroup className="grid-cols-2 @lg/metric-group:grid-cols-5 @4xl/metric-group:grid-cols-5">

@@ -16,18 +16,19 @@
 }
 
 :root {
-  --background: 213 44% 95%;
-  --foreground: 214 29% 11%;
-  --muted: 213 35% 94%;
-  --muted-foreground: 213 10% 40%;
+  /* Kumo UI 纯净无彩色中性灰底座（消除原 213° 蓝灰偏色，衬托各品牌色） */
+  --background: 0 0% 94.8%;
+  --foreground: 240 6% 10%;
+  --muted: 0 0% 96.1%;
+  --muted-foreground: 0 0% 42%;
   --surface: 0 0% 100%;
-  --surface-base: 216 56% 98%;
+  --surface-base: 0 0% 98.4%;
   --surface-raised: 0 0% 100%;
-  --surface-subtle: 213 45% 97%;
-  --surface-inset: 213 35% 94%;
-  --border: 210 19% 88%;
-  --input: 212 17% 85%;
-  /* 状态色取自 Radix 色阶：11 阶文字、3 阶浅底、7 阶边框、9/10 阶实心（圆点、进度条）；暗色由 Radix .dark 自动切换。 */
+  --surface-subtle: 0 0% 97.4%;
+  --surface-inset: 0 0% 94.8%;
+  --border: 0 0% 89.8%;
+  --input: 0 0% 83.1%;
+  /* 状态色：成功/警告/危险取自 Radix 色阶，信息态对齐 Kumo 260° 钴蓝 */
   --status-success: var(--green-11);
   --status-success-subtle: var(--green-3);
   --status-success-border: var(--green-7);
@@ -39,12 +40,19 @@
   --status-danger-subtle: var(--red-3);
   --status-danger-border: var(--red-7);
   --status-danger-solid: var(--red-9);
-  --status-info: var(--blue-11);
-  --status-info-subtle: var(--blue-3);
-  --status-info-border: var(--blue-7);
-  --status-info-solid: var(--blue-9);
-  --separator-strong: color-mix(in oklab, hsl(var(--border)) 82%, hsl(var(--foreground)) 18%);
-  --separator-subtle: color-mix(in oklab, hsl(var(--border)) 48%, hsl(var(--surface)) 52%);
+  --status-info: oklch(42.4% 0.199 265.638);
+  --status-info-subtle: oklch(95.5% 0.024 258);
+  --status-info-border: oklch(82% 0.1 259);
+  --status-info-solid: oklch(57.72% 0.2324 260);
+  --separator-strong: color-mix(in oklab, hsl(var(--border)) 80%, hsl(var(--foreground)) 20%);
+  --separator-subtle: color-mix(in oklab, hsl(var(--border)) 52%, hsl(var(--surface)) 48%);
+  --kumo-button-shadow-drop: oklch(0% 0 0 / 0.08);
+  --kumo-button-line: oklch(14.5% 0 0 / 0.1);
+  --kumo-button-line-hover: oklch(14.5% 0 0 / 0.18);
+  --kumo-table-base: hsl(var(--surface));
+  --kumo-table-elevated: hsl(var(--surface-subtle));
+  --kumo-table-tint: hsl(var(--muted));
+  --kumo-table-hairline: oklch(93.5% 0 0);
   --workspace-background: hsl(var(--surface-base));
   --theme-selection-surface: hsl(var(--muted));
   --theme-navigation: var(--primary);
@@ -86,19 +94,30 @@
   --topology-cat-infra: #9aa3b2;
   --terminal-background: #0b1016;
   --terminal-border: #252e3a;
-  --background: 210 36% 6%;
-  --foreground: 213 24% 91%;
-  --muted: 212 16% 15%;
-  --muted-foreground: 214 8% 63%;
-  --surface: 210 20% 12%;
-  --surface-base: 210 26% 9%;
-  --surface-raised: 210 20% 12%;
-  --surface-subtle: 210 20% 10%;
-  --surface-inset: 210 30% 7%;
-  --border: 210 14% 19%;
-  --input: 210 12% 23%;
-  --separator-strong: color-mix(in oklab, hsl(var(--border)) 78%, hsl(var(--foreground)) 22%);
-  --separator-subtle: color-mix(in oklab, hsl(var(--border)) 52%, hsl(var(--surface)) 48%);
+  --background: 0 0% 3.9%;
+  --foreground: 0 0% 96.1%;
+  --muted: 0 0% 14.9%;
+  --muted-foreground: 0 0% 63%;
+  --surface: 0 0% 10.5%;
+  --surface-base: 0 0% 6.5%;
+  --surface-raised: 0 0% 12.2%;
+  --surface-subtle: 0 0% 8.5%;
+  --surface-inset: 0 0% 5.2%;
+  --border: 0 0% 19.9%;
+  --input: 0 0% 25%;
+  --status-info: oklch(70.7% 0.165 254.624);
+  --status-info-subtle: oklch(25.5% 0.062 262);
+  --status-info-border: oklch(40% 0.145 262);
+  --status-info-solid: oklch(54.6% 0.245 262.881);
+  --separator-strong: color-mix(in oklab, hsl(var(--border)) 76%, hsl(var(--foreground)) 24%);
+  --separator-subtle: color-mix(in oklab, hsl(var(--border)) 54%, hsl(var(--surface)) 46%);
+  --kumo-button-shadow-drop: oklch(0% 0 0 / 0.3);
+  --kumo-button-line: oklch(32% 0 0);
+  --kumo-button-line-hover: oklch(38% 0 0);
+  --kumo-table-base: hsl(var(--surface));
+  --kumo-table-elevated: oklch(19.5% 0 0);
+  --kumo-table-tint: hsl(var(--muted));
+  --kumo-table-hairline: oklch(26.9% 0 0);
   --danger: 4 91% 69%;
 }
 
@@ -196,6 +215,59 @@ body {
 
 .luna-devops-code-editor .cm-line {
   white-space: pre;
+}
+
+/* Kumo UI button emphasis tokens (adapted from @cloudflare/kumo button.tsx getEmphasisStyle, bound to dynamic theme variables) */
+.kumo-btn-primary {
+  --kumo-button-emphasis-token: var(--primary);
+}
+
+.kumo-btn-destructive {
+  --kumo-button-emphasis-token: var(--status-danger-solid);
+}
+
+.kumo-btn-emphasis {
+  --kumo-button-emphasis-ring: color-mix(in oklch, var(--kumo-button-emphasis-token), black 10%);
+  --kumo-button-emphasis-bg: color-mix(in oklch, var(--kumo-button-emphasis-token), white 30%);
+  --kumo-button-emphasis-gradient-start: color-mix(in oklch, var(--kumo-button-emphasis-token), white 15%);
+  --kumo-button-emphasis-gradient-end: var(--kumo-button-emphasis-token);
+}
+
+@media (forced-colors: active) {
+  [data-slot="button"]:focus-visible,
+  [data-slot="alert-dialog-action"]:focus-visible,
+  [data-slot="alert-dialog-cancel"]:focus-visible {
+    outline: 2px solid ButtonText;
+    outline-offset: 2px;
+  }
+}
+
+/* Kumo UI Table: compositor-native sticky header & framed corner rounding */
+[data-slot="table-frame"][data-framed] [data-slot="table-header"]:not([data-stuck]) > tr:first-child > th:first-child {
+  border-top-left-radius: calc(var(--radius-control) - 1px);
+}
+
+[data-slot="table-frame"][data-framed] [data-slot="table-header"]:not([data-stuck]) > tr:first-child > th:last-child {
+  border-top-right-radius: calc(var(--radius-control) - 1px);
+}
+
+[data-slot="table-frame"][data-framed]:not([data-overflow-x]):not(:has(> [data-slot="table-frame-footer"])) [data-slot="table-body"] > tr:last-child > td:first-child {
+  border-bottom-left-radius: calc(var(--radius-control) - 1px);
+}
+
+[data-slot="table-frame"][data-framed]:not([data-overflow-x]):not(:has(> [data-slot="table-frame-footer"])) [data-slot="table-body"] > tr:last-child > td:last-child {
+  border-bottom-right-radius: calc(var(--radius-control) - 1px);
+}
+
+[data-slot="table-header"][data-stuck] > tr > th::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(to bottom, var(--kumo-button-shadow-drop), transparent);
 }
 
 [data-sonner-toaster] {

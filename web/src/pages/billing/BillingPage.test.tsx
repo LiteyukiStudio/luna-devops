@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18next from '@/i18n'
 import { BillingPage } from './BillingPage'
 
@@ -107,6 +107,8 @@ function timeseriesFixture(granularity: 'hour' | 'day' | 'month' = 'day'): Billi
 
 describe('billing page spend chart integration', () => {
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-24T12:00:00.000Z'))
     vi.clearAllMocks()
     window.sessionStorage.clear()
     await i18next.changeLanguage('en-US')
@@ -129,6 +131,10 @@ describe('billing page spend chart integration', () => {
     })
     mocks.listBillingDeploymentSpend.mockResolvedValue(emptyPage())
     mocks.listBillingLedgerEntries.mockResolvedValue(emptyPage())
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('switches granularity and chart view and drills down into a focused time bucket', async () => {

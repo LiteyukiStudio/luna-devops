@@ -74,11 +74,11 @@ function AlertDialogDescription({ className, ...props }: ComponentProps<typeof A
 }
 
 function AlertDialogAction({ className, size, variant, ...props }: AlertDialogButtonProps<typeof AlertDialogPrimitive.Action>) {
-  return <AlertDialogPrimitive.Action className={cn(buttonVariants({ size, variant }), className)} data-slot="alert-dialog-action" {...props} />
+  return <AlertDialogPrimitive.Action className={cn(buttonVariants({ size, variant }), className)} data-slot="alert-dialog-action" data-variant={variant ?? 'default'} {...props} />
 }
 
 function AlertDialogCancel({ className, size, variant = 'outline', ...props }: AlertDialogButtonProps<typeof AlertDialogPrimitive.Cancel>) {
-  return <AlertDialogPrimitive.Cancel className={cn(buttonVariants({ size, variant }), className)} data-slot="alert-dialog-cancel" {...props} />
+  return <AlertDialogPrimitive.Cancel className={cn(buttonVariants({ size, variant }), className)} data-slot="alert-dialog-cancel" data-variant={variant} {...props} />
 }
 
 export {

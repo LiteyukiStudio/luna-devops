@@ -167,6 +167,40 @@ function buildOption(block: ChartBlock, _themeVersion: number): CompactChartOpti
   }
 }
 
+let chartColorProbeCtx: CanvasRenderingContext2D | null | undefined
+
+function normalizeChartColor(color: string, fallback: string) {
+  if (/^(?:#|rgba?\(|hsla?\()/i.test(color))
+    return color
+  if (typeof document === 'undefined')
+    return fallback
+  if (chartColorProbeCtx === undefined) {
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1
+      canvas.height = 1
+      chartColorProbeCtx = canvas.getContext('2d', { willReadFrequently: true })
+    }
+    catch {
+      chartColorProbeCtx = null
+    }
+  }
+  if (!chartColorProbeCtx)
+    return fallback
+  try {
+    chartColorProbeCtx.clearRect(0, 0, 1, 1)
+    chartColorProbeCtx.fillStyle = color
+    chartColorProbeCtx.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = chartColorProbeCtx.getImageData(0, 0, 1, 1).data
+    if (a === 0)
+      return fallback
+    return a < 255 ? `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})` : `rgb(${r}, ${g}, ${b})`
+  }
+  catch {
+    return fallback
+  }
+}
+
 function chartThemeColor(styles: CSSStyleDeclaration, variable: string, fallback: string) {
   const value = styles.getPropertyValue(variable).trim()
   if (!value || value.startsWith('var('))
@@ -174,5 +208,5 @@ function chartThemeColor(styles: CSSStyleDeclaration, variable: string, fallback
   const hslParts = value.split(/\s+/)
   if (hslParts.length === 3 && hslParts[1]?.endsWith('%') && hslParts[2]?.endsWith('%'))
     return `hsl(${hslParts[0]}, ${hslParts[1]}, ${hslParts[2]})`
-  return value
+  return normalizeChartColor(value, fallback)
 }

@@ -3,10 +3,20 @@ import { MoreHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableCheckCell,
+  TableCheckHead,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { TableFrame } from '@/components/ui/table-frame'
+import { findTableVerticalScrollParent } from '@/components/ui/table-scroll'
 import { cn } from '@/lib/utils'
 import { EmptyState } from './empty-state'
 import { ErrorState } from './error-state'
@@ -52,18 +62,6 @@ interface DataListProps<T> {
     retrying?: boolean
   }
   loading?: boolean
-  /**
-   * 是否启用视口内固定高度滚动模式。
-   * 启用后桌面端应用 `md:h-[calc(100dvh-...)]`，由内部 ScrollArea 承担纵向与横向滚动、吸顶表头与固定底部分页；
-   * 默认 false 时不限制列表最大高度，内容自然展开并由外层页面或抽屉容器统一纵向滚动，仅保留横向滚动。
-   */
-  constrainedHeight?: boolean
-  /**
-   * 仅在 `constrainedHeight` 为 `true` 时生效：列表相对视口的纵向偏移（rem），用于计算桌面端固定高度。
-   * 默认 15rem 适用于列表上方只有紧凑工具栏的页面；当列表上方存在筛选卡片或指标区等较高内容时，
-   * 传入更大的偏移，避免列表底部与分页超出视口。
-   */
-  viewportOffset?: 15 | 20 | 24 | 28
   search?: {
     value: string
     placeholder: string
@@ -91,26 +89,6 @@ interface DataListProps<T> {
   }
   onRowClick?: (item: T) => void
   rowActionLabel?: (item: T) => string
-}
-
-// Tailwind v4 只扫描源码中的字面量类名，预定义 constrainedHeight 模式可选的视口固定高度，避免动态拼接失效。
-const viewportOffsetFixedClass: Record<number, string> = {
-  15: 'md:h-[calc(100dvh-15rem)]',
-  20: 'md:h-[calc(100dvh-20rem)]',
-  24: 'md:h-[calc(100dvh-24rem)]',
-  28: 'md:h-[calc(100dvh-28rem)]',
-}
-
-function stickyColumnClass(sticky: DataListColumn<unknown>['sticky'], surface: 'header' | 'cell') {
-  if (!sticky)
-    return undefined
-
-  return cn(
-    'sticky',
-    surface === 'cell' && (sticky === 'right' ? 'right-0 border-l-0' : 'left-0 border-r-0'),
-    surface === 'header' && (sticky === 'right' ? 'right-0' : 'left-0'),
-    surface === 'header' ? 'z-30 [background:var(--data-list-header-surface)]' : 'z-20 bg-card group-hover:[background:var(--data-list-row-hover)]',
-  )
 }
 
 const columnWidthProfiles: Record<DataListColumnWidth, { max?: number, min: number }> = {
@@ -226,10 +204,9 @@ function MobileActionMenu({ children, label }: { children: ReactNode, label: str
 }
 
 /**
- * 管理台列表和表格的统一展示组件。
- * 用于资源列表、用户列表、凭据列表等需要列、空状态和分页的场景；布局型页面或少量指标卡片不应套用它。
- * 列宽采用“内容自适应 + 画像上限”策略：浏览器先按每列最宽内容分配宽度，未填满容器时由 min-w-full 均摊剩余空间；
- * 超过容器时按列画像限制最大宽度，让次要列先收缩，主列保留更高的最小宽度；操作列在桌面按内容撑开，移动端统一收进溢出菜单。
+ * 管理台列表和表格的统一展示组件（基于 Kumo UI Table 规范）。
+ * 纵向按每页条数自然展开并由外层页面/抽屉统一滚动，滚动经过表格顶部时表头自动吸顶；
+ * 横向支持平滑滚动与左右固定列渐变羽化。
  */
 export function DataList<T>({
   items,
@@ -245,9 +222,7 @@ export function DataList<T>({
   emptyMode = 'actionable',
   error,
   loading = false,
-  constrainedHeight = false,
   framed = true,
-  viewportOffset = 15,
   search,
   selection,
   pagination,
@@ -256,6 +231,7 @@ export function DataList<T>({
 }: DataListProps<T>) {
   const { t } = useTranslation()
   const rootRef = useRef<HTMLDivElement>(null)
+  const previousPageRef = useRef<number | undefined>(pagination?.page)
   const collapseMobileActions = useSyncExternalStore(
     subscribeMobileActionViewport,
     mobileActionViewportSnapshot,
@@ -270,11 +246,30 @@ export function DataList<T>({
   const hasToolsLead = Boolean(title || (selection && selection.selectedKeys.length > 0))
   const allRowsSelected = selectableRowKeys.length > 0 && selectableRowKeys.every(key => selectedKeySet.has(key))
   const someRowsSelected = selectableRowKeys.some(key => selectedKeySet.has(key))
+
   useEffect(() => {
-    const viewport = rootRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
-    if (viewport)
-      viewport.scrollTop = 0
+    const currentPage = pagination?.page
+    const previousPage = previousPageRef.current
+    previousPageRef.current = currentPage
+    if (currentPage === undefined || previousPage === undefined || currentPage === previousPage)
+      return
+
+    const rootEl = rootRef.current
+    if (!rootEl)
+      return
+    const scrollParent = findTableVerticalScrollParent(rootEl)
+    if (scrollParent !== window) {
+      const scrollEl = scrollParent as HTMLElement
+      const rootRect = rootEl.getBoundingClientRect()
+      const parentRect = scrollEl.getBoundingClientRect()
+      if (rootRect.top < parentRect.top)
+        scrollEl.scrollTop = Math.max(0, scrollEl.scrollTop + rootRect.top - parentRect.top - 12)
+    }
+    else if (rootEl.getBoundingClientRect().top < 0) {
+      window.scrollTo({ top: Math.max(0, window.scrollY + rootEl.getBoundingClientRect().top - 12) })
+    }
   }, [pagination?.page])
+
   const updateRowSelection = (key: string, selected: boolean) => {
     if (!selection)
       return
@@ -298,7 +293,7 @@ export function DataList<T>({
     selection.onSelectionChange([...next])
   }
   const activateRow = (item: T, target: EventTarget | null) => {
-    if (!onRowClick || !(target instanceof Element) || target.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"]'))
+    if (!onRowClick || !(target instanceof Element) || target.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]'))
       return
     onRowClick(item)
   }
@@ -310,9 +305,9 @@ export function DataList<T>({
   }
   const tableFooter = pagination && pagination.total > 0 && !loading && !error
     ? (
-        <div className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
+        <div className="px-3 py-2.5 text-[13px] text-muted-foreground sm:px-4">
           <div className="flex flex-col items-stretch gap-3 @lg/data-list:flex-row @lg/data-list:items-center @lg/data-list:justify-between">
-            <span>{pagination.pageInfoLabel}</span>
+            <span className="tabular-nums">{pagination.pageInfoLabel}</span>
             <PaginationController
               className="w-full justify-between @lg/data-list:w-auto @lg/data-list:justify-center"
               hideOnSinglePage
@@ -329,15 +324,10 @@ export function DataList<T>({
       )
     : undefined
 
-  const offsetFixedClass = viewportOffsetFixedClass[viewportOffset] ?? viewportOffsetFixedClass[15]
   return (
     <div
       ref={rootRef}
-      className={cn(
-        // 列表自身是尺寸容器：工具区堆叠/并排与窄屏隐藏列按列表实际宽度（@…/data-list:）响应，在页面、分栏和 Sheet 中一致
-        '@container/data-list flex w-full min-w-0 max-w-full flex-col',
-        constrainedHeight && offsetFixedClass,
-      )}
+      className="@container/data-list flex w-full min-w-0 max-w-full flex-col"
       data-slot="data-list"
     >
       {hasTools && (
@@ -354,7 +344,7 @@ export function DataList<T>({
             <div className="min-w-0" data-slot="data-list-tools-lead">
               {title && <h2 className="text-base font-semibold">{title}</h2>}
               {selection && selection.selectedKeys.length > 0 && (
-                <p className="mt-1 text-xs text-muted-foreground">{selection.selectedLabel}</p>
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">{selection.selectedLabel}</p>
               )}
             </div>
           )}
@@ -389,13 +379,11 @@ export function DataList<T>({
       <TableFrame
         className={cn(
           'w-full',
-          constrainedHeight && 'min-h-0 flex-1',
           !hasTools ? 'mt-group' : 'peer-has-[>[data-slot=data-list-tools-controls]:only-child:empty]/tools:mt-group',
         )}
         footer={tableFooter}
         framed={framed}
-        scrollAreaClassName={constrainedHeight ? 'h-full' : undefined}
-        scrollbars={constrainedHeight ? 'both' : 'horizontal'}
+        scrollbars="horizontal"
         scrollType="auto"
       >
         {loading
@@ -418,63 +406,60 @@ export function DataList<T>({
                   />
                 )
               : (
-                  <table className="w-max min-w-full table-auto bg-transparent caption-bottom text-sm" data-slot="data-list-table">
-                    <thead className="sticky top-0 z-10 [background:var(--data-list-header-surface)]">
+                  <Table data-slot="data-list-table">
+                    <TableHeader sticky variant="compact">
                       <tr>
                         {selectable && (
-                          <th className="h-10 w-10 border-b border-border px-3 py-2 text-left align-middle text-sm font-medium whitespace-nowrap text-foreground sm:px-4">
-                            <Checkbox
-                              aria-label={selection?.selectAllLabel}
-                              checked={someRowsSelected && !allRowsSelected ? 'indeterminate' : allRowsSelected}
-                              disabled={selectableRowKeys.length === 0}
-                              onCheckedChange={checked => updateAllRowsSelection(checked === true)}
-                            />
-                          </th>
+                          <TableCheckHead
+                            checked={allRowsSelected}
+                            disabled={selectableRowKeys.length === 0}
+                            indeterminate={someRowsSelected && !allRowsSelected}
+                            label={selection?.selectAllLabel}
+                            onCheckedChange={updateAllRowsSelection}
+                          />
                         )}
                         {columns.map(column => (
-                          <th
+                          <TableHead
                             key={column.key}
                             className={cn(
                               column.className,
-                              'h-10 border-b border-border px-3 py-2 text-left align-middle text-sm font-medium whitespace-nowrap text-foreground sm:px-4',
-                              stickyColumnClass(column.sticky, 'header'),
                               column.headerClassName,
                               column.mobile === 'hidden' && 'hidden @xl/data-list:table-cell',
                               columnCellClassName(column as DataListColumn<unknown>),
                             )}
+                            sticky={column.sticky}
                           >
                             <div className={columnContentClassName(column as DataListColumn<unknown>, 'header')} style={columnWidthStyle(column as DataListColumn<unknown>)}>
                               {column.header}
                             </div>
-                          </th>
+                          </TableHead>
                         ))}
                       </tr>
-                    </thead>
-                    <tbody className="bg-card">
+                    </TableHeader>
+                    <TableBody>
                       {items.map((item) => {
                         const itemKey = rowKey(item)
                         const rowSelectable = selection?.isRowSelectable?.(item) ?? true
+                        const isSelected = selectedKeySet.has(itemKey)
                         return (
-                          <tr
+                          <TableRow
                             key={itemKey}
                             aria-label={rowActionLabel?.(item)}
                             className={cn(
-                              'group border-b border-border last:border-b-0 transition-colors hover:[&>td]:[background:var(--data-list-row-hover)] [&>td]:transition-colors',
                               onRowClick && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                             )}
                             tabIndex={onRowClick ? 0 : undefined}
+                            variant={isSelected ? 'selected' : 'default'}
                             onClick={event => activateRow(item, event.target)}
                             onKeyDown={event => activateRowFromKeyboard(event, item)}
                           >
                             {selectable && (
-                              <td className="w-10 px-3 py-2.5 align-middle sm:px-4">
-                                <Checkbox
-                                  aria-label={selection?.selectRowLabel(item)}
-                                  checked={selectedKeySet.has(itemKey)}
-                                  disabled={!rowSelectable}
-                                  onCheckedChange={checked => updateRowSelection(itemKey, checked === true)}
-                                />
-                              </td>
+                              <TableCheckCell
+                                checked={isSelected}
+                                disabled={!rowSelectable}
+                                label={selection?.selectRowLabel(item)}
+                                onCheckedChange={checked => updateRowSelection(itemKey, checked)}
+                              />
                             )}
                             {columns.map((column) => {
                               const content = column.render(item)
@@ -482,30 +467,29 @@ export function DataList<T>({
                                 && inferredColumnWidth(column as DataListColumn<unknown>) === 'actions'
                                 && column.mobileActions !== 'inline'
                               return (
-                                <td
+                                <TableCell
                                   key={column.key}
                                   className={cn(
                                     column.className,
-                                    'px-3 py-2.5 align-middle sm:px-4',
-                                    stickyColumnClass(column.sticky, 'cell'),
                                     column.cellClassName,
                                     column.mobile === 'hidden' && 'hidden @xl/data-list:table-cell',
                                     columnCellClassName(column as DataListColumn<unknown>),
                                   )}
+                                  sticky={column.sticky}
                                 >
                                   <div className={columnContentClassName(column as DataListColumn<unknown>, 'cell')} style={columnWidthStyle(column as DataListColumn<unknown>)}>
                                     {collapseActions
                                       ? <MobileActionMenu label={t('common.actions')}>{content}</MobileActionMenu>
                                       : content}
                                   </div>
-                                </td>
+                                </TableCell>
                               )
                             })}
-                          </tr>
+                          </TableRow>
                         )
                       })}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 )}
       </TableFrame>
     </div>

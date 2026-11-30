@@ -76,7 +76,7 @@ function BrandColorOption({ checked, id, label, preset, value }: {
           >
             <span
               className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-border/70"
-              style={{ background: `var(--${preset}-9)` }}
+              style={{ background: preset === 'blue' ? 'var(--brand-swatch-blue, var(--blue-9))' : `var(--${preset}-9)` }}
             >
               <span className={cn(
                 'relative z-10 flex size-5 items-center justify-center rounded-full bg-surface text-foreground transition-opacity',

@@ -171,7 +171,7 @@ export function useQueryCacheInsightRevision(queryClient: QueryClient, enabled: 
           scheduleBump()
         return
       }
-      if (event.type === 'removed' || event.type === 'observerAdded' || event.type === 'observerRemoved' || event.type === 'observerOptionsUpdated') {
+      if (event.type === 'removed') {
         scheduleBump()
         return
       }
