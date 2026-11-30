@@ -434,4 +434,44 @@ describe('ai assistant composer keyboard submission', () => {
     expect(screen.queryByText(i18next.t('aiAssistant.modelUnavailable'))).not.toBeInTheDocument()
     expect(screen.queryByLabelText(i18next.t('aiAssistant.contextUsageUnavailable'))).not.toBeInTheDocument()
   })
+
+  it('uses high-contrast primary foreground arrow when enabled, keeps primary surface while sending, and avoids double-dimming when disabled across window and page surfaces', () => {
+    const baseProps = {
+      activeRun: false,
+      canceling: false,
+      canCancel: false,
+      inputRef: createRef<HTMLTextAreaElement>(),
+      models: [{ id: 'aimod_test', name: 'Test model', maxContextTokens: 128_000, maxOutputTokens: 16_000 }],
+      selectedModelId: 'aimod_test',
+      sending: false,
+      submitting: false,
+      waitingInput: false,
+      onCancel: vi.fn(),
+      onDraftChange: vi.fn(),
+      onSubmit: vi.fn(),
+    }
+
+    const { container, rerender } = render(<AIAssistantComposer {...baseProps} draft="" surface="window" />)
+    const windowButton = screen.getByRole('button', { name: i18next.t('aiAssistant.send') })
+    expect(windowButton).toBeDisabled()
+    expect(windowButton).toHaveAttribute('data-idle-disabled', '')
+    expect(windowButton).toHaveClass('disabled:bg-none', 'disabled:bg-muted', 'disabled:opacity-100')
+
+    rerender(<AIAssistantComposer {...baseProps} draft="你好" surface="window" />)
+    expect(windowButton).toBeEnabled()
+    expect(windowButton).not.toHaveAttribute('data-idle-disabled')
+    expect(windowButton).toHaveClass('kumo-btn-primary', 'text-primary-foreground')
+
+    rerender(<AIAssistantComposer {...baseProps} draft="你好" sending surface="window" />)
+    expect(windowButton).toBeDisabled()
+    expect(windowButton).not.toHaveAttribute('data-idle-disabled')
+    expect(windowButton).not.toHaveClass('disabled:bg-none')
+
+    rerender(<AIAssistantComposer {...baseProps} draft="" surface="page" />)
+    const pageButton = screen.getByRole('button', { name: i18next.t('aiAssistant.send') })
+    const pageVisual = container.querySelector('[data-ai-composer-submit-visual]')
+    expect(pageButton).toBeDisabled()
+    expect(pageButton).toHaveClass('disabled:opacity-100', 'active:bg-transparent')
+    expect(pageVisual).toHaveClass('kumo-btn-primary', 'text-primary-foreground', 'group-disabled:bg-none', 'group-disabled:bg-muted')
+  })
 })

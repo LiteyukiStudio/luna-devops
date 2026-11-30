@@ -46,9 +46,13 @@ export function InboxTrigger() {
     return (
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>{button}</SheetTrigger>
-        <SheetContent className="flex w-[min(92vw,26rem)] max-w-none flex-col gap-0 overflow-hidden p-0" side="right">
+        <SheetContent
+          className="flex w-[min(92vw,26rem)] max-w-none flex-col gap-0 overflow-hidden p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+          closeClassName="right-[calc(0.625rem+env(safe-area-inset-right))] top-[calc(0.375rem+env(safe-area-inset-top))]"
+          side="right"
+        >
           <SheetTitle className="sr-only">{t('inbox.title')}</SheetTitle>
-          <SheetDescription className="sr-only">{t('inbox.title')}</SheetDescription>
+          <SheetDescription className="sr-only">{t('inbox.empty.description')}</SheetDescription>
           <InboxPanel inSheet onClose={() => setOpen(false)} />
         </SheetContent>
       </Sheet>

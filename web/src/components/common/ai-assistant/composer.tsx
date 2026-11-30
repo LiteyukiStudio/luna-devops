@@ -20,6 +20,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { UsageRing } from '@/components/common/usage-ring'
 import { Button } from '@/components/ui/button'
+import { kumoPrimaryGroupVisualClassName } from '@/components/ui/button-variants'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -251,7 +252,7 @@ export function AIAssistantComposer({
   return (
     <footer
       className={page
-        ? 'relative z-10 shrink-0 bg-gradient-to-t from-surface via-surface/92 to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-1.5'
+        ? 'relative z-10 shrink-0 bg-gradient-to-t from-surface via-surface/92 to-transparent pb-[max(0.75rem,var(--ai-safe-bottom,env(safe-area-inset-bottom)))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-1.5'
         : 'relative z-10 shrink-0 bg-gradient-to-t from-surface via-surface/92 to-transparent px-3 pb-2.5 pt-1.5'}
       data-ai-assistant-surface={surface}
     >
@@ -297,8 +298,8 @@ export function AIAssistantComposer({
               aria-invalid={inputTooLarge}
               aria-label={t('aiAssistant.inputLabel')}
               className={page
-                ? 'min-h-12 max-h-40 w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-2.5 pb-1 !text-base leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed sm:!text-[14px]'
-                : 'min-h-11 max-h-36 w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-2.5 pb-1 !text-base leading-5.5 outline-none [field-sizing:content] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed sm:!text-[13.5px]'}
+                ? 'min-h-12 max-h-40 w-full resize-none overflow-y-auto overscroll-y-contain bg-transparent px-3.5 pt-2.5 pb-1 !text-base leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed sm:!text-[14px]'
+                : 'min-h-11 max-h-36 w-full resize-none overflow-y-auto overscroll-y-contain bg-transparent px-3.5 pt-2.5 pb-1 !text-base leading-5.5 outline-none [field-sizing:content] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed sm:!text-[13.5px]'}
               disabled={busy}
               placeholder={waitingInput ? t('aiAssistant.inputRequired') : waitingExternal ? t('aiAssistant.inputWaitingExternal') : activeRun ? t('aiAssistant.inputRunning') : t('aiAssistant.inputPlaceholder')}
               rows={1}
@@ -474,7 +475,7 @@ export function AIAssistantComposer({
                   ? (
                       <Button
                         aria-label={t('aiAssistant.stop')}
-                        className={page ? 'group size-11 shrink-0 rounded-full p-0 hover:bg-transparent pointer-fine:size-7' : 'size-7 shrink-0 rounded-full border border-border bg-surface text-foreground hover:bg-muted'}
+                        className={page ? 'group size-11 shrink-0 rounded-full p-0 hover:bg-transparent active:bg-transparent disabled:opacity-100 pointer-fine:size-7' : 'size-7 shrink-0 rounded-full border border-border bg-surface text-foreground hover:bg-muted'}
                         disabled={canceling || !canCancel}
                         size="icon"
                         title={t('aiAssistant.stop')}
@@ -483,7 +484,7 @@ export function AIAssistantComposer({
                       >
                         {page
                           ? (
-                              <span className="grid size-7 place-items-center rounded-full border border-border bg-surface text-foreground transition-colors group-hover:bg-muted" data-ai-composer-stop-visual>
+                              <span className="grid size-7 place-items-center rounded-full border border-border bg-surface text-foreground transition-colors group-hover:bg-muted group-disabled:opacity-50" data-ai-composer-stop-visual>
                                 {canceling ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <Square className="size-3 fill-current" />}
                               </span>
                             )
@@ -493,7 +494,13 @@ export function AIAssistantComposer({
                   : (
                       <Button
                         aria-label={waitingInput ? t('aiAssistant.continue') : t('aiAssistant.send')}
-                        className={page ? 'group size-11 shrink-0 rounded-full p-0 hover:bg-transparent pointer-fine:size-7' : 'size-7 shrink-0 rounded-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100'}
+                        className={page
+                          ? 'group size-11 shrink-0 rounded-full p-0 hover:bg-transparent active:bg-transparent disabled:opacity-100 pointer-fine:size-7'
+                          : cn(
+                              'size-7 shrink-0 rounded-full disabled:opacity-100',
+                              !busy && 'disabled:border-border/80 disabled:bg-muted disabled:bg-none disabled:text-muted-foreground disabled:shadow-none',
+                            )}
+                        data-idle-disabled={!submitEnabled && !busy ? '' : undefined}
                         disabled={!submitEnabled}
                         size="icon"
                         title={waitingInput ? t('aiAssistant.continue') : t('aiAssistant.send')}
@@ -502,11 +509,18 @@ export function AIAssistantComposer({
                       >
                         {page
                           ? (
-                              <span className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground transition-colors group-hover:bg-primary-hover group-disabled:bg-muted group-disabled:text-muted-foreground" data-ai-composer-submit-visual>
-                                {busy ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <ArrowUp className="size-3.5" />}
+                              <span
+                                className={cn(
+                                  'grid size-7 place-items-center rounded-full',
+                                  kumoPrimaryGroupVisualClassName,
+                                  !busy && 'group-disabled:border-border/80 group-disabled:bg-muted group-disabled:bg-none group-disabled:text-muted-foreground group-disabled:shadow-none',
+                                )}
+                                data-ai-composer-submit-visual
+                              >
+                                {busy ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <ArrowUp className="size-3.5" strokeWidth={2.25} />}
                               </span>
                             )
-                          : busy ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <ArrowUp className="size-3.5" />}
+                          : busy ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <ArrowUp className="size-3.5" strokeWidth={2.25} />}
                       </Button>
                     )}
               </div>

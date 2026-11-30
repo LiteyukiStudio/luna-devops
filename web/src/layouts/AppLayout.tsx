@@ -35,7 +35,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import {
   Sidebar,
   SidebarContent,
@@ -346,13 +346,13 @@ export function AppLayout() {
     </>
   )
 
-  const renderSidebarContent = (onNavigate?: () => void) => {
+  const renderSidebarContent = (onNavigate?: () => void, inMobileSheet = false) => {
     if (!user)
       return null
 
     return (
       <>
-        <SidebarHeader className="flex h-12 items-center border-b border-border px-2.5">
+        <SidebarHeader className={cn('flex h-12 shrink-0 items-center border-b border-border px-2.5', inMobileSheet && 'pr-12')}>
           <Link
             aria-label={configs['site.title'] || t('appName')}
             className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control px-2 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -364,7 +364,7 @@ export function AppLayout() {
               className="size-6 shrink-0 rounded-control object-contain"
               src={configs['site.logoUrl'] || '/luna-devops-logo.svg'}
             />
-            <span className="min-w-0 truncate text-sm font-semibold">{configs['site.title'] || t('appName')}</span>
+            <span className="min-w-0 truncate text-sm font-semibold leading-5">{configs['site.title'] || t('appName')}</span>
           </Link>
         </SidebarHeader>
         <SidebarContent className="px-2.5 py-3">
@@ -438,9 +438,14 @@ export function AppLayout() {
                 )}
               </AnimatePresence>
               <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-                <SheetContent className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-border bg-surface p-0 sm:max-w-80" side="left">
+                <SheetContent
+                  className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-border bg-surface p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-80"
+                  closeClassName="right-2 top-[calc(0.375rem+env(safe-area-inset-top))]"
+                  side="left"
+                >
                   <SheetTitle className="sr-only">{configs['site.title'] || t('appName')}</SheetTitle>
-                  {renderSidebarContent(() => setMobileSidebarOpen(false))}
+                  <SheetDescription className="sr-only">{t(projectRouteMatch ? 'nav.projectNavigation' : 'nav.workbench')}</SheetDescription>
+                  {renderSidebarContent(() => setMobileSidebarOpen(false), true)}
                 </SheetContent>
               </Sheet>
 

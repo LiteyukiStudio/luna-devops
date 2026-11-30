@@ -53,7 +53,7 @@ export function InboxPanel({ inSheet = false, onClose }: { inSheet?: boolean, on
 
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className={cn('flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-2', inSheet && 'pr-14')}>
+      <div className={cn('flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-2', inSheet && 'h-12 py-0 pr-13')}>
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="truncate text-sm font-semibold">{t('inbox.title')}</h2>
           {unreadCount > 0 && (

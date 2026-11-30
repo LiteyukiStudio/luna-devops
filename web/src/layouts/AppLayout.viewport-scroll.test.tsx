@@ -4,7 +4,7 @@ import type { SessionContextValue } from '@/app/session-context'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { ESLint } from 'eslint'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -118,6 +118,15 @@ describe('viewport and mobile scroll architecture contracts', () => {
     expect(main).not.toBeNull()
     expect(main).toHaveClass('overflow-y-auto', 'overflow-x-hidden', 'overscroll-y-contain')
     expect(screen.getByText('Projects content')).toBeInTheDocument()
+
+    // Mobile sidebar sheet provides accessible title + description and aligns close button with h-12 SidebarHeader + safe-area top
+    fireEvent.click(screen.getByRole('button', { name: i18next.t('nav.openSidebar') }))
+    const sheetDialog = screen.getByRole('dialog')
+    const sheetClose = sheetDialog.querySelector('[data-slot="sheet-close"]')
+    const sheetHeader = sheetDialog.querySelector('[data-slot="sidebar-header"]')
+    expect(sheetDialog).toHaveAccessibleDescription(i18next.t('nav.workbench'))
+    expect(sheetClose).toHaveClass('top-[calc(0.375rem+env(safe-area-inset-top))]', 'right-2', 'size-9')
+    expect(sheetHeader).toHaveClass('h-12', 'pr-12')
   })
 
   it('renders standalone LoginPage and ForbiddenPage with min-h-dvh and natural document scroll (no overflow-hidden)', () => {

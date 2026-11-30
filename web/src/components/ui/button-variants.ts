@@ -1,5 +1,16 @@
 import { cva } from 'class-variance-authority'
 
+/**
+ * Shared Kumo UI primary emphasis surface tokens (`@cloudflare/kumo` button.tsx).
+ * Reused by `buttonVariants` (`variant: "default"`) and composite hit-area wrappers
+ * (such as mobile `AIAssistantComposer`'s 44px touch button housing a 28px visual circle).
+ */
+const kumoPrimaryEmphasisSurface
+  = 'kumo-btn-emphasis kumo-btn-primary border border-(--kumo-button-emphasis-ring) bg-(--kumo-button-emphasis-bg) bg-linear-to-b from-(--kumo-button-emphasis-gradient-start) to-(--kumo-button-emphasis-gradient-end) bg-origin-border text-primary-foreground shadow-[inset_0_1px_0_0_var(--kumo-button-emphasis-bg),0_1px_2px_0_var(--kumo-button-shadow-drop)]'
+
+const kumoPrimaryGroupVisualClassName
+  = `${kumoPrimaryEmphasisSurface} transition-[color,background-color,border-color,box-shadow,--tw-gradient-from] duration-fast group-hover:from-(--kumo-button-emphasis-bg) group-active:from-(--kumo-button-emphasis-gradient-end) group-active:shadow-[inset_0_1px_1px_0_oklch(0%_0_0/0.14)]`
+
 const buttonVariants = cva(
   'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-control text-sm leading-5 font-medium whitespace-nowrap select-none transition-[color,background-color,border-color,box-shadow,--tw-gradient-from] duration-fast outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
   {
@@ -16,7 +27,7 @@ const buttonVariants = cva(
       },
       variant: {
         default:
-          'kumo-btn-emphasis kumo-btn-primary border border-(--kumo-button-emphasis-ring) bg-(--kumo-button-emphasis-bg) bg-linear-to-b from-(--kumo-button-emphasis-gradient-start) to-(--kumo-button-emphasis-gradient-end) bg-origin-border text-primary-foreground shadow-[inset_0_1px_0_0_var(--kumo-button-emphasis-bg),0_1px_2px_0_var(--kumo-button-shadow-drop)] hover:from-(--kumo-button-emphasis-bg) active:from-(--kumo-button-emphasis-gradient-end) active:shadow-[inset_0_1px_1px_0_oklch(0%_0_0/0.14)]',
+          `${kumoPrimaryEmphasisSurface} hover:from-(--kumo-button-emphasis-bg) active:from-(--kumo-button-emphasis-gradient-end) active:shadow-[inset_0_1px_1px_0_oklch(0%_0_0/0.14)]`,
         destructive:
           'kumo-btn-emphasis kumo-btn-destructive border border-(--kumo-button-emphasis-ring) bg-(--kumo-button-emphasis-bg) bg-linear-to-b from-(--kumo-button-emphasis-gradient-start) to-(--kumo-button-emphasis-gradient-end) bg-origin-border text-white shadow-[inset_0_1px_0_0_var(--kumo-button-emphasis-bg),0_1px_2px_0_var(--kumo-button-shadow-drop)] hover:from-(--kumo-button-emphasis-bg) active:from-(--kumo-button-emphasis-gradient-end) active:shadow-[inset_0_1px_1px_0_oklch(0%_0_0/0.16)] focus-visible:ring-danger/35',
         ghost:
@@ -32,4 +43,4 @@ const buttonVariants = cva(
   },
 )
 
-export { buttonVariants }
+export { buttonVariants, kumoPrimaryGroupVisualClassName }

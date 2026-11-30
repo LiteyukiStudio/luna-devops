@@ -284,13 +284,13 @@ export function AIConversationList({
       <div
         ref={viewportRef}
         className={cn(
-          'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none',
+          'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none overscroll-y-contain',
           popover
             ? 'max-h-72 overscroll-contain py-0.5'
             : page
-              ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]'
+              ? 'pb-[max(0.5rem,var(--ai-safe-bottom,env(safe-area-inset-bottom)))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]'
               : 'px-2',
-          !popover && !page && (mobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : 'pb-2'),
+          !popover && !page && (mobile ? 'pb-[max(0.5rem,var(--ai-safe-bottom,env(safe-area-inset-bottom)))]' : 'pb-2'),
         )}
         data-slot="ai-conversation-list"
       >

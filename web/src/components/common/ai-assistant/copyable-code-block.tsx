@@ -53,7 +53,7 @@ export function CopyableCodeBlock({ children, className, dataSlot, language, val
           <Copy />
         </Button>
       </div>
-      <pre className={cn('m-0 max-w-full overflow-auto p-3 font-mono text-xs leading-5 selection:bg-terminal-selection', className)} data-slot={dataSlot}>
+      <pre className={cn('m-0 max-w-full overflow-auto overscroll-contain p-3 font-mono text-xs leading-5 selection:bg-terminal-selection', className)} data-slot={dataSlot}>
         {children}
       </pre>
     </div>

@@ -38,9 +38,13 @@ function SheetOverlay({ className, ...props }: ComponentProps<typeof SheetPrimit
 function SheetContent({
   children,
   className,
+  closeClassName,
+  showCloseButton = true,
   side = 'right',
   ...props
 }: ComponentProps<typeof SheetPrimitive.Content> & {
+  closeClassName?: string
+  showCloseButton?: boolean
   side?: 'top' | 'right' | 'bottom' | 'left'
 }) {
   return (
@@ -60,17 +64,26 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-muted-foreground opacity-80 ring-offset-background transition hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
-          <XIcon className="size-4" />
-          <span className="sr-only">{i18next.t('common.close')}</span>
-        </SheetPrimitive.Close>
+        {showCloseButton && (
+          <SheetPrimitive.Close
+            className={cn(
+              'absolute right-4 top-4 grid size-9 place-items-center rounded-md text-muted-foreground opacity-80 ring-offset-background transition hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none',
+              closeClassName,
+            )}
+            data-slot="sheet-close"
+          >
+            <XIcon className="size-4" />
+            <span className="sr-only">{i18next.t('common.close')}</span>
+          </SheetPrimitive.Close>
+        )}
       </SheetPrimitive.Content>
     </SheetPortal>
   )
 }
 
+/** 默认预留右侧 `pr-12` 避让右上角关闭按钮；调用方若覆盖 `p-*` 或 `px-*`，需显式保留 `pr-12` / `pr-14`。 */
 function SheetHeader({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('flex flex-col gap-1.5 p-4', className)} data-slot="sheet-header" {...props} />
+  return <div className={cn('flex flex-col gap-1.5 p-4 pr-12', className)} data-slot="sheet-header" {...props} />
 }
 
 function SheetFooter({ className, ...props }: ComponentProps<'div'>) {

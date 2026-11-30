@@ -65,7 +65,7 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
     <>
       <Sheet open={Boolean(summary)} onOpenChange={onOpenChange}>
         <SheetContent className="w-full max-w-none gap-0 p-0 sm:max-w-none lg:w-2/3" side="right">
-          <SheetHeader className="border-b border-border px-6 py-4">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-14">
             <SheetTitle>{summary ? toolDisplayName(t, summary.operationId) : t('operationsDashboardPage.toolDetail.titleFallback')}</SheetTitle>
             <SheetDescription>{t('operationsDashboardPage.toolDetail.description', { range: t(`operationsDashboardPage.timeRange.${range}`) })}</SheetDescription>
           </SheetHeader>

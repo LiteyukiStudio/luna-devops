@@ -223,7 +223,7 @@ export function AIAssistantTimeline({ activeTurnId, blocks, emptyState, error, g
       ref={viewportRef}
       aria-live={page ? undefined : 'polite'}
       className={cn(
-        'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-4',
+        'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none overscroll-y-contain px-4 py-4',
         page && 'py-5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]',
       )}
       data-ai-timeline-surface={surface}
@@ -654,7 +654,7 @@ function ThinkingBlock({ block, parentOpen = true, surface }: { block: Extract<A
           'whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground',
           page && 'text-sm leading-6',
           expanded
-            ? 'mt-1 max-h-56 overflow-y-auto'
+            ? 'mt-1 max-h-56 overflow-y-auto overscroll-y-contain'
             : 'mt-1 max-h-10 overflow-hidden data-[scrolled-top=true]:[mask-image:linear-gradient(to_bottom,transparent,black_32%)]',
         )}
         onScroll={expanded
