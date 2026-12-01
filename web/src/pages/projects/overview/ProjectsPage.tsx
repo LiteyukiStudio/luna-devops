@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { PROJECT_IDENTIFIER_MAX_LENGTH, PROJECT_IDENTIFIER_MIN_LENGTH } from '@/lib/identifier-limits'
 import { isPlatformAdmin } from '@/lib/roles'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { useResultVisibility } from '@/lib/use-result-visibility'
 import { cn } from '@/lib/utils'
 
@@ -66,8 +67,10 @@ export function ProjectsPage() {
   // 命令面板等入口通过 ?create=1 直接打开新建对话框；关闭或创建成功后移除该参数。
   const [searchParams, setSearchParams] = useSearchParams()
   const createRequested = searchParams.get('create') === '1'
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<ProjectSortBy>('lastUsed')
   const [sortOrder, setSortOrder] = useState<ProjectSortOrder>('desc')
@@ -254,7 +257,13 @@ export function ProjectsPage() {
         ]}
         emptyActions={deferredSearch
           ? (
-              <Button variant="outline" onClick={() => setSearch('')}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch('')
+                  setPage(1)
+                }}
+              >
                 {t('projectSpaces.clearSearch')}
               </Button>
             )
@@ -274,9 +283,11 @@ export function ProjectsPage() {
         items={projectItems}
         loading={projects.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: projectPage,
           pageSize: projectPageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: projectTotal,
           totalPages: projectTotalPages,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -285,10 +296,7 @@ export function ProjectsPage() {
             total: projectTotal,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={project => project.id}
         search={{

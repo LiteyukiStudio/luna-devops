@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { isPlatformAdmin } from '@/lib/roles'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { cn } from '@/lib/utils'
 import { NotificationChannelDialog } from './notification-channel-dialog'
 import { NOTIFICATION_PAGE_SIZE } from './notification-models'
@@ -33,7 +34,9 @@ export function IntegrationNotificationChannelsPage() {
   const queryClient = useQueryClient()
   const canViewAll = isPlatformAdmin(user?.role)
 
-  const [page, setPage] = useState(1)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: NOTIFICATION_PAGE_SIZE,
+  })
   const [search, setSearch] = useState('')
   const [scopeFilter, setScopeFilter] = useState<'all' | 'project' | 'global'>('all')
   const [dialogState, setDialogState] = useState<{
@@ -55,10 +58,10 @@ export function IntegrationNotificationChannelsPage() {
   })
   const channels = useQuery({
     ...liveObservationQueryPolicy,
-    queryKey: ['scoped-notification-channels', page, scopeFilter, search],
+    queryKey: ['scoped-notification-channels', page, pageSize, scopeFilter, search],
     queryFn: () => api.listScopedNotificationChannels({
       page,
-      pageSize: NOTIFICATION_PAGE_SIZE,
+      pageSize,
       scope: scopeFilter === 'all' ? undefined : scopeFilter,
       search: search.trim() || undefined,
       sortBy: 'createdAt',
@@ -265,8 +268,10 @@ export function IntegrationNotificationChannelsPage() {
   const total = channels.data?.total ?? 0
   const pagination = total > 0
     ? {
+        defaultPageSize: NOTIFICATION_PAGE_SIZE,
         page: channels.data?.page ?? page,
-        pageSize: channels.data?.pageSize ?? NOTIFICATION_PAGE_SIZE,
+        pageSize: channels.data?.pageSize ?? pageSize,
+        syncSearchParams: true,
         total,
         totalPages: channels.data?.totalPages ?? 1,
         pageInfoLabel: t('notificationsPage.pageInfo', {
@@ -275,6 +280,7 @@ export function IntegrationNotificationChannelsPage() {
           total,
         }),
         onPageChange: setPage,
+        onPageSizeChange: setPageSize,
       }
     : undefined
 

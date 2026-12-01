@@ -19,6 +19,7 @@ import { EMPTY_SELECT_VALUE, fromSelectValue, toSelectValue } from '@/components
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { ProjectVolumeDetailSheet } from './project-volume-detail-sheet'
 import { ProjectVolumeImportDialog } from './project-volume-import-dialog'
 
@@ -110,8 +111,10 @@ function VolumeFilters({ availability, clusterId, onAvailabilityChange, onCluste
 
 export function ProjectVolumesPage({ capabilities, projectId, ref }: { capabilities: ProjectVolumeCapabilities, projectId: string, ref?: Ref<ProjectVolumesPageHandle> }) {
   const { t } = useTranslation()
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 20,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search.trim())
   const [clusterId, setClusterId] = useState('')
@@ -245,17 +248,16 @@ export function ProjectVolumesPage({ capabilities, projectId, ref }: { capabilit
         items={volumes.data?.items ?? []}
         loading={volumes.isPending}
         pagination={{
+          defaultPageSize: 20,
           page: volumes.data?.page ?? page,
           pageSize: volumes.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: volumes.data?.total ?? 0,
           totalPages: volumes.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', { page: volumes.data?.page ?? page, totalPages: volumes.data?.totalPages ?? 0, total: volumes.data?.total ?? 0 }),
           onPageChange: setPage,
-          onPageSizeChange: (value) => {
-            setPageSize(value)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowActionLabel={item => t('projectVolumes.openDetailsFor', { name: item.displayName })}
         rowKey={item => item.id}

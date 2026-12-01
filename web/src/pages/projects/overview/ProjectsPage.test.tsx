@@ -43,6 +43,48 @@ describe('projects page', () => {
     expect(screen.queryByRole('dialog', { name: 'Create project space' })).not.toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/projects$/)
   })
+
+  it('reads initial page and pageSize from URL query parameters and syncs pagination links and search resets', async () => {
+    const user = userEvent.setup()
+    mocks.listProjectsPage.mockImplementation(async ({ page, pageSize }) => ({
+      items: [
+        {
+          createdAt: '2026-11-20T00:00:00Z',
+          description: 'Showcase project',
+          id: `prj_${page}`,
+          identifier: `showcase-${page}`,
+          lastUsedAt: '2026-11-20T00:00:00Z',
+          maxConcurrentBuilds: 2,
+          name: `Showcase ${page}`,
+          updatedAt: '2026-11-20T00:00:00Z',
+          useCount: 5,
+          webConsoleEnabled: true,
+        },
+      ],
+      page,
+      pageSize,
+      sortBy: 'lastUsed',
+      sortOrder: 'desc',
+      total: 45,
+      totalPages: Math.ceil(45 / pageSize),
+    }))
+
+    renderPage(['/projects?page=2&pageSize=20'])
+
+    expect(await screen.findByText('Showcase 2')).toBeInTheDocument()
+    expect(mocks.listProjectsPage).toHaveBeenCalledTimes(1)
+    expect(mocks.listProjectsPage).toHaveBeenCalledWith(expect.objectContaining({ page: 2, pageSize: 20 }))
+
+    const page3Link = screen.getByLabelText('Go to page 3')
+    expect(page3Link).toHaveAttribute('href', '/projects?page=3&pageSize=20')
+    await user.click(page3Link)
+
+    expect(await screen.findByText('Showcase 3')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/projects?page=3&pageSize=20')
+
+    await user.type(screen.getByPlaceholderText('Search project spaces'), 'api')
+    expect(screen.getByTestId('location')).toHaveTextContent('/projects?pageSize=20')
+  })
 })
 
 function LocationProbe() {

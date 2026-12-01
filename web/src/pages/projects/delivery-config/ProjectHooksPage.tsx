@@ -17,6 +17,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 type HookForm = Omit<ProjectHookConfig, 'id' | 'projectId' | 'createdBy' | 'createdAt' | 'updatedAt'>
 
@@ -39,8 +40,10 @@ export function ProjectHooksPage({ projectId, ref }: { projectId: string, ref?: 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingHook, setEditingHook] = useState<ProjectHookConfig | null>(null)
   const [hookToDelete, setHookToDelete] = useState<ProjectHookConfig | null>(null)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const form = useForm<HookForm>({ defaultValues: hookDefaults, mode: 'onChange' })
   const hooks = useQuery({
     queryKey: ['project-hooks', projectId, page, pageSize],
@@ -132,9 +135,11 @@ export function ProjectHooksPage({ projectId, ref }: { projectId: string, ref?: 
         items={hooks.data?.items ?? []}
         loading={Boolean(projectId) && hooks.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: hooks.data?.page ?? page,
           pageSize: hooks.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: hooks.data?.total ?? 0,
           totalPages: hooks.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -143,10 +148,7 @@ export function ProjectHooksPage({ projectId, ref }: { projectId: string, ref?: 
             totalPages: hooks.data?.totalPages ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={item => item.id}
       />

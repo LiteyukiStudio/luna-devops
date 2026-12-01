@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { statusRefetchInterval } from '@/lib/polling'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { cn } from '@/lib/utils'
 
 const ALL_STATUS = '__all__' as const
@@ -111,8 +112,10 @@ export function ProjectAIDiagnosisHistorySection({ projectId }: { projectId: str
   const { t } = useTranslation()
   const [category, setCategory] = useState<CategoryFilter>('all')
   const [status, setStatus] = useState<StatusFilter>(ALL_STATUS)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: [10, 20, 50],
+  })
   const [selectedSnapshot, setSelectedSnapshot] = useState<ProjectAIDiagnosisRecord | null>(null)
 
   const statusParam: ProjectAIDiagnosisStatus | undefined = status === ALL_STATUS ? undefined : status
@@ -300,9 +303,11 @@ export function ProjectAIDiagnosisHistorySection({ projectId }: { projectId: str
         loading={historyQuery.isPending}
         pagination={historyQuery.data && historyQuery.data.total > 0
           ? {
+              defaultPageSize: 10,
               page,
               pageSize,
               pageSizeOptions: [10, 20, 50],
+              syncSearchParams: true,
               total: historyQuery.data.total,
               totalPages: historyQuery.data.totalPages,
               pageInfoLabel: t('pagination.pageInfo', {
@@ -311,10 +316,7 @@ export function ProjectAIDiagnosisHistorySection({ projectId }: { projectId: str
                 total: historyQuery.data.total,
               }),
               onPageChange: setPage,
-              onPageSizeChange: (nextSize) => {
-                setPageSize(nextSize)
-                setPage(1)
-              },
+              onPageSizeChange: setPageSize,
             }
           : undefined}
         rowActionLabel={() => t('aiAssistant.projectAutomation.history.viewDetailAction')}

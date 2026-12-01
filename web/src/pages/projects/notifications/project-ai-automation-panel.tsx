@@ -176,6 +176,8 @@ export function ProjectAIAutomationPanel({
     const tab = normalizeProjectAIDiagnosisTab(nextValue)
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
+      next.delete('page')
+      next.delete('pageSize')
       if (tab === projectAIDiagnosisTabs[0])
         next.delete(projectAIDiagnosisTabParam)
       else

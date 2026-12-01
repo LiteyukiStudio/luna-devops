@@ -26,6 +26,7 @@ import { buildVariableRecordToRows, buildVariableRowsToRecord, secretStateToRows
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { WORKFLOW_STATUS_REFETCH_INTERVAL_MS } from '@/lib/polling'
 import { createTracedEventSource } from '@/lib/telemetry'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { defaultBuildCpuRequest, defaultBuildMemoryRequest, defaultBuildTimeoutSeconds } from '@/pages/applications/application-build-defaults'
 import { branchOptions, defaultTargetImageRef, deploymentTargetImageRef, firstSelectableDeploymentTarget, registryInputPrefix, registryOptionLabel } from '@/pages/applications/application-config-utils'
 import { ApplicationBuildLogPanel } from './application-build-log-panel'
@@ -118,8 +119,16 @@ export function ApplicationBuildsPanel({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [branchSearch, setBranchSearch] = useState('')
   const [runSearch, setRunSearch] = useState('')
-  const [runsPage, setRunsPage] = useState(1)
-  const [runsPageSize, setRunsPageSize] = useState(10)
+  const {
+    page: runsPage,
+    pageSize: runsPageSize,
+    setPage: setRunsPage,
+    setPageSize: setRunsPageSize,
+  } = usePaginationSearchParams({
+    clearHashOnChange: Boolean(hashBuildRunId),
+    defaultPageSize: 10,
+    pageSizeOptions: [10, 20, 50],
+  })
   const [eventFilter, setEventFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [branchFilter, setBranchFilter] = useState('')
@@ -502,9 +511,11 @@ export function ApplicationBuildsPanel({
         items={pagedRuns}
         loading={Boolean(listState?.loading || buildRunsPage.isPending || repositoryBindingsLoading)}
         pagination={{
-          page: buildRunsPage.data?.page ?? runsPage,
+          defaultPageSize: 10,
+          page: buildRunsPage.data?.page ?? effectivePage,
           pageSize: buildRunsPage.data?.pageSize ?? runsPageSize,
           pageSizeOptions: [10, 20, 50],
+          syncSearchParams: true,
           total: runsTotal,
           totalPages: buildRunsPage.data?.totalPages ?? 0,
           pageInfoLabel: t('buildsPage.workflowRunCount', { count: runsTotal }),
@@ -515,7 +526,6 @@ export function ApplicationBuildsPanel({
           onPageSizeChange: (pageSize) => {
             dismissHashFocus()
             setRunsPageSize(pageSize)
-            setRunsPage(1)
           },
         }}
         rowKey={run => run.id}

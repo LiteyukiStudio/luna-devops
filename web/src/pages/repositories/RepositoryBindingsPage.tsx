@@ -23,6 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 const bindingSchema = z.object({
   applicationId: z.string().min(1, { error: () => i18next.t('repositories.applicationRequired') }),
@@ -51,8 +52,11 @@ export function RepositoryBindingsPage({ applicationId, projectId: projectIdProp
   const [editingBinding, setEditingBinding] = useState<RepositoryBinding | null>(null)
   const [bindingToDelete, setBindingToDelete] = useState<RepositoryBinding | null>(null)
   const [branchSearch, setBranchSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    enabled: !applicationId,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const providers = useQuery({ queryKey: ['git-providers', 'project', projectId], queryFn: () => api.listGitProviders(projectId), enabled: Boolean(projectId) })
   const accounts = useQuery({ ...liveObservationQueryPolicy, queryKey: ['git-accounts', 'project', projectId], queryFn: () => api.listGitAccounts(projectId), enabled: Boolean(projectId) })
   const applications = useQuery({
@@ -262,9 +266,11 @@ export function RepositoryBindingsPage({ applicationId, projectId: projectIdProp
         loading={listLoading}
         pagination={!applicationId
           ? {
+              defaultPageSize: 10,
               page: bindingsPage.data?.page ?? page,
               pageSize: bindingsPage.data?.pageSize ?? pageSize,
               pageSizeOptions: PAGE_SIZE_OPTIONS,
+              syncSearchParams: true,
               total: bindingsPage.data?.total ?? 0,
               totalPages: bindingsPage.data?.totalPages ?? 0,
               pageInfoLabel: t('pagination.pageInfo', {
@@ -273,10 +279,7 @@ export function RepositoryBindingsPage({ applicationId, projectId: projectIdProp
                 total: bindingsPage.data?.total ?? 0,
               }),
               onPageChange: setPage,
-              onPageSizeChange: (nextPageSize) => {
-                setPageSize(nextPageSize)
-                setPage(1)
-              },
+              onPageSizeChange: setPageSize,
             }
           : undefined}
         rowKey={binding => binding.id}

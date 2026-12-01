@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import i18next from '@/i18n'
 import { useBillingAmountDisplay } from '@/lib/billing-display'
 import { PLATFORM_ROLES, PlatformRole } from '@/lib/roles'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 const schema = z.object({
   email: z.string().email({ error: () => i18next.t('common.validEmailRequired') }),
@@ -54,8 +55,10 @@ export function UsersPage() {
   const billingDisplay = useBillingAmountDisplay(i18n.language)
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const [search, setSearch] = useState('')
   const users = useQuery({
     queryKey: ['users', page, pageSize, search],
@@ -218,9 +221,11 @@ export function UsersPage() {
         items={userItems}
         loading={users.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: users.data?.page ?? page,
           pageSize: users.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: users.data?.total ?? 0,
           totalPages: users.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -229,10 +234,7 @@ export function UsersPage() {
             total: users.data?.total ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={user => user.id}
         search={{

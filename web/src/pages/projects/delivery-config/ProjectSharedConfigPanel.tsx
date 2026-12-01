@@ -29,6 +29,8 @@ export function ProjectSharedConfigPanel({ projectId }: { projectId: string }) {
     const tab = normalizeProjectSharedConfigTab(value)
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
+      next.delete('page')
+      next.delete('pageSize')
       if (tab === projectSharedConfigTabs[0])
         next.delete(projectSharedConfigTabParam)
       else

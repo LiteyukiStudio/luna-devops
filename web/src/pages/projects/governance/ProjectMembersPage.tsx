@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PROJECT_ROLES, ProjectRole } from '@/lib/roles'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 const schema = z.object({
   role: z.enum(PROJECT_ROLES),
@@ -54,8 +55,10 @@ export function ProjectMembersPage({ embedded = false, projectId: projectIdProp,
   const projectId = projectIdProp ?? routeProjectId
   const queryClient = useQueryClient()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const [memberSearch, setMemberSearch] = useState('')
   const [selectedUsers, setSelectedUsers] = useState<ProjectMemberCandidate[]>([])
   const hasMemberSearch = memberSearch.trim().length > 0
@@ -205,9 +208,11 @@ export function ProjectMembersPage({ embedded = false, projectId: projectIdProp,
         items={members.data?.items ?? []}
         loading={Boolean(projectId) && members.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: members.data?.page ?? page,
           pageSize: members.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: members.data?.total ?? 0,
           totalPages: members.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -216,10 +221,7 @@ export function ProjectMembersPage({ embedded = false, projectId: projectIdProp,
             total: members.data?.total ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={member => member.id}
       />

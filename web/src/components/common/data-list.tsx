@@ -1,4 +1,5 @@
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { PaginationSearchParamsSync } from '@/lib/use-pagination-search-params'
 import { MoreHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -86,6 +87,7 @@ interface DataListProps<T> {
     onPageChange: (page: number) => void
     onPageSizeChange?: (pageSize: number) => void
     pageSizeOptions?: number[]
+    syncSearchParams?: PaginationSearchParamsSync
   }
   onRowClick?: (item: T) => void
   rowActionLabel?: (item: T) => string
@@ -310,11 +312,12 @@ export function DataList<T>({
             <span className="tabular-nums">{pagination.pageInfoLabel}</span>
             <PaginationController
               className="w-full justify-between @lg/data-list:w-auto @lg/data-list:justify-center"
+              defaultPageSize={pagination.defaultPageSize}
               hideOnSinglePage
               initialPage={pagination.page}
               pageSize={pagination.pageSize}
-              defaultPageSize={pagination.defaultPageSize}
               pageSizeOptions={pagination.pageSizeOptions}
+              syncSearchParams={pagination.syncSearchParams}
               total={pagination.total}
               onPageChange={pagination.onPageChange}
               onPageSizeChange={pagination.onPageSizeChange}

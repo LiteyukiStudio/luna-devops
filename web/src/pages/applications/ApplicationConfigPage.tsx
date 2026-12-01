@@ -249,6 +249,10 @@ export function ApplicationConfigPage() {
   const changeTab = (value: ApplicationTab) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
+      if (value !== activeTab) {
+        next.delete('page')
+        next.delete('pageSize')
+      }
       if (value === 'overview')
         next.delete('tab')
       else

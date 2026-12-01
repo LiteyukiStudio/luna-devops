@@ -27,6 +27,7 @@ import { formatAbsoluteDateTime, formatSmartDateTime } from '@/components/common
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 const filters: InboxFilter[] = ['all', 'unread', 'action']
 const RUNTIME_SELF_HEAL_TYPE = 'runtime.self_heal'
@@ -69,8 +70,7 @@ export function InboxPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const initialFilter = filters.includes(searchParams.get('filter') as InboxFilter) ? searchParams.get('filter') as InboxFilter : 'all'
   const [filter, setFilter] = useState<InboxFilter>(initialFilter)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({ defaultPageSize: 20 })
   const selectedMessageId = searchParams.get('message') ?? ''
   const messages = useQuery({
     queryKey: inboxKeys.list(filter, page, pageSize),
@@ -182,10 +182,6 @@ export function InboxPage() {
     setFilter(value as InboxFilter)
     setPage(1)
   }
-  const changePageSize = (value: number) => {
-    setPageSize(value)
-    setPage(1)
-  }
 
   return (
     <PageShell spacing="compact" width="full">
@@ -218,13 +214,15 @@ export function InboxPage() {
           loading={messages.isPending}
           pagination={messages.data && messages.data.total > 0
             ? {
+                defaultPageSize: 20,
                 page,
                 pageSize,
+                syncSearchParams: true,
                 total: messages.data.total,
                 totalPages: messages.data.totalPages,
                 pageInfoLabel: t('pagination.pageInfo', { page, totalPages: messages.data.totalPages, total: messages.data.total }),
                 onPageChange: setPage,
-                onPageSizeChange: changePageSize,
+                onPageSizeChange: setPageSize,
               }
             : undefined}
           rowActionLabel={() => t('inbox.actions.viewDetails')}

@@ -20,6 +20,7 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { buildVariableRecordToRows, buildVariableRowsToRecord, emptyKeyValueRow, secretStateToRows } from '@/lib/build-variables'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 interface VariableSetForm {
   name: string
@@ -41,8 +42,10 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingSet, setEditingSet] = useState<BuildVariableSet | null>(null)
   const [setToDelete, setSetToDelete] = useState<BuildVariableSet | null>(null)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const form = useForm<VariableSetForm>({ defaultValues: variableSetDefaults, mode: 'onChange' })
   const variableSets = useQuery({
     queryKey: ['build-variable-sets', projectId, page, pageSize],
@@ -141,9 +144,11 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
         items={variableSets.data?.items ?? []}
         loading={Boolean(projectId) && variableSets.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: variableSets.data?.page ?? page,
           pageSize: variableSets.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: variableSets.data?.total ?? 0,
           totalPages: variableSets.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -152,10 +157,7 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
             total: variableSets.data?.total ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={item => item.id}
       />

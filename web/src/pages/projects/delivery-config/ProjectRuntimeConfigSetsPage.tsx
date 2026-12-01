@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { runtimeConfigFileCount } from '@/lib/runtime-config-files'
 import { publicRuntimeEnvironmentInputs, publicRuntimeEnvironmentRecord } from '@/lib/runtime-environment'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 export interface ProjectRuntimeConfigSetsPageHandle {
   openCreateDialog: () => void
@@ -48,8 +49,10 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
   const [configFilesValid, setConfigFilesValid] = useState(true)
   const [secretFilesValid, setSecretFilesValid] = useState(true)
   const [setToDelete, setSetToDelete] = useState<ProjectRuntimeConfigSet | null>(null)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
   const form = useForm<ProjectRuntimeConfigSetPayload>({ defaultValues: runtimeConfigDefaults, mode: 'onChange' })
   const configSets = useQuery({
     queryKey: ['runtime-config-sets', projectId, page, pageSize],
@@ -148,9 +151,11 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
         items={configSets.data?.items ?? []}
         loading={Boolean(projectId) && configSets.isPending}
         pagination={{
+          defaultPageSize: 10,
           page: configSets.data?.page ?? page,
           pageSize: configSets.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: configSets.data?.total ?? 0,
           totalPages: configSets.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -159,10 +164,7 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
             total: configSets.data?.total ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={item => item.id}
       />

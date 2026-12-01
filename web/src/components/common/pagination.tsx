@@ -1,6 +1,8 @@
-import type { HTMLAttributes } from 'react'
+import type { HTMLAttributes, MouseEvent } from 'react'
+import type { PaginationSearchParamsConfig, PaginationSearchParamsSync } from '@/lib/use-pagination-search-params'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
 import {
   Pagination,
   PaginationContent,
@@ -11,6 +13,14 @@ import {
   PaginationPrevious,
 } from '@/components/ui/pagination'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { updateLocationSearchParams } from '@/lib/search-params'
+import {
+  buildPaginationSearchHref,
+  normalizePageSizeOptions,
+  normalizePaginationSearchParamsConfig,
+  parsePageSearchParam,
+  parsePageSizeSearchParam,
+} from '@/lib/use-pagination-search-params'
 import { cn } from '@/lib/utils'
 
 interface PaginationControllerProps extends HTMLAttributes<HTMLDivElement> {
@@ -25,13 +35,118 @@ interface PaginationControllerProps extends HTMLAttributes<HTMLDivElement> {
   disabled?: boolean
   hideOnSinglePage?: boolean
   reportAutoAdjust?: boolean
+  syncSearchParams?: PaginationSearchParamsSync
 }
 
 /**
  * 列表分页控制器。
  * 用于后端分页列表的页码和 pageSize 控制；无限滚动、少量固定选项或 tab 切换不应复用它。
+ * 当 `syncSearchParams` 开启且处于 Router 上下文时，页码链接输出真实查询参数 `href`（支持新标签打开），
+ * 未受控场景下也会自动读写 URL 查询参数。
  */
 export function PaginationController({
+  syncSearchParams = false,
+  ...props
+}: PaginationControllerProps) {
+  const inRouter = useInRouterContext()
+  const syncConfig = normalizePaginationSearchParamsConfig(syncSearchParams)
+  if (syncConfig && inRouter)
+    return <RouterSyncedPaginationController syncConfig={syncConfig} {...props} />
+  return <PaginationControllerView {...props} />
+}
+
+function RouterSyncedPaginationController({
+  defaultPageSize = 10,
+  initialPage,
+  onPageChange,
+  onPageSizeChange,
+  pageSize,
+  pageSizeOptions = [10, 20, 50, 100],
+  syncConfig,
+  ...rest
+}: Omit<PaginationControllerProps, 'syncSearchParams'> & {
+  syncConfig: Required<PaginationSearchParamsConfig>
+}) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const normalizedDefaultPageSize = Math.max(1, Math.floor(defaultPageSize))
+  const normalizedOptions = useMemo(
+    () => normalizePageSizeOptions(pageSizeOptions, normalizedDefaultPageSize),
+    [normalizedDefaultPageSize, pageSizeOptions],
+  )
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
+  const urlPage = parsePageSearchParam(searchParams.get(syncConfig.pageParam))
+  const urlPageSize = parsePageSizeSearchParam(
+    searchParams.get(syncConfig.pageSizeParam),
+    normalizedDefaultPageSize,
+    normalizedOptions,
+  )
+
+  const resolvedPage = initialPage ?? urlPage
+  const resolvedPageSize = pageSize ?? urlPageSize
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    if (onPageChange) {
+      onPageChange(nextPage)
+      return
+    }
+    updateLocationSearchParams(location, navigate, (params) => {
+      if (nextPage <= 1)
+        params.delete(syncConfig.pageParam)
+      else
+        params.set(syncConfig.pageParam, String(nextPage))
+    })
+  }, [location, navigate, onPageChange, syncConfig.pageParam])
+
+  const handlePageSizeChange = useCallback((nextPageSize: number) => {
+    if (onPageSizeChange) {
+      onPageSizeChange(nextPageSize)
+      return
+    }
+    updateLocationSearchParams(location, navigate, (params) => {
+      params.delete(syncConfig.pageParam)
+      if (nextPageSize === normalizedDefaultPageSize)
+        params.delete(syncConfig.pageSizeParam)
+      else
+        params.set(syncConfig.pageSizeParam, String(nextPageSize))
+    })
+  }, [location, navigate, normalizedDefaultPageSize, onPageSizeChange, syncConfig.pageParam, syncConfig.pageSizeParam])
+
+  const buildPageHref = useCallback((targetPage: number) => buildPaginationSearchHref({
+    defaultPageSize: normalizedDefaultPageSize,
+    hash: location.hash,
+    page: targetPage,
+    pageParam: syncConfig.pageParam,
+    pageSize: resolvedPageSize,
+    pageSizeParam: syncConfig.pageSizeParam,
+    pathname: location.pathname,
+    search: location.search,
+  }), [
+    location.hash,
+    location.pathname,
+    location.search,
+    normalizedDefaultPageSize,
+    resolvedPageSize,
+    syncConfig.pageParam,
+    syncConfig.pageSizeParam,
+  ])
+
+  return (
+    <PaginationControllerView
+      buildPageHref={buildPageHref}
+      defaultPageSize={normalizedDefaultPageSize}
+      initialPage={resolvedPage}
+      pageSize={resolvedPageSize}
+      pageSizeOptions={pageSizeOptions}
+      onPageChange={handlePageChange}
+      onPageSizeChange={onPageSizeChange || pageSize === undefined ? handlePageSizeChange : undefined}
+      {...rest}
+    />
+  )
+}
+
+function PaginationControllerView({
+  buildPageHref,
   total,
   pageSize,
   defaultPageSize = 10,
@@ -45,7 +160,9 @@ export function PaginationController({
   reportAutoAdjust = true,
   className,
   ...rest
-}: PaginationControllerProps) {
+}: Omit<PaginationControllerProps, 'syncSearchParams'> & {
+  buildPageHref?: (page: number) => string
+}) {
   const { t } = useTranslation()
   const pageSizeSelectId = useId()
   const effectivePageSize = pageSize ?? defaultPageSize
@@ -84,6 +201,17 @@ export function PaginationController({
     setUncontrolledPage(nextPage)
   }, [disabled, onPageChange, totalPages])
 
+  const handleLinkClick = useCallback((event: MouseEvent<HTMLAnchorElement>, targetPage: number, linkDisabled = false) => {
+    if (linkDisabled || disabled) {
+      event.preventDefault()
+      return
+    }
+    if (buildPageHref && isModifiedLinkClick(event))
+      return
+    event.preventDefault()
+    handleSetPage(targetPage)
+  }, [buildPageHref, disabled, handleSetPage])
+
   const pages = useMemo(() => {
     if (totalPages <= maxBtns)
       return { list: range(1, totalPages), type: 'all' as const }
@@ -105,7 +233,9 @@ export function PaginationController({
   if (total <= 0 || totalPages === 0)
     return null
 
-  if (hideOnSinglePage && totalPages === 1)
+  const hidePageNavigation = hideOnSinglePage && totalPages === 1
+  const showPageSizeSelect = Boolean(onPageSizeChange) && (!hidePageNavigation || effectivePageSize !== defaultPageSize)
+  if (hidePageNavigation && !showPageSizeSelect)
     return null
 
   const renderPage = (page: number) => (
@@ -117,13 +247,11 @@ export function PaginationController({
           'h-8 min-w-8 rounded-control px-2.5 text-[13px] tabular-nums',
           page === effectivePage && 'border-primary-border bg-primary-subtle/80 text-primary-text shadow-none hover:bg-primary-subtle hover:text-primary-text',
         )}
+        href={!disabled && buildPageHref ? buildPageHref(page) : undefined}
         isActive={page === effectivePage}
         size="sm"
         tabIndex={disabled ? -1 : 0}
-        onClick={(event) => {
-          event.preventDefault()
-          handleSetPage(page)
-        }}
+        onClick={event => handleLinkClick(event, page)}
       >
         {page}
       </PaginationLink>
@@ -135,7 +263,7 @@ export function PaginationController({
 
   return (
     <div className={cn('flex flex-wrap items-center justify-center gap-2.5', className)} {...rest}>
-      {onPageSizeChange && (
+      {showPageSizeSelect && onPageSizeChange && (
         <div className="flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground">
           <label className="whitespace-nowrap" htmlFor={pageSizeSelectId}>{t('pagination.pageSize')}</label>
           <Select
@@ -166,66 +294,71 @@ export function PaginationController({
           </Select>
         </div>
       )}
-      <Pagination className="mx-0 w-auto">
-        <PaginationContent className="select-none gap-1">
-          <PaginationItem>
-            <PaginationPrevious
-              aria-disabled={previousDisabled}
-              className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', previousDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
-              size="sm"
-              tabIndex={previousDisabled ? -1 : 0}
-              onClick={(event) => {
-                event.preventDefault()
-                if (previousDisabled)
-                  return
-                handleSetPage(effectivePage - 1)
-              }}
-            />
-          </PaginationItem>
+      {!hidePageNavigation && (
+        <Pagination className="mx-0 w-auto">
+          <PaginationContent className="select-none gap-1">
+            <PaginationItem>
+              <PaginationPrevious
+                aria-disabled={previousDisabled}
+                className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', previousDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
+                href={!previousDisabled && buildPageHref ? buildPageHref(effectivePage - 1) : undefined}
+                size="sm"
+                tabIndex={previousDisabled ? -1 : 0}
+                onClick={event => handleLinkClick(event, effectivePage - 1, previousDisabled)}
+              />
+            </PaginationItem>
 
-          {pages.type === 'all' && pages.list.map(renderPage)}
+            {pages.type === 'all' && pages.list.map(renderPage)}
 
-          {pages.type === 'window' && (
-            <>
-              {renderPage(1)}
-              {pages.start > 3
-                ? (
-                    <PaginationItem>
-                      <PaginationEllipsis className="size-8" />
-                    </PaginationItem>
-                  )
-                : renderPage(2)}
+            {pages.type === 'window' && (
+              <>
+                {renderPage(1)}
+                {pages.start > 3
+                  ? (
+                      <PaginationItem>
+                        <PaginationEllipsis className="size-8" />
+                      </PaginationItem>
+                    )
+                  : renderPage(2)}
 
-              {pages.list.map(renderPage)}
+                {pages.list.map(renderPage)}
 
-              {pages.end < totalPages - 2
-                ? (
-                    <PaginationItem>
-                      <PaginationEllipsis className="size-8" />
-                    </PaginationItem>
-                  )
-                : renderPage(totalPages - 1)}
-              {renderPage(totalPages)}
-            </>
-          )}
+                {pages.end < totalPages - 2
+                  ? (
+                      <PaginationItem>
+                        <PaginationEllipsis className="size-8" />
+                      </PaginationItem>
+                    )
+                  : renderPage(totalPages - 1)}
+                {renderPage(totalPages)}
+              </>
+            )}
 
-          <PaginationItem>
-            <PaginationNext
-              aria-disabled={nextDisabled}
-              className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', nextDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
-              size="sm"
-              tabIndex={nextDisabled ? -1 : 0}
-              onClick={(event) => {
-                event.preventDefault()
-                if (nextDisabled)
-                  return
-                handleSetPage(effectivePage + 1)
-              }}
-            />
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
+            <PaginationItem>
+              <PaginationNext
+                aria-disabled={nextDisabled}
+                className={cn('h-8 whitespace-nowrap px-2.5 text-[13px] text-foreground/80 hover:text-foreground', nextDisabled && 'pointer-events-none text-muted-foreground opacity-50')}
+                href={!nextDisabled && buildPageHref ? buildPageHref(effectivePage + 1) : undefined}
+                size="sm"
+                tabIndex={nextDisabled ? -1 : 0}
+                onClick={event => handleLinkClick(event, effectivePage + 1, nextDisabled)}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
     </div>
+  )
+}
+
+function isModifiedLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    event.defaultPrevented
+    || event.button !== 0
+    || event.metaKey
+    || event.ctrlKey
+    || event.shiftKey
+    || event.altKey
   )
 }
 

@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { platformEventResourcePath } from '@/lib/resource-routes'
 import { isPlatformAdmin } from '@/lib/roles'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { useResultVisibility } from '@/lib/use-result-visibility'
 import { initialEventFilterValues, initialEventSeverityFilters } from './event-filter-defaults'
 
@@ -32,8 +33,7 @@ export function EventsPage() {
   const { user } = useSession()
   const [searchParams, setSearchParams] = useSearchParams()
   const platformAdmin = isPlatformAdmin(user?.role)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const { page, pageSize, resetPage, setPage, setPageSize } = usePaginationSearchParams({ defaultPageSize: 20 })
   const [search, setSearch] = useState('')
   const [visibility, setVisibility] = useResultVisibility(platformAdmin)
   const [projectIds, setProjectIds] = useState(() => initialEventFilterValues(searchParams, 'projectIds', 'projectId'))
@@ -147,7 +147,6 @@ export function EventsPage() {
     label: t(`eventsPage.statuses.${value}`),
     value,
   })), [t])
-  const resetPage = () => setPage(1)
   const columns = useMemo<DataListColumn<PlatformEvent>[]>(() => [
     {
       key: 'event',
@@ -344,16 +343,15 @@ export function EventsPage() {
         loading={events.isPending}
         rowActionLabel={() => t('eventsPage.viewDetails')}
         pagination={{
+          defaultPageSize: 20,
           page: events.data?.page ?? page,
           pageSize,
+          syncSearchParams: true,
           total: events.data?.total ?? 0,
           totalPages: events.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', { page: events.data?.page ?? page, totalPages: events.data?.totalPages ?? 0, total: events.data?.total ?? 0 }),
           onPageChange: setPage,
-          onPageSizeChange: (value) => {
-            setPageSize(value)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         rowKey={event => event.id}
         search={{

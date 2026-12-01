@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { APPLICATION_IDENTIFIER_MAX_LENGTH, APPLICATION_IDENTIFIER_MIN_LENGTH } from '@/lib/identifier-limits'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
+import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { ApplicationRuntimeStatus, ApplicationSummary } from './overview/application-summary'
 
 const schema = z.object({
@@ -61,8 +62,10 @@ export function ApplicationsPage({ projectId: projectIdProp, ref }: Applications
   const [editingApplication, setEditingApplication] = useState<Application | null>(null)
   const [applicationToDelete, setApplicationToDelete] = useState<Application | null>(null)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const { page, pageSize, setPage, setPageSize } = usePaginationSearchParams({
+    defaultPageSize: 10,
+    pageSizeOptions: PAGE_SIZE_OPTIONS,
+  })
 
   const applications = useQuery({
     queryKey: ['applications', projectId, page, pageSize],
@@ -244,9 +247,11 @@ export function ApplicationsPage({ projectId: projectIdProp, ref }: Applications
           : undefined}
         items={applications.data?.items ?? []}
         pagination={{
+          defaultPageSize: 10,
           page: applications.data?.page ?? page,
           pageSize: applications.data?.pageSize ?? pageSize,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
+          syncSearchParams: true,
           total: applications.data?.total ?? 0,
           totalPages: applications.data?.totalPages ?? 0,
           pageInfoLabel: t('pagination.pageInfo', {
@@ -255,10 +260,7 @@ export function ApplicationsPage({ projectId: projectIdProp, ref }: Applications
             total: applications.data?.total ?? 0,
           }),
           onPageChange: setPage,
-          onPageSizeChange: (nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPage(1)
-          },
+          onPageSizeChange: setPageSize,
         }}
         loading={applications.isLoading}
         rowActionLabel={application => t('apps.openDetailAria', { name: application.name })}
