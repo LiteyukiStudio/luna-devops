@@ -24,6 +24,7 @@ import { PageShell } from '@/components/common/page-shell'
 import { SearchMultiSelect } from '@/components/common/search-select'
 import { Section } from '@/components/common/section'
 import { Surface } from '@/components/common/surface'
+import { formatAbsoluteDateTime } from '@/components/common/time-format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -757,7 +758,7 @@ function sumDataRetentionResults(items: DataRetentionResult[], field: 'matched' 
 }
 
 function formatDataRetentionDateTime(value: string, locale?: string) {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return formatAbsoluteDateTime(value, '-', locale)
 }
 
 function dataRetentionErrorMessage(error: unknown, t: TFunction, operation: 'preview' | 'cleanup') {

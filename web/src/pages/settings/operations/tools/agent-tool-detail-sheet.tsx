@@ -9,6 +9,7 @@ import { api } from '@/api'
 import { toolDisplayName } from '@/components/common/ai-assistant/tool-display-name'
 import { DataList } from '@/components/common/data-list'
 import { MetricGroup, MetricItem } from '@/components/common/metric-group'
+import { TimeText } from '@/components/common/time-text'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { AgentTurnDetailSheet } from '@/pages/settings/operations/turns/agent-turn-detail-sheet'
 import { AgentObservabilityToolCall } from './agent-observability-tool-call'
@@ -18,7 +19,7 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
   summary: AgentObservabilityToolSummary | null
   onOpenChange: (open: boolean) => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [selectedTraceTarget, setSelectedTraceTarget] = useState<AgentTraceFocusTarget | null>(null)
@@ -41,7 +42,7 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
             <UserRound className="size-3.5" />
             {call.user.name || call.user.email}
           </span>
-          <span>{formatDateTime(call.createdAt, i18n.language)}</span>
+          <TimeText mode="precise" value={call.createdAt} />
           <span className="font-mono">{call.runId}</span>
         </div>
         <AgentObservabilityToolCall
@@ -54,7 +55,7 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
         />
       </div>
     ),
-  }], [i18n.language, t])
+  }], [t])
   const changePageSize = (value: number) => {
     setPageSize(value)
     setPage(1)
@@ -130,8 +131,4 @@ function successRateTone(value: number): 'success' | 'warning' | 'danger' {
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat().format(value)
-}
-
-function formatDateTime(value: string, language: string) {
-  return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(value))
 }

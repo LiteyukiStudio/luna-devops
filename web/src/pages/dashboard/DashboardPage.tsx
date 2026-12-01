@@ -16,7 +16,8 @@ import { Section } from '@/components/common/section'
 import { StatusValueBadge } from '@/components/common/status-badge'
 import { StatusIndicator } from '@/components/common/status-indicator'
 import { statusIndicatorStateFor } from '@/components/common/status-tone'
-import { formatCompactDateTime } from '@/components/common/time-format'
+import { formatPreciseDateTime } from '@/components/common/time-format'
+import { TimeText } from '@/components/common/time-text'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { shortImageRef } from '@/lib/image-ref'
@@ -150,7 +151,13 @@ function AttentionPanel({ items, visibility }: { items: DashboardAttentionItem[]
                 {item.occurrences > 1 && <span className="text-xs text-muted-foreground">{t('dashboardPage.occurrences', { count: item.occurrences })}</span>}
               </div>
               <p className="mt-0.5 truncate pl-5 text-xs text-muted-foreground">
-                {[activityContext(item.latest), item.latest.message, formatCompactDateTime(item.latest.occurredAt)].filter(Boolean).join(' · ')}
+                {[activityContext(item.latest), item.latest.message].filter(Boolean).join(' · ')}
+                {item.latest.occurredAt && (
+                  <>
+                    {(activityContext(item.latest) || item.latest.message) ? ' · ' : null}
+                    <TimeText value={item.latest.occurredAt} />
+                  </>
+                )}
               </p>
             </div>
             <Link className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'shrink-0 self-start @lg/workspace:self-center')} to={withResultVisibility(activityTarget(item.latest), visibility)}>
@@ -207,7 +214,7 @@ function RecentApplications({ failed, loading, onRetry, retrying, rows, visibili
               ? (
                   <div className="grid min-w-0 gap-0.5">
                     <span className="truncate text-sm">{eventTypeLabel(t, row.latestActivity.type)}</span>
-                    <span className="text-xs text-muted-foreground">{formatCompactDateTime(row.latestActivity.occurredAt)}</span>
+                    <TimeText className="text-xs text-muted-foreground" value={row.latestActivity.occurredAt} />
                   </div>
                 )
               : <span className="text-sm text-muted-foreground">-</span>,
@@ -282,7 +289,7 @@ function DashboardCurrentVersion({ application }: { application: Application }) 
   return (
     <span
       className="truncate font-mono text-xs text-muted-foreground"
-      title={`${release.imageRef} · ${t('dashboardPage.versionReleasedAt', { time: formatCompactDateTime(release.deployedAt) })}`}
+      title={`${release.imageRef} · ${t('dashboardPage.versionReleasedAt', { time: formatPreciseDateTime(release.deployedAt) })}`}
     >
       {shortImageRef(release.imageRef)}
     </span>
@@ -313,7 +320,7 @@ function RecentActivity({ activities, visibility }: { activities: DashboardActiv
                         {activityContext(activity) || activity.message || t('eventsPage.noMessage')}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{formatCompactDateTime(activity.occurredAt)}</span>
+                    <TimeText className="shrink-0 text-xs text-muted-foreground" value={activity.occurredAt} />
                   </Link>
                 </li>
               ))}

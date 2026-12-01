@@ -36,6 +36,7 @@ import { EmptyState } from '@/components/common/empty-state'
 import { ErrorState } from '@/components/common/error-state'
 import { MetricGroup, MetricItem } from '@/components/common/metric-group'
 import { StatusBadge } from '@/components/common/status-badge'
+import { TimeText } from '@/components/common/time-text'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -336,7 +337,7 @@ export function AgentTurnDetailSheet({
                         <UserRound className="size-3.5" />
                         {owner}
                       </span>
-                      <span>{formatDateTime(effectiveTurn.createdAt, i18n.language)}</span>
+                      <TimeText mode="precise" value={effectiveTurn.createdAt} />
                     </>
                   )
                 : <span>{t('operationsDashboardPage.traceDetail.spanWaterfallDescription')}</span>}
@@ -917,10 +918,6 @@ function runStatusTone(status: string): 'success' | 'danger' | 'warning' | 'neut
   if (status.startsWith('waiting_'))
     return 'warning'
   return 'neutral'
-}
-
-function formatDateTime(value: string, language: string) {
-  return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(value))
 }
 
 function formatSpanTime(nanos: string, language: string) {

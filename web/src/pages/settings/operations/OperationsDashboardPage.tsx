@@ -19,6 +19,7 @@ import { MetricGroup, MetricItem } from '@/components/common/metric-group'
 import { PageChromeTools } from '@/components/common/page-chrome'
 import { PageShell } from '@/components/common/page-shell'
 import { StatusBadge } from '@/components/common/status-badge'
+import { TimeText } from '@/components/common/time-text'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -113,7 +114,7 @@ function ObservabilityConfigEmpty({ description, title }: { description: string,
 }
 
 function AgentObservabilityView({ active, enabled, userId }: { active: boolean, enabled: boolean, userId: string }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [range, setRange] = useState<AgentObservabilityRange>(() => readAgentObservabilityRange(userId))
   const [turnPage, setTurnPage] = useState(1)
   const [turnPageSize, setTurnPageSize] = useState(20)
@@ -183,7 +184,7 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
             {' · '}
             {item.user.name || item.user.email}
             {' · '}
-            {formatDateTime(item.createdAt, i18n.language)}
+            <TimeText value={item.createdAt} />
           </span>
         </span>
       ),
@@ -221,7 +222,7 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
         </span>
       ),
     },
-  ], [i18n.language, t])
+  ], [t])
   const toolColumns = useMemo<DataListColumn<AgentObservabilityToolSummary>[]>(() => [
     {
       key: 'tool',
@@ -264,9 +265,9 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
       header: t('operationsDashboardPage.lastCalledAt'),
       width: 'compact',
       mobile: 'hidden',
-      render: item => <span className="text-xs text-muted-foreground">{formatDateTime(item.lastCalledAt, i18n.language)}</span>,
+      render: item => <TimeText className="text-xs text-muted-foreground" value={item.lastCalledAt} />,
     },
-  ], [i18n.language, t])
+  ], [t])
 
   if (!enabled) {
     return <ObservabilityConfigEmpty title={t('operationsDashboardPage.agentDisabledTitle')} description={t('operationsDashboardPage.agentDisabledDescription')} />
@@ -422,10 +423,6 @@ function AgentObservabilityView({ active, enabled, userId }: { active: boolean, 
       <AgentToolDetailSheet key={selectedTool?.operationId ?? 'tool-closed'} range={range} summary={selectedTool} onOpenChange={open => !open && setSelectedTool(null)} />
     </div>
   )
-}
-
-function formatDateTime(value: string, language: string) {
-  return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
 function OperationsDashboardViewport({ iframeUrl }: { iframeUrl: string }) {
