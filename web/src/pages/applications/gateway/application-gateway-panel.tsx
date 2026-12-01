@@ -366,7 +366,7 @@ function GatewayRouteTlsSummary({ item }: { item: GatewayRoute }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex max-w-full" tabIndex={0}>
+        <span className="inline-flex w-fit max-w-full" tabIndex={0}>
           {summary}
         </span>
       </TooltipTrigger>

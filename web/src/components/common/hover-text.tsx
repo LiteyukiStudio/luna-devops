@@ -26,7 +26,7 @@ export function HoverText({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className={cn('block min-w-0 truncate', className)}>
+        <span className={cn('block w-fit max-w-full min-w-0 truncate', className)}>
           {children ?? content}
         </span>
       </TooltipTrigger>

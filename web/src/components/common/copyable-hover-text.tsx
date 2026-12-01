@@ -30,7 +30,7 @@ export function CopyableHoverText({
   const visible = display ?? children ?? content
 
   if (!content)
-    return <span className={cn('block min-w-0', truncate && 'truncate', className)}>{visible || '-'}</span>
+    return <span className={cn('block w-fit max-w-full min-w-0', truncate && 'truncate', className)}>{visible || '-'}</span>
 
   const copyValue = () => {
     navigator.clipboard.writeText(content)
@@ -44,7 +44,7 @@ export function CopyableHoverText({
         <TooltipTrigger asChild>
           <Button
             aria-label={copyLabel ?? t('common.copy')}
-            className={cn('block h-auto min-w-0 justify-start rounded-sm p-0 text-left font-normal transition hover:bg-transparent hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring', truncate ? 'truncate' : 'whitespace-normal', className)}
+            className={cn('block h-auto w-fit max-w-full min-w-0 shrink justify-start rounded-sm p-0 text-left font-normal transition hover:bg-transparent hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring', truncate ? 'truncate' : 'whitespace-normal', className)}
             type="button"
             variant="ghost"
             onClick={copyValue}

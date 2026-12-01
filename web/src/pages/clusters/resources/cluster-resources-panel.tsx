@@ -228,11 +228,12 @@ export function ClusterResourcesPanel({ clusterOptionsError, clusterOptionsLoadi
 function TruncatedResourceText({ className = 'max-w-56', value }: { className?: string, value: string }) {
   const content = value || '-'
   return (
-    <CopyableHoverText
-      className={className}
-      display={content}
-      value={content === '-' ? undefined : content}
-    />
+    <span className={`block min-w-0 ${className}`}>
+      <CopyableHoverText
+        display={content}
+        value={content === '-' ? undefined : content}
+      />
+    </span>
   )
 }
 

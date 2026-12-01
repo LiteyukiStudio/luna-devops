@@ -21,9 +21,11 @@ export function ResourceDeletionStatus({ className, message, messageClassName, m
     <span className={cn('flex min-w-0 items-center gap-2', className)}>
       <StatusValueBadge labelKeyPrefix="apps.deleteStatuses" value={status} />
       {failureMessage && (
-        <HoverText className={cn('flex-1 text-xs text-muted-foreground', messageClassName)} value={failureMessage}>
-          {messagePreview}
-        </HoverText>
+        <span className="min-w-0 flex-1">
+          <HoverText className={cn('text-xs text-muted-foreground', messageClassName)} value={failureMessage}>
+            {messagePreview}
+          </HoverText>
+        </span>
       )}
     </span>
   )

@@ -527,7 +527,7 @@ function ProjectSummary({ project }: { project: Project }) {
         <ResourceDeletionStatus
           className="mt-1"
           message={project.deleteMessage}
-          messageClassName="max-w-60"
+          messageClassName="max-w-[min(100%,15rem)]"
           messagePreview={deleteFailedMessage ? compactProjectDeleteMessage(deleteFailedMessage, t) : undefined}
           status={project.deleteStatus}
         />

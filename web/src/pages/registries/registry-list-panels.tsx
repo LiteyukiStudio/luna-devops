@@ -232,7 +232,7 @@ export function CredentialsPanel({
           width: 'normal',
           render: credential => (
             <CopyableHoverText
-              className="max-w-72 font-mono text-xs"
+              className="max-w-[min(100%,18rem)] font-mono text-xs"
               value={`${credential.repositoryTemplate}:${credential.tagTemplate}`}
             />
           ),
@@ -336,7 +336,7 @@ export function ImagesPanel({ error, images, loading, registries, registriesLoad
           width: 'primary',
           render: image => (
             <CopyableHoverText
-              className="max-w-xl font-mono text-xs"
+              className="max-w-[min(100%,36rem)] font-mono text-xs"
               value={image.imageRef}
             />
           ),

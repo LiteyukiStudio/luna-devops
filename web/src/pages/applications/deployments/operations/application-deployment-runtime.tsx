@@ -42,7 +42,7 @@ export function DeploymentRuntimeStatusIndicator({ availableReplicas, deployed, 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>
+        <span className="inline-flex w-fit max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>
           <ReplicaStatusIndicator availableReplicas={availableReplicas} deployed={deployed} desiredReplicas={desiredReplicas} readyReplicas={readyReplicas} status={status.value} />
         </span>
       </TooltipTrigger>
