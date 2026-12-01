@@ -32,8 +32,27 @@ const validValues = {
 }
 
 describe('aI assistant admin settings', () => {
-  it('requires an HTTPS Provider base URL', () => {
-    expect(aiSettingsSchema.safeParse({ ...validValues, baseUrl: 'http://api.example.com' }).success).toBe(false)
+  it('accepts HTTP(S) Provider base URLs and rejects malformed URLs, unsupported schemes, or credentials without throwing', () => {
+    expect(aiSettingsSchema.safeParse({ ...validValues, baseUrl: 'http://luna-llm-new-api-prod:3000/v1' }).success).toBe(true)
+    expect(aiSettingsSchema.safeParse({ ...validValues, baseUrl: '  http://luna-llm-new-api-prod:3000/v1  ' }).success).toBe(true)
+    for (const invalidUrl of [
+      'not-a-url',
+      'http://',
+      'ftp://api.example.com/v1',
+      'https://user:pass@api.example.com/v1',
+      'http://api.example.com/v1?foo=bar',
+      'http://api.example.com/v1#frag',
+    ]) {
+      const parsed = aiSettingsSchema.safeParse({ ...validValues, baseUrl: invalidUrl })
+      expect(parsed.success).toBe(false)
+      if (!parsed.success) {
+        expect(parsed.error.issues).toHaveLength(1)
+        expect(parsed.error.issues[0]?.message).toBeTruthy()
+        expect(parsed.error.issues[0]?.message).not.toBe('Invalid input')
+      }
+    }
+    const blankWhenEnabled = aiSettingsSchema.safeParse({ ...validValues, enabled: true, baseUrl: '   ' })
+    expect(blankWhenEnabled.success).toBe(false)
   })
 
   it('omits a blank secret while preserving the configured key', () => {

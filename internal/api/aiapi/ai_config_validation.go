@@ -5,8 +5,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/LiteyukiStudio/devops/internal/security"
 )
 
 var aiIntegerConfigBounds = map[string][2]int{
@@ -55,30 +53,14 @@ func validateAIConfigInputTypes(values map[string]any, definitionForKey func(str
 	return nil
 }
 
-// validateAIConfigValues validates only the keys present in values. Configuration
-// values that depend on runtime network state (egress/DNS resolution) or that
-// reference secrets are validated only when the caller submits them, so editing an
-// unrelated field never fails because of an unrelated stored value.
+// validateAIConfigValues validates only the keys present in values so editing
+// an unrelated field never fails because of another stored setting.
 func (h *Handler) validateAIConfigValues(values map[string]string) error {
-	// base_url is only validated when it is part of this submission; validating a
-	// stored URL against the live egress policy on every unrelated change makes
-	// editing unrelated fields fail spuriously when DNS/egress state changes.
 	if raw, submitted := values["ai.provider.base_url"]; submitted {
 		raw = strings.TrimSpace(raw)
 		if raw != "" {
-			parsed, err := url.Parse(raw)
-			if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() == "" {
-				return fmt.Errorf("ai.provider.base_url must be an HTTPS URL without user info")
-			}
-			allowlist := splitConfigList(h.configValues([]string{"security.egress.domainAllowList"})["security.egress.domainAllowList"])
-			policy := security.PublicEgressPolicy()
-			policy.DomainAllowList = allowlist
-			policy.DomainBlockList = splitConfigList(h.configValues([]string{"security.egress.domainBlockList"})["security.egress.domainBlockList"])
-			policy.IPAllowList = splitConfigList(h.configValues([]string{"security.egress.ipAllowList"})["security.egress.ipAllowList"])
-			policy.IPBlockList = splitConfigList(h.configValues([]string{"security.egress.ipBlockList"})["security.egress.ipBlockList"])
-			policy.AllowedPorts = []int{443}
-			if _, err := policy.ValidateURL(raw); err != nil {
-				return fmt.Errorf("ai.provider.base_url is blocked by egress policy")
+			if !isValidAIConfigHTTPURL(raw) {
+				return fmt.Errorf("ai.provider.base_url must be an HTTP(S) URL without user info, query, or fragment")
 			}
 		}
 	}
@@ -114,8 +96,7 @@ func (h *Handler) validateAIConfigValues(values map[string]string) error {
 			}
 			continue
 		}
-		parsed, err := url.Parse(raw)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil || parsed.Hostname() == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		if !isValidAIConfigHTTPURL(raw) {
 			return fmt.Errorf("%s must be an HTTP(S) URL without user info, query, or fragment", key)
 		}
 	}
@@ -136,4 +117,9 @@ func (h *Handler) validateAIConfigValues(values map[string]string) error {
 		}
 	}
 	return nil
+}
+
+func isValidAIConfigHTTPURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.User == nil && parsed.Hostname() != "" && parsed.RawQuery == "" && parsed.Fragment == ""
 }

@@ -70,9 +70,23 @@ func TestAIProviderAPIKeyIsMaskedByConfigCache(t *testing.T) {
 func TestAIConfigRejectsUnsafeProviderURLBeforeSaving(t *testing.T) {
 	h := &Handlers{configs: &configCache{values: aiConfigDefaults()}}
 	h.domains = newDomainHandlers(h)
-	for _, raw := range []string{"http://api.example.com/v1", "https://user:pass@api.example.com/v1"} {
+	for _, raw := range []string{
+		"ftp://api.example.com/v1",
+		"https://user:pass@api.example.com/v1",
+		"http://api.example.com/v1?token=1",
+		"http://api.example.com/v1#frag",
+	} {
 		if err := h.domains.ai.ValidateAIConfigValues(map[string]string{"ai.provider.base_url": raw}); err == nil {
 			t.Fatalf("unsafe URL accepted: %s", raw)
+		}
+	}
+	for _, raw := range []string{
+		"https://api.example.com/v1",
+		"http://luna-llm-new-api-prod:3000/v1",
+		"http://10.0.0.8:8080/v1",
+	} {
+		if err := h.domains.ai.ValidateAIConfigValues(map[string]string{"ai.provider.base_url": raw}); err != nil {
+			t.Fatalf("valid admin Provider URL rejected (%s): %v", raw, err)
 		}
 	}
 }

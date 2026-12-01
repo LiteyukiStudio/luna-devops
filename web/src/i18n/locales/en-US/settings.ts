@@ -67,7 +67,7 @@ const settings = {
       },
     },
     baseUrl: 'API URL',
-    baseUrlHint: 'Use an OpenAI-compatible HTTPS API URL, such as https://api.example.com/v1.',
+    baseUrlHint: 'Use an OpenAI-compatible HTTP(S) API URL, such as https://api.example.com/v1 or an internal cluster service URL.',
     apiKey: 'API key',
     apiKeyHint: 'The key is encrypted by the platform and is never displayed when editing.',
     providerCompatibility: 'Provider compatibility',
@@ -136,6 +136,7 @@ const settings = {
     saved: 'AI assistant settings saved',
     saveFailed: 'Could not save AI assistant settings',
     baseUrlRequired: 'Enter the API URL before enabling the assistant.',
+    baseUrlInvalid: 'Enter a valid HTTP(S) API URL without credentials, query parameters, or fragments.',
     apiKeyRequired: 'Enter the API key before enabling the assistant.',
   },
   registration: {

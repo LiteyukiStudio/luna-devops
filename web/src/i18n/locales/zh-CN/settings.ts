@@ -67,7 +67,7 @@ const settings = {
       },
     },
     baseUrl: 'API 地址',
-    baseUrlHint: '使用 OpenAI 兼容的 HTTPS API 地址，例如 https://api.example.com/v1。',
+    baseUrlHint: '使用 OpenAI 兼容的 HTTP(S) API 地址，例如 https://api.example.com/v1 或集群内网地址。',
     apiKey: 'API Key',
     apiKeyHint: '密钥由平台加密保存，编辑时不回显。',
     providerCompatibility: 'Provider 兼容类型',
@@ -136,6 +136,7 @@ const settings = {
     saved: 'AI 助手配置已保存',
     saveFailed: 'AI 助手配置保存失败',
     baseUrlRequired: '启用助手前请填写 API 地址。',
+    baseUrlInvalid: '请输入不含凭据、查询参数和片段的有效 HTTP(S) API 地址。',
     apiKeyRequired: '启用助手前请填写 API Key。',
   },
   registration: {

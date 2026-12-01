@@ -67,7 +67,7 @@ const settings = {
       },
     },
     baseUrl: 'API アドレス',
-    baseUrlHint: 'OpenAI 互換の HTTPS API アドレスを使用します。例：https://api.example.com/v1。',
+    baseUrlHint: 'OpenAI 互換の HTTP(S) API アドレスを使用します。例：https://api.example.com/v1 またはクラスター内部アドレス。',
     apiKey: 'API Key',
     apiKeyHint: 'シークレットはプラットフォームで暗号化保存され、編集時に再表示されません。',
     providerCompatibility: 'Provider 互換タイプ',
@@ -136,6 +136,7 @@ const settings = {
     saved: 'AI アシスタント設定を保存しました',
     saveFailed: 'AI アシスタント設定の保存に失敗しました',
     baseUrlRequired: 'アシスタントを有効にする前に API アドレスを入力してください。',
+    baseUrlInvalid: 'クレデンシャル、クエリパラメータ、フラグメントを含まない有効な HTTP(S) API アドレスを入力してください。',
     apiKeyRequired: 'アシスタントを有効にする前に API Key を入力してください。',
   },
   registration: {

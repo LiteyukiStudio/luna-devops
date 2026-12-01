@@ -67,7 +67,7 @@ const settings = {
       },
     },
     baseUrl: 'API 주소',
-    baseUrlHint: 'OpenAI 호환 HTTPS API 주소를 사용합니다. 예: https://api.example.com/v1.',
+    baseUrlHint: 'OpenAI 호환 HTTP(S) API 주소를 사용합니다. 예: https://api.example.com/v1 또는 클러스터 내부 주소.',
     apiKey: 'API Key',
     apiKeyHint: '시크릿은 플랫폼에서 암호화 저장되고 편집 시 다시 표시되지 않습니다.',
     providerCompatibility: 'Provider 호환 유형',
@@ -136,6 +136,7 @@ const settings = {
     saved: 'AI 어시스턴트 설정이 저장되었습니다',
     saveFailed: 'AI 어시스턴트 설정 저장에 실패했습니다',
     baseUrlRequired: '어시스턴트를 활성화하기 전에 API 주소를 입력하세요.',
+    baseUrlInvalid: '자격 증명, 쿼리 파라미터, 프래그먼트를 포함하지 않는 유효한 HTTP(S) API 주소를 입력하세요.',
     apiKeyRequired: '어시스턴트를 활성화하기 전에 API Key를 입력하세요.',
   },
   registration: {

@@ -1,10 +1,24 @@
 import i18next from 'i18next'
 import { z } from 'zod'
 
-const observabilityUrl = z.union([z.literal(''), z.url().refine((value) => {
-  const parsed = new URL(value)
-  return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password && !parsed.search && !parsed.hash
-}, { error: () => i18next.t('settings.ai.observabilityUrlInvalid') })])
+function httpUrlSchema(messageKey: string) {
+  return z.string().superRefine((value, context) => {
+    const trimmed = value.trim()
+    if (!trimmed)
+      return
+    try {
+      const parsed = new URL(trimmed)
+      if (['http:', 'https:'].includes(parsed.protocol) && parsed.hostname && !parsed.username && !parsed.password && !parsed.search && !parsed.hash)
+        return
+    }
+    catch {
+      // Fall through to report localized URL validation error.
+    }
+    context.addIssue({ code: 'custom', message: i18next.t(messageKey) })
+  })
+}
+
+const observabilityUrl = httpUrlSchema('settings.ai.observabilityUrlInvalid')
 
 function boundedInt(min: number, max: number, messageKey: string) {
   // 校验文案在校验时按当前语言求值，切换语言后新的错误提示随之生效。
@@ -15,7 +29,7 @@ function boundedInt(min: number, max: number, messageKey: string) {
 export const aiSettingsSchema = z.object({
   enabled: z.boolean(),
   accessMode: z.enum(['all_authenticated', 'admins']),
-  baseUrl: z.union([z.literal(''), z.url().refine(value => value.startsWith('https://'))]),
+  baseUrl: httpUrlSchema('settings.ai.baseUrlInvalid'),
   apiKey: z.string(),
   apiKeyConfigured: z.boolean(),
   providerCompatibility: z.enum(['auto', 'openai', 'deepseek']),
@@ -68,7 +82,7 @@ export const aiSettingsSchema = z.object({
   tempoTokenConfigured: z.boolean(),
 }).superRefine((value, context) => {
   if (value.enabled) {
-    if (!value.baseUrl)
+    if (!value.baseUrl.trim())
       context.addIssue({ code: 'custom', path: ['baseUrl'], message: i18next.t('settings.ai.baseUrlRequired') })
     if (!value.apiKey.trim() && !value.apiKeyConfigured)
       context.addIssue({ code: 'custom', path: ['apiKey'], message: i18next.t('settings.ai.apiKeyRequired') })
@@ -77,7 +91,7 @@ export const aiSettingsSchema = z.object({
     context.addIssue({ code: 'custom', path: ['webProxyPool'], message: i18next.t('settings.ai.webProxyPoolRequired') })
   if (value.observabilityEnabled) {
     for (const field of ['prometheusUrl', 'lokiUrl', 'tempoUrl'] as const) {
-      if (!value[field])
+      if (!value[field].trim())
         context.addIssue({ code: 'custom', path: [field], message: i18next.t('settings.ai.observabilityUrlRequired') })
     }
   }

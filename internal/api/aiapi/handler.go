@@ -147,19 +147,6 @@ func configOptionAllowed(value string, options []string) bool {
 	return false
 }
 
-func splitConfigList(value string) []string {
-	fields := strings.FieldsFunc(value, func(r rune) bool {
-		return r == '\n' || r == '\r' || r == ',' || r == ';'
-	})
-	items := make([]string, 0, len(fields))
-	for _, field := range fields {
-		if field = strings.TrimSpace(field); field != "" {
-			items = append(items, field)
-		}
-	}
-	return items
-}
-
 func replaceRequestContext(ctx *gin.Context, requestCtx context.Context) func() {
 	original := ctx.Request
 	ctx.Request = original.WithContext(requestCtx)
