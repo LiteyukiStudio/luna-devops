@@ -8,6 +8,10 @@ const nav = {
   projectNavigation: 'プロジェクトスペースのナビゲーション',
   switchProject: 'プロジェクトスペースを切り替え',
   allProjectSpaces: 'すべてのプロジェクトスペース',
+  switchApplication: 'アプリを切り替え',
+  allApplications: 'すべてのアプリ',
+  searchProjects: 'プロジェクトスペースを検索…',
+  searchApplications: 'アプリを検索…',
   projectSections: {
     apps: 'アプリケーション',
     overview: '概要',

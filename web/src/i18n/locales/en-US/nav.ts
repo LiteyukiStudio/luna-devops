@@ -8,6 +8,10 @@ const nav = {
   projectNavigation: 'Project space navigation',
   switchProject: 'Switch project space',
   allProjectSpaces: 'All project spaces',
+  switchApplication: 'Switch application',
+  allApplications: 'All applications',
+  searchProjects: 'Search project spaces…',
+  searchApplications: 'Search applications…',
   projectSections: {
     apps: 'Applications',
     overview: 'Overview',

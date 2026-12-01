@@ -8,6 +8,10 @@ const nav = {
   projectNavigation: '项目空间导航',
   switchProject: '切换项目空间',
   allProjectSpaces: '全部项目空间',
+  switchApplication: '切换应用',
+  allApplications: '全部应用',
+  searchProjects: '搜索项目空间…',
+  searchApplications: '搜索应用…',
   projectSections: {
     apps: '应用',
     overview: '概览',

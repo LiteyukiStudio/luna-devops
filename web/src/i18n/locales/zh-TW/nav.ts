@@ -8,6 +8,10 @@ const nav = {
   projectNavigation: '專案空間導覽',
   switchProject: '切換專案空間',
   allProjectSpaces: '全部專案空間',
+  switchApplication: '切換應用',
+  allApplications: '全部應用',
+  searchProjects: '搜尋專案空間…',
+  searchApplications: '搜尋應用…',
   projectSections: {
     apps: '應用',
     overview: '概覽',

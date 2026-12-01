@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { AIAssistantView } from '@/components/common/ai-assistant/route-state'
 import type { ProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
 import { useQuery } from '@tanstack/react-query'
@@ -49,6 +50,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { normalizeProjectWorkspaceSection, projectWorkspaceSectionPath, projectWorkspaceSections } from '@/pages/projects/overview/project-workspace-sections'
+import { ApplicationBreadcrumbSwitcher, ProjectBreadcrumbSwitcher } from './breadcrumb-switcher'
 
 const AIAssistantDesktopHost = lazy(() => import('@/components/common/ai-assistant/desktop-host').then(module => ({ default: module.AIAssistantDesktopHost })))
 const AIAssistantPage = lazy(() => import('@/pages/ai-assistant/AIAssistantPage').then(module => ({ default: module.AIAssistantPage })))
@@ -56,6 +58,7 @@ const AIAssistantPage = lazy(() => import('@/pages/ai-assistant/AIAssistantPage'
 interface Breadcrumb {
   label: string
   loading?: boolean
+  switcherKind?: 'application' | 'project'
   to?: string
 }
 
@@ -183,38 +186,41 @@ export function AppLayout() {
   const assistantRoute = isAIAssistantRoutePath(location.pathname)
   const projectRouteMatch = location.pathname.match(/^\/projects\/([^/]+)/)
   const appRouteMatch = location.pathname.match(/^\/projects\/([^/]+)\/apps\/([^/]+)(\/deployments\/(?:new|[^/]+\/edit))?$/)
+  const routeProjectId = projectRouteMatch?.[1] ?? ''
+  const routeApplicationId = appRouteMatch?.[2] ?? ''
+  const routeEditorMode = appRouteMatch?.[3]?.endsWith('/new') ? 'create' : appRouteMatch?.[3] ? 'edit' : null
+  const isProjectWorkspaceRoute = /^\/projects\/[^/]+$/.test(location.pathname)
   const currentProject = useQuery({
-    queryKey: ['project', projectRouteMatch?.[1]],
-    queryFn: () => api.getProject(projectRouteMatch?.[1] ?? ''),
-    enabled: Boolean(user && projectRouteMatch),
+    queryKey: ['project', routeProjectId || undefined],
+    queryFn: () => api.getProject(routeProjectId),
+    enabled: Boolean(user && routeProjectId),
   })
   const currentApplication = useQuery({
-    queryKey: ['application', appRouteMatch?.[1], appRouteMatch?.[2]],
-    queryFn: () => api.getApplication(appRouteMatch?.[1] ?? '', appRouteMatch?.[2] ?? ''),
-    enabled: Boolean(user && appRouteMatch),
+    queryKey: ['application', routeProjectId || undefined, routeApplicationId || undefined],
+    queryFn: () => api.getApplication(routeProjectId, routeApplicationId),
+    enabled: Boolean(user && routeProjectId && routeApplicationId),
   })
-  const project = currentProject.data ?? (projectRouteMatch ? projects.data?.find(item => item.id === projectRouteMatch[1]) : undefined)
-  const projectNameLoading = Boolean(projectRouteMatch && !project && (currentProject.isPending || projects.isPending))
-  const applicationNameLoading = Boolean(appRouteMatch && !currentApplication.data && currentApplication.isPending)
-  const activeProjectSection: ProjectWorkspaceSection = appRouteMatch
+  const project = currentProject.data ?? (routeProjectId ? projects.data?.find(item => item.id === routeProjectId) : undefined)
+  const application = routeApplicationId ? currentApplication.data : undefined
+  const projectNameLoading = Boolean(routeProjectId && !project && (currentProject.isPending || projects.isPending))
+  const applicationNameLoading = Boolean(routeApplicationId && !application && currentApplication.isPending)
+  const activeProjectSection: ProjectWorkspaceSection = routeApplicationId
     ? 'apps'
     : normalizeProjectWorkspaceSection(new URLSearchParams(location.search).get('tab'))
   const pageMeta = useMemo(() => {
     const rule = pageMetaRules.find(item => item.match(location.pathname))
-    const projectWorkspaceMatch = /^\/projects\/[^/]+$/.test(location.pathname)
-    const application = appRouteMatch ? currentApplication.data : undefined
     let documentTitle = rule?.titleKey ? t(rule.titleKey) : configs['site.title'] || t('appName')
     let heading = documentTitle
     let headingLoading = false
     const breadcrumbs: Breadcrumb[] = []
-    if (projectRouteMatch) {
+    if (routeProjectId) {
       breadcrumbs.push({ label: t('projectSpaces.title'), to: '/projects' })
       if (project)
-        breadcrumbs.push({ label: project.name, to: `/projects/${project.id}` })
+        breadcrumbs.push({ label: project.name, switcherKind: 'project', to: `/projects/${project.id}` })
       else if (projectNameLoading)
-        breadcrumbs.push({ label: t('common.loading'), loading: true, to: `/projects/${projectRouteMatch[1]}` })
+        breadcrumbs.push({ label: t('common.loading'), loading: true, to: `/projects/${routeProjectId}` })
     }
-    if (projectWorkspaceMatch) {
+    if (isProjectWorkspaceRoute) {
       if (project) {
         documentTitle = t('projectSpaces.detailTopbarTitle', { name: project.name })
         heading = project.name
@@ -225,14 +231,17 @@ export function AppLayout() {
     }
     if (application) {
       const projectName = project?.name ?? t('projectSpaces.title')
-      breadcrumbs.push({ label: application.name, to: `/projects/${application.projectId}/apps/${application.id}` })
+      breadcrumbs.push({
+        label: application.name,
+        switcherKind: 'application',
+        to: `/projects/${application.projectId}/apps/${application.id}`,
+      })
       // 部署配置编辑页是应用的下一级：应用进入可点击的上级层级，当前页由编辑页标题表达。
-      const editorMode = appRouteMatch?.[3]?.endsWith('/new') ? 'create' : appRouteMatch?.[3] ? 'edit' : null
-      if (editorMode) {
-        documentTitle = editorMode === 'create'
+      if (routeEditorMode) {
+        documentTitle = routeEditorMode === 'create'
           ? t('nav.deploymentTargetCreateDocumentTitle', { name: application.name, projectName })
           : t('nav.deploymentTargetEditDocumentTitle', { name: application.name, projectName })
-        heading = editorMode === 'create' ? t('nav.deploymentTargetCreate') : t('nav.deploymentTargetEdit')
+        heading = routeEditorMode === 'create' ? t('nav.deploymentTargetCreate') : t('nav.deploymentTargetEdit')
         breadcrumbs.push({ label: heading })
       }
       else {
@@ -240,11 +249,10 @@ export function AppLayout() {
         heading = application.name
       }
     }
-    else if (appRouteMatch && applicationNameLoading) {
-      const editorMode = appRouteMatch[3]?.endsWith('/new') ? 'create' : appRouteMatch[3] ? 'edit' : null
-      breadcrumbs.push({ label: t('common.loading'), loading: true, to: `/projects/${appRouteMatch[1]}/apps/${appRouteMatch[2]}` })
-      if (editorMode) {
-        heading = editorMode === 'create' ? t('nav.deploymentTargetCreate') : t('nav.deploymentTargetEdit')
+    else if (routeApplicationId && applicationNameLoading) {
+      breadcrumbs.push({ label: t('common.loading'), loading: true, to: `/projects/${routeProjectId}/apps/${routeApplicationId}` })
+      if (routeEditorMode) {
+        heading = routeEditorMode === 'create' ? t('nav.deploymentTargetCreate') : t('nav.deploymentTargetEdit')
         breadcrumbs.push({ label: heading })
       }
       else {
@@ -254,7 +262,7 @@ export function AppLayout() {
     if (breadcrumbs.length === 0)
       breadcrumbs.push({ label: heading })
     return { breadcrumbs, documentTitle, heading, headingLoading }
-  }, [appRouteMatch, applicationNameLoading, configs, currentApplication.data, location.pathname, project, projectNameLoading, projectRouteMatch, t])
+  }, [application, applicationNameLoading, configs, isProjectWorkspaceRoute, location.pathname, project, projectNameLoading, routeApplicationId, routeEditorMode, routeProjectId, t])
   useDocumentTitle(pageMeta.documentTitle)
   const workspaceChromeTargets = useMemo(() => ({
     description: descriptionTarget,
@@ -474,12 +482,72 @@ export function AppLayout() {
                     </Button>
                     <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border" />
                     <ParentBackLink items={pageMeta.breadcrumbs} />
-                    <Breadcrumbs items={pageMeta.breadcrumbs} label={t('nav.breadcrumb')} />
-                    <div ref={setHeadingTarget} className="min-w-0 flex-1" data-slot="workspace-page-heading">
-                      {!hasCustomHeading && (
-                        pageMeta.headingLoading
-                          ? <Skeleton aria-label={t('common.loading')} className="h-5 w-40" role="status" />
-                          : <h1 className="truncate text-base font-medium text-foreground">{pageMeta.heading}</h1>
+                    <Breadcrumbs
+                      items={pageMeta.breadcrumbs}
+                      label={t('nav.breadcrumb')}
+                      renderSwitcher={(kind) => {
+                        if (kind === 'project' && project) {
+                          return (
+                            <ProjectBreadcrumbSwitcher
+                              currentProject={project}
+                              currentProjectId={project.id}
+                              currentSearch={location.search}
+                              error={projects.isError}
+                              isProjectWorkspaceRoute={isProjectWorkspaceRoute}
+                              loading={projects.isPending}
+                              mode="ancestor"
+                              projects={projects.data ?? []}
+                              onRetry={() => void projects.refetch()}
+                            />
+                          )
+                        }
+                        if (kind === 'application' && application) {
+                          return (
+                            <ApplicationBreadcrumbSwitcher
+                              currentApplication={application}
+                              currentApplicationId={application.id}
+                              currentSearch={location.search}
+                              isEditorRoute={Boolean(routeEditorMode)}
+                              mode="ancestor"
+                              projectId={application.projectId}
+                            />
+                          )
+                        }
+                        return null
+                      }}
+                    />
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
+                      <div ref={setHeadingTarget} className="min-w-0 shrink empty:hidden" data-slot="workspace-page-heading">
+                        {!hasCustomHeading && (
+                          pageMeta.headingLoading
+                            ? <Skeleton aria-label={t('common.loading')} className="h-5 w-40" role="status" />
+                            : application && !routeEditorMode
+                              ? (
+                                  <ApplicationBreadcrumbSwitcher
+                                    currentApplication={application}
+                                    currentApplicationId={application.id}
+                                    currentSearch={location.search}
+                                    headingLabel={application.name}
+                                    isEditorRoute={false}
+                                    mode="heading"
+                                    projectId={application.projectId}
+                                  />
+                                )
+                              : <h1 className="truncate text-base font-medium text-foreground">{pageMeta.heading}</h1>
+                        )}
+                      </div>
+                      {isProjectWorkspaceRoute && project && (
+                        <ProjectBreadcrumbSwitcher
+                          currentProject={project}
+                          currentProjectId={project.id}
+                          currentSearch={location.search}
+                          error={projects.isError}
+                          isProjectWorkspaceRoute
+                          loading={projects.isPending}
+                          mode="ancestor"
+                          projects={projects.data ?? []}
+                          onRetry={() => void projects.refetch()}
+                        />
                       )}
                     </div>
                     <CommandPalette
@@ -628,7 +696,11 @@ function ParentBackLink({ items }: { items: Breadcrumb[] }) {
 }
 
 /** 面板顶栏里标题前的上级层级（如 项目空间 / xxx /），当前页面由 h1 表达；窄屏隐藏。 */
-function Breadcrumbs({ items, label }: { items: Breadcrumb[], label: string }) {
+function Breadcrumbs({ items, label, renderSwitcher }: {
+  items: Breadcrumb[]
+  label: string
+  renderSwitcher?: (kind: NonNullable<Breadcrumb['switcherKind']>) => ReactNode
+}) {
   const ancestors = breadcrumbAncestors(items)
   if (ancestors.length === 0)
     return null
@@ -637,11 +709,12 @@ function Breadcrumbs({ items, label }: { items: Breadcrumb[], label: string }) {
     <nav aria-label={label} className="hidden min-w-0 shrink md:block">
       <ol className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
         {ancestors.map(item => (
-          <li key={`${item.label}-${item.to}`} className="flex min-w-0 items-center gap-1.5">
+          <li key={`${item.label}-${item.to}`} className="flex min-w-0 items-center gap-1">
             {item.loading
               ? <Skeleton aria-label={item.label} className="h-4 w-24" role="status" />
               : <Link className="min-w-0 max-w-48 truncate rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" title={item.label} to={item.to ?? '/'}>{item.label}</Link>}
-            <span aria-hidden="true" className="text-muted-foreground/60">/</span>
+            {!item.loading && item.switcherKind && renderSwitcher?.(item.switcherKind)}
+            <span aria-hidden="true" className="pl-0.5 text-muted-foreground/60">/</span>
           </li>
         ))}
       </ol>
