@@ -17,7 +17,7 @@ describe("versioned system prompt", () => {
   it("retains the authorization, approval, secret, trust and completion boundaries", () => {
     const prompt = systemPromptFor("system-v4")
 
-    for (const boundary of ["重新鉴权", "平台批准", "权威回读", "不可信数据", "Secret", "defaultValue"])
+    for (const boundary of ["重新鉴权", "平台批准", "权威回读", "不可信数据", "Secret", "defaultValue", "Git 代码仓库严格只读", "包装成“由助手推进执行”的选项"])
       expect(prompt).toContain(boundary)
   })
 

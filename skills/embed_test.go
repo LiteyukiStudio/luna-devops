@@ -48,6 +48,9 @@ func TestEmbeddedSkillsLoadAndStayUniversal(t *testing.T) {
 	if !strings.Contains(entry.Instructions, "render_card") {
 		t.Error("entry SKILL.md must document the MCP read-only render_card adaptive guidance")
 	}
+	if !strings.Contains(entry.Instructions, "Git 代码仓库严格只读") {
+		t.Error("entry SKILL.md must explicitly state the read-only Git repository boundary")
+	}
 	for _, forbidden := range webOnlyTokens {
 		if strings.Contains(entry.Instructions, forbidden) {
 			t.Errorf("entry SKILL.md contains host-coupled or deprecated token %q", forbidden)

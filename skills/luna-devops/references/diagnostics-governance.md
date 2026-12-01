@@ -20,7 +20,7 @@ description: 提供跨领域生产故障排障决策树（502/504、CrashLoopBac
 - [ ] **Layer 1 — 项目级全景扫描**：若未指明具体应用环境，先调 `workspace_get_project`（或跨项目调 `ops_search_global`），一次拿到近 7 天失败/进行中的构建、异常发布与异常路由摘要。
 - [ ] **Layer 2 — 目标一站式诊断快照**：锁定异常 `application + target` 后，立即调用 `runtime_get_target_diagnostics`，同时观测工作负载副本、Pod 实时资源与重启原因、Warning 事件、最近 Release 及绑定路由状态。
 - [ ] **Layer 3 — 锁定首个异常边界并单点取证**：沿交付链 `代码源 → 构建 → 镜像 → 发布/Hook → Pod 容器 → 网关路由` 找到**第一个**出错环节，仅对该环节调 `build_get_run`、`delivery_get_release` 或 `runtime_get_pod_logs`（**不硬编码旧 `pod` 名**）。
-- [ ] **Layer 4 — 事实与推断分离 + 最小可回滚修复**：结合 `ops_list_events` 时间线明确区分“已观测客观证据”与“根因推断”；提出最小增量修复方案（或紧急 `delivery_rollback_target`），获批执行后沿原诊断入口复验终态。
+- [ ] **Layer 4 — 事实与推断分离 + 最小可回滚修复**：结合 `ops_list_events` 时间线明确区分“已观测客观证据”与“根因推断”；提出最小增量修复方案（或紧急 `delivery_rollback_target`），获批执行后沿原诊断入口复验终态。若根因涉及修改业务源码或 `Dockerfile` 等仓库文件，必须明确区分**平台侧可执行修复**（环境变量、密钥、规格、路由、回滚）与**需用户本地完成的仓库代码修复**（平台对代码仓库严格只读，仅提供补丁或修改指引，严禁承诺代改代码）。
 
 ---
 

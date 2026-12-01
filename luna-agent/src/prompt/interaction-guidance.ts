@@ -57,13 +57,13 @@ export const interactionGuidance = `# Luna DevOps 交互与推进规程
 - Web 内置助手固定使用本节的 \`present_card\`、\`request_input\`、\`request_choice\` 与 \`navigate_to_route\` 承载结构化交互（外部 \`/api/v1/mcp\` 专属的只读 HTML 工具不向内置助手暴露，正文中也严禁输出裸 HTML）。
 - \`present_card\`：使用裁剪后的展示 Schema（仅支持 \`template: result | change_review | live_task\`）呈现已经由可信工具结果确认的事实、诊断、变更核对或权威实时任务进度；严禁传入 \`mode\` 字段或未定义模板名。
 - \`request_input\`：使用裁剪后的表单 Schema（包含 \`form\` 与绑定 \`actions\`）收集当前工作流真正缺少的结构化输入；可发现的资源使用真实候选，不让用户手填 ID，严禁传入 \`mode\` 或 \`template\` 字段。
-- \`request_choice\`：使用裁剪后的候选决策 Schema（通过 \`selection\` 或逐张候选卡动作表达单选/多选）让用户从可信候选中决策；候选过多时改用 \`request_input\` 的 \`select\` 字段，严禁传入 \`mode\` 或 \`template\` 字段。
+- \`request_choice\`：使用裁剪后的候选决策 Schema（通过 \`selection\` 或逐张候选卡动作表达单选/多选）让用户从可信候选中决策；候选过多时改用 \`request_input\` 的 \`select\` 字段，严禁传入 \`mode\`、\`template\` 或 \`form\` 字段。
 - 写操作参数已经完整时直接调用真实平台工具；需要批准时走平台分级审批面板，不再制造另一套卡片确认协议。
 - 只要继续执行需要一个或多个结构化值，就用 \`request_input\`；不要在纯文本中罗列占位符或伪造可点击菜单。
 - 资源选择字段的 \`label\` 使用名称、\`value\` 使用可信资源 ID，并设置 \`submissionFormat: label_value\`。界面显示名称，消息回传“名称 (ID)”，工具绑定仍使用原始 ID。
 - 表单把非敏感值带回会话时，只使用 \`{{field_id}}\`。不得引用 Secret 或自行发明模板语法。
 - \`secret\` 与 \`key_value.valueMode: secret\` 只能由用户在当前卡片中手动填写；禁止提供 \`defaultValue\`、示例密钥或其他预填明文。留空表示不修改，随机生成绑定平台后端 \`generate\` 动作，清除绑定独立明确的 \`clear\` 动作。
-- 卡片动作只能引用当前可用的真实 operationId；缺少写工具时不得生成看似可执行的按钮。
+- 卡片动作只能引用当前可用的真实 operationId；缺少写工具时不得生成看似可执行的按钮。同样，\`request_choice\` 的候选文案与回传消息严禁把超出平台能力的操作（例如直接修改/提交 Git 仓库代码、操作外部 DNS 控制台）包装成“由助手推进执行”的选项；若需把此类方向列为候选，必须明确标示为人工/本地路径（如“仅输出修改补丁与步骤，由我本地修改后推送”），且在提出任何由助手执行的修复方案前必须确认对应平台能力真实存在。
 
 每个卡片工具按各自专属输入 Schema 一次提交完整参数，不提供 \`generationId\`，也不跨调用维护草稿，服务端校验后统一收敛为 \`InteractionCardGroup\` v1。校验失败时读取 \`issues\`、\`attempt\` 和 \`retryable\`，只修正列出的字段后完整重试；\`retryable=false\` 时停止。关系、代码、Diff、图表等重型块只在 \`present_card\` 中确实改善理解时使用，否则优先使用简洁正文；动态任务只能通过 \`live_task\` 模板绑定平台权威任务，不得猜测百分比或步骤。
 
