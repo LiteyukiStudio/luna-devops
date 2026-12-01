@@ -29,7 +29,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { use, useEffect, useMemo, useState } from 'react'
+import { use, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api'
@@ -65,6 +65,7 @@ import {
   scopeForRouteContext,
   searchTypesForPalette,
   selectCommandPaletteTemplates,
+  stepCommandPaletteScope,
 } from './command-palette-model'
 
 /** 当前项目空间的分区入口；分区定义由布局从项目空间工作区目录传入。 */
@@ -140,6 +141,7 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
   const [routeContext, setRouteContext] = useState<CommandPaletteRouteContext | null>(null)
   const [allSpaces, setAllSpaces] = useState(false)
   const [recentsVersion, setRecentsVersion] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const canViewAllSpaces = isPlatformAdmin(user?.role)
   const effectiveVisibility = canViewAllSpaces && allSpaces ? 'all' : undefined
@@ -268,9 +270,15 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
     applyOpenState(nextOpen, location.pathname)
   }
 
+  function resetListScroll() {
+    if (listRef.current)
+      listRef.current.scrollTop = 0
+  }
+
   function clearRouteContext() {
     setRouteContext(null)
     setScope('all')
+    resetListScroll()
   }
 
   function run(action: () => void) {
@@ -552,16 +560,33 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
             : undefined}
           value={query}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229)
+              return
             if (event.key === 'Backspace' && query === '' && routeContext !== null) {
               event.preventDefault()
               clearRouteContext()
+              return
+            }
+            if (
+              query === ''
+              && !event.metaKey
+              && !event.ctrlKey
+              && !event.altKey
+              && !event.shiftKey
+              && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+            ) {
+              event.preventDefault()
+              const direction = event.key === 'ArrowRight' ? 1 : -1
+              setRouteContext(null)
+              setScope(current => stepCommandPaletteScope(current, direction))
+              resetListScroll()
             }
           }}
           onValueChange={setQuery}
         />
         <div
           aria-label={t('nav.commandPalette.scopes.label')}
-          className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border bg-muted/30 px-3 py-1.5"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border bg-muted/30 px-3 py-1.5"
           role="toolbar"
         >
           <div className="flex flex-wrap items-center gap-1">
@@ -581,6 +606,7 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
                   onClick={() => {
                     setRouteContext(null)
                     setScope(itemScope)
+                    resetListScroll()
                   }}
                   onMouseDown={event => event.preventDefault()}
                 >
@@ -613,7 +639,7 @@ export function CommandPalette({ projectSections = [] }: { projectSections?: Pro
             )}
           </div>
         </div>
-        <CommandList className="max-h-[min(28rem,66dvh)]">
+        <CommandList ref={listRef} className="h-[min(24rem,56dvh)] min-h-0 max-h-[min(24rem,56dvh)] [&_[cmdk-list-sizer]]:flex [&_[cmdk-list-sizer]]:min-h-full [&_[cmdk-list-sizer]]:flex-col">
           {serverSearchEnabled && serverSearch.isError && (
             <div className="mx-3 my-2 flex items-center justify-between gap-3 rounded-control border border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger" role="alert">
               <span className="inline-flex min-w-0 items-center gap-2">

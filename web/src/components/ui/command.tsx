@@ -34,7 +34,10 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       <DialogContent
-        className={cn('gap-0 overflow-hidden p-0', className)}
+        className={cn(
+          'top-4 flex max-h-[calc(100dvh-2rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:top-[13dvh] sm:max-h-[calc(100dvh-13dvh-2rem)]',
+          className,
+        )}
         showCloseButton={showCloseButton}
         onOpenAutoFocus={(event) => {
           const input = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-slot="command-input"]')
@@ -51,7 +54,7 @@ function CommandDialog({
         <Command
           label={title}
           shouldFilter={shouldFilter}
-          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-9 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item]_svg]:h-4 [&_[cmdk-item]_svg]:w-4"
+          className="min-h-0 flex-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-9 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item]_svg]:h-4 [&_[cmdk-item]_svg]:w-4"
         >
           {children}
         </Command>
@@ -68,7 +71,7 @@ function CommandInput({
   prefix?: ReactNode
 }) {
   return (
-    <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5" data-slot="command-input-wrapper">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5" data-slot="command-input-wrapper">
       <SearchIcon aria-hidden="true" className="size-4 shrink-0 opacity-50" />
       {prefix}
       <CommandPrimitive.Input
@@ -90,8 +93,14 @@ function CommandList({ className, ...props }: ComponentProps<typeof CommandPrimi
   )
 }
 
-function CommandEmpty({ ...props }: ComponentProps<typeof CommandPrimitive.Empty>) {
-  return <CommandPrimitive.Empty className="py-6 text-center text-sm" data-slot="command-empty" {...props} />
+function CommandEmpty({ className, ...props }: ComponentProps<typeof CommandPrimitive.Empty>) {
+  return (
+    <CommandPrimitive.Empty
+      className={cn('flex flex-1 items-center justify-center px-6 py-8 text-center text-sm text-muted-foreground', className)}
+      data-slot="command-empty"
+      {...props}
+    />
+  )
 }
 
 function CommandGroup({ className, ...props }: ComponentProps<typeof CommandPrimitive.Group>) {

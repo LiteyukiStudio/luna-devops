@@ -428,6 +428,66 @@ describe('command palette', () => {
     expect(within(dialog).getByText('Type keywords to search in Domains')).toBeInTheDocument()
     expect(within(dialog).queryByText('No matching results')).not.toBeInTheDocument()
   })
+
+  it('pins the dialog near the top with a fixed result-list height so empty states never shift the input or scope bar', async () => {
+    const user = userEvent.setup()
+    renderPalette()
+
+    await user.click(screen.getByRole('button', { name: 'Quick jump…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const commandRoot = dialog.querySelector('[data-slot="command"]')
+    const list = dialog.querySelector('[data-slot="command-list"]') as HTMLDivElement | null
+
+    expect(dialog).toHaveClass('top-4', 'flex', 'flex-col', 'translate-y-0', 'sm:top-[13dvh]')
+    expect(dialog).not.toHaveClass('top-1/2', '-translate-y-1/2', 'grid')
+    expect(commandRoot).toHaveClass('min-h-0', 'flex-1')
+    expect(list).toHaveClass('h-[min(24rem,56dvh)]', 'min-h-0')
+
+    if (list)
+      list.scrollTop = 180
+    await user.click(within(dialog).getByRole('button', { name: 'Domains' }))
+    expect(list?.scrollTop).toBe(0)
+    const emptyState = dialog.querySelector('[data-slot="command-empty"]')
+    expect(emptyState).toHaveClass('flex', 'flex-1', 'items-center', 'justify-center')
+  })
+
+  it('cycles scope tabs with ArrowLeft and ArrowRight only when the input is empty and not composing or modified', async () => {
+    const user = userEvent.setup()
+    renderPalette(['/registries'])
+
+    await user.click(screen.getByRole('button', { name: 'Quick jump…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const combobox = within(dialog).getByRole('combobox')
+    const list = dialog.querySelector('[data-slot="command-list"]') as HTMLDivElement | null
+    expect(within(dialog).getByTestId('command-palette-context-chip')).toHaveTextContent('Registries')
+
+    // Empty input + ArrowRight clears server-only route context and steps from 'all' -> 'application'
+    if (list)
+      list.scrollTop = 120
+    await user.keyboard('{ArrowRight}')
+    expect(within(dialog).queryByTestId('command-palette-context-chip')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Apps' })).toHaveAttribute('aria-pressed', 'true')
+    expect(list?.scrollTop).toBe(0)
+    expect(combobox).toHaveFocus()
+
+    // ArrowRight again -> 'Domains', then ArrowLeft three times wraps to 'Pages & Actions'
+    await user.keyboard('{ArrowRight}')
+    expect(within(dialog).getByRole('button', { name: 'Domains' })).toHaveAttribute('aria-pressed', 'true')
+    await user.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}')
+    expect(within(dialog).getByRole('button', { name: 'Pages & Actions' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Modifier keys and IME composition must not switch scopes
+    fireEvent.keyDown(combobox, { key: 'ArrowRight', metaKey: true })
+    fireEvent.keyDown(combobox, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(combobox, { isComposing: true, key: 'ArrowRight' })
+    fireEvent.keyDown(combobox, { key: 'ArrowRight', keyCode: 229 })
+    expect(within(dialog).getByRole('button', { name: 'Pages & Actions' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Once query is non-empty, ArrowLeft / ArrowRight must not switch scopes (moves cursor natively)
+    await user.type(combobox, 'dash')
+    await user.keyboard('{ArrowLeft}{ArrowRight}')
+    expect(within(dialog).getByRole('button', { name: 'Pages & Actions' })).toHaveAttribute('aria-pressed', 'true')
+  })
 })
 
 const currentUser: CurrentUser = {

@@ -38,6 +38,16 @@ export const COMMAND_PALETTE_SCOPES: readonly CommandPaletteScope[] = [
   'navigation',
 ]
 
+export function stepCommandPaletteScope(
+  currentScope: CommandPaletteScope,
+  direction: -1 | 1,
+): CommandPaletteScope {
+  const currentIndex = COMMAND_PALETTE_SCOPES.indexOf(currentScope)
+  const safeIndex = currentIndex >= 0 ? currentIndex : 0
+  const nextIndex = (safeIndex + direction + COMMAND_PALETTE_SCOPES.length) % COMMAND_PALETTE_SCOPES.length
+  return COMMAND_PALETTE_SCOPES[nextIndex]
+}
+
 export type CommandPaletteRouteContext
   = | 'app_template'
     | 'project'
