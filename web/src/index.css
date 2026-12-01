@@ -50,9 +50,10 @@
   --kumo-button-line: oklch(14.5% 0 0 / 0.1);
   --kumo-button-line-hover: oklch(14.5% 0 0 / 0.18);
   --kumo-table-base: hsl(var(--surface));
-  --kumo-table-elevated: hsl(var(--surface-subtle));
-  --kumo-table-tint: hsl(var(--muted));
-  --kumo-table-hairline: oklch(93.5% 0 0);
+  --kumo-table-elevated: oklch(98.4% 0 0);
+  --kumo-table-hover: oklch(98% 0 0);
+  --kumo-table-tint: oklch(96.8% 0 0);
+  --kumo-table-hairline: oklch(94% 0 0);
   --workspace-background: hsl(var(--surface-base));
   --theme-selection-surface: hsl(var(--muted));
   --theme-navigation: var(--primary);
@@ -115,9 +116,10 @@
   --kumo-button-line: oklch(32% 0 0);
   --kumo-button-line-hover: oklch(38% 0 0);
   --kumo-table-base: hsl(var(--surface));
-  --kumo-table-elevated: oklch(19.5% 0 0);
-  --kumo-table-tint: hsl(var(--muted));
-  --kumo-table-hairline: oklch(26.9% 0 0);
+  --kumo-table-elevated: oklch(23.6% 0 0);
+  --kumo-table-hover: oklch(24.5% 0 0);
+  --kumo-table-tint: oklch(26.8% 0 0);
+  --kumo-table-hairline: oklch(26.5% 0 0);
   --danger: 4 91% 69%;
 }
 

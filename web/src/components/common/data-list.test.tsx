@@ -376,4 +376,33 @@ describe('data list behavior', () => {
     expect(controls).toBeEmptyDOMElement()
     expect(controls).toHaveClass('empty:hidden')
   })
+
+  it('uses clean unstriped rows by default and only enables zebra striping when striped is true', () => {
+    const { container, rerender } = render(
+      <DataList
+        columns={columns}
+        emptyTitle="Empty"
+        items={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }]}
+        rowKey={item => item.id}
+      />,
+    )
+
+    const table = container.querySelector('[data-slot="data-list-table"]')
+    const firstRow = container.querySelector('[data-slot="table-row"]')
+    expect(table).not.toHaveAttribute('data-striped')
+    expect(firstRow).toHaveClass('group-data-[striped]/table:even:[--kumo-table-row-bg:var(--kumo-table-elevated)]')
+    expect(firstRow).not.toHaveClass('even:[--kumo-table-row-bg:var(--kumo-table-elevated)]')
+
+    rerender(
+      <DataList
+        columns={columns}
+        emptyTitle="Empty"
+        items={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }]}
+        rowKey={item => item.id}
+        striped
+      />,
+    )
+
+    expect(container.querySelector('[data-slot="data-list-table"]')).toHaveAttribute('data-striped', '')
+  })
 })

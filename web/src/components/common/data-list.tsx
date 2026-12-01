@@ -51,6 +51,8 @@ interface DataListProps<T> {
   emptyTitle: string
   /** 列表自带白底细边框外框；放进已有外框的卡片时传 false，避免框中套框。 */
   framed?: boolean
+  /** 默认纯底色 + 细分割线；仅在超宽单行数字/对账表需要时显式开启极淡斑马纹。 */
+  striped?: boolean
   emptyActions?: ReactNode
   emptyDescription?: ReactNode
   emptyIcon?: ReactNode
@@ -225,6 +227,7 @@ export function DataList<T>({
   error,
   loading = false,
   framed = true,
+  striped = false,
   search,
   selection,
   pagination,
@@ -409,7 +412,7 @@ export function DataList<T>({
                   />
                 )
               : (
-                  <Table data-slot="data-list-table">
+                  <Table data-slot="data-list-table" striped={striped}>
                     <TableHeader sticky variant="compact">
                       <tr>
                         {selectable && (

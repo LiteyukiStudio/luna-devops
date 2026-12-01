@@ -113,10 +113,13 @@ describe('viewport and mobile scroll architecture contracts', () => {
 
     const shell = container.querySelector('[data-slot="workspace-shell"]')
     const main = container.querySelector('[data-slot="workspace-main"]')
+    const mainContent = container.querySelector('[data-slot="workspace-main-content"]')
     expect(shell).not.toBeNull()
     expect(shell).toHaveClass('h-dvh', 'overflow-hidden', 'overscroll-none')
     expect(main).not.toBeNull()
     expect(main).toHaveClass('overflow-y-auto', 'overflow-x-hidden', 'overscroll-y-contain')
+    expect(main).not.toHaveClass('py-page-block')
+    expect(mainContent).toHaveClass('py-page-block')
     expect(screen.getByText('Projects content')).toBeInTheDocument()
 
     // Mobile sidebar sheet provides accessible title + description and aligns close button with h-12 SidebarHeader + safe-area top

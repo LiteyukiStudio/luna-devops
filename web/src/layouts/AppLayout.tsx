@@ -491,9 +491,9 @@ export function AppLayout() {
                     <InboxTrigger />
                     <HelpMenu />
                   </header>
-                  {/* 工作区是页面布局的尺寸容器：AI 助手停靠面板挤压正文时，页面网格按正文实际宽度（@…/workspace:）而非视口响应 */}
-                  <main className="@container/workspace min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-page-inline py-page-block" data-slot="workspace-main">
-                    <div className="flex min-h-full min-w-0 flex-col gap-group">
+                  {/* 工作区是页面布局的尺寸容器：纵向内边距放在内部内容层而非滚动容器本身，确保吸顶表头（sticky top-0）紧贴 Topbar 下沿无空隙 */}
+                  <main className="@container/workspace min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-page-inline" data-slot="workspace-main">
+                    <div className="flex min-h-full min-w-0 flex-col gap-group py-page-block" data-slot="workspace-main-content">
                       {/* 左侧依次是 Tabs 与页面描述，右侧是页面级操作；三者都为空时整行隐藏 */}
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 has-[[data-slot=workspace-page-tabs]:empty]:has-[[data-slot=workspace-page-description]:empty]:has-[[data-slot=workspace-page-tools]:empty]:hidden" data-slot="workspace-page-header">
                         <div className="grid min-w-0 flex-1 gap-2" data-slot="workspace-page-intro">

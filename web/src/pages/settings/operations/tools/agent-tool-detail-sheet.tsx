@@ -69,9 +69,9 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
             <SheetTitle>{summary ? toolDisplayName(t, summary.operationId) : t('operationsDashboardPage.toolDetail.titleFallback')}</SheetTitle>
             <SheetDescription>{t('operationsDashboardPage.toolDetail.description', { range: t(`operationsDashboardPage.timeRange.${range}`) })}</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-6">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
             {summary && (
-              <div className="grid gap-6">
+              <div className="grid gap-6 py-6">
                 <MetricGroup className="grid-cols-2 @lg/metric-group:grid-cols-5 @4xl/metric-group:grid-cols-5">
                   <MetricItem icon={<CircleGauge className="size-4" />} label={t('operationsDashboardPage.toolSuccessRate')} tone={summary.totalCalls > 0 ? successRateTone(rate) : 'neutral'} value={`${rate.toFixed(1)}%`} />
                   <MetricItem icon={<Wrench className="size-4" />} label={t('operationsDashboardPage.totalCalls')} value={formatNumber(summary.totalCalls)} />

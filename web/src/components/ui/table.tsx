@@ -43,18 +43,21 @@ function stickyColumnClasses(side: KumoTableStickyColumn, element: 'head' | 'cel
 function Table({
   className,
   layout = 'auto',
+  striped = false,
   ...props
 }: ComponentProps<'table'> & {
   layout?: KumoTableLayout
+  striped?: boolean
 }) {
   return (
     <table
       className={cn(
-        'isolate relative left-[calc(-1*var(--kumo-table-pan-x,0px))] w-max min-w-full border-separate border-spacing-0 bg-transparent caption-bottom text-left text-sm text-foreground',
+        'group/table isolate relative left-[calc(-1*var(--kumo-table-pan-x,0px))] w-max min-w-full border-separate border-spacing-0 bg-transparent caption-bottom text-left text-sm text-foreground',
         layout === 'fixed' ? 'table-fixed' : 'table-auto',
         className,
       )}
       data-slot="table"
+      data-striped={striped ? '' : undefined}
       {...props}
     />
   )
@@ -128,7 +131,7 @@ function TableHeader({
         'group/header',
         isCompact
           ? '[--kumo-table-head-bg:var(--kumo-table-elevated)]'
-          : '[--kumo-table-head-bg:var(--kumo-table-base)]',
+          : '[--kumo-table-head-bg:var(--kumo-table-base)] data-[stuck]:[--kumo-table-head-bg:var(--kumo-table-elevated)]',
         className,
       )}
       data-compact={isCompact ? '' : undefined}
@@ -149,7 +152,7 @@ function TableHead({
   return (
     <th
       className={cn(
-        'group relative z-2 h-10 border-b border-(--kumo-button-line) bg-(--kumo-table-head-bg) px-3 py-2 text-left align-middle text-[13px] font-semibold whitespace-nowrap text-foreground group-data-[sticky]/header:sticky group-data-[sticky]/header:top-0 sm:px-4',
+        'group relative z-2 h-10 border-b border-(--kumo-button-line) bg-(--kumo-table-head-bg) px-3 py-2 text-left align-middle text-[13px] font-semibold whitespace-nowrap text-foreground/90 group-data-[sticky]/header:sticky group-data-[sticky]/header:top-0 sm:px-4',
         sticky && stickyColumnClasses(sticky, 'head'),
         className,
       )}
@@ -182,7 +185,7 @@ function TableRow({
         'group/row transition-colors duration-fast',
         variant === 'selected'
           ? '[--kumo-table-row-bg:var(--kumo-table-tint)]'
-          : '[--kumo-table-row-bg:var(--kumo-table-base)] even:[--kumo-table-row-bg:var(--kumo-table-elevated)] hover:[--kumo-table-row-bg:var(--kumo-table-tint)]',
+          : '[--kumo-table-row-bg:var(--kumo-table-base)] group-data-[striped]/table:even:[--kumo-table-row-bg:var(--kumo-table-elevated)] hover:[--kumo-table-row-bg:var(--kumo-table-hover)]',
         className,
       )}
       data-selected={variant === 'selected' ? 'true' : undefined}
