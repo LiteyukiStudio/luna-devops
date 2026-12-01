@@ -2,6 +2,7 @@ import type { Application } from '@/api'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ApplicationIcon } from '@/components/common/application-icon-picker'
+import { OverflowList } from '@/components/common/overflow-list'
 import { ResourceDeletionStatus } from '@/components/common/resource-deletion-status'
 import { ReplicaStatusIndicator } from '@/pages/applications/deployments/operations/application-deployment-runtime'
 import { applicationDeleteFailureMessage } from './application-delete-failure'
@@ -11,8 +12,8 @@ export function ApplicationSummary({ application, projectId }: { application: Ap
   const { t } = useTranslation()
   const deleting = application.deleteStatus === 'deleting'
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4 [&>svg]:stroke-[1.6]">
         <ApplicationIcon name={application.icon} />
       </span>
       <div className="min-w-0">
@@ -33,7 +34,7 @@ export function ApplicationSummary({ application, projectId }: { application: Ap
   )
 }
 
-/** 应用运行状态：每个部署环境一行“环境 + 圆点 + 就绪副本”；没有部署配置时显示未部署。 */
+/** 应用运行状态：默认横向紧凑展示前 3 个部署环境，超出部分折叠为 `+N` 并点击展开可滚动浮层预览。 */
 export function ApplicationRuntimeStatus({ application }: { application: Application }) {
   const { t } = useTranslation()
   const summary = application.deploymentSummary
@@ -42,13 +43,22 @@ export function ApplicationRuntimeStatus({ application }: { application: Applica
   if (summary.targets.length === 0)
     return <ReplicaStatusIndicator deployed={false} desiredReplicas={0} readyReplicas={0} status="not-deployed" />
   return (
-    <ul className="grid min-w-0 gap-1">
-      {summary.targets.map(target => (
-        <li key={target.id} className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-xs text-muted-foreground">{t(`deploymentsPage.stageLabels.${target.stage}`, { defaultValue: target.stage })}</span>
-          <ReplicaStatusIndicator desiredReplicas={target.desiredReplicas} readyReplicas={target.readyReplicas} status={target.status} />
-        </li>
-      ))}
-    </ul>
+    <OverflowList
+      getKey={target => target.id}
+      items={summary.targets}
+      maxVisible={3}
+      renderItem={target => (
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted/60 px-2 py-0.5 text-xs">
+          <span className="min-w-0 truncate text-muted-foreground">{t(`deploymentsPage.stageLabels.${target.stage}`, { defaultValue: target.stage })}</span>
+          <ReplicaStatusIndicator className="shrink-0 text-xs" desiredReplicas={target.desiredReplicas} readyReplicas={target.readyReplicas} status={target.status} />
+        </span>
+      )}
+      renderOverflowItem={target => (
+        <span className="inline-flex max-w-full min-w-0 items-center gap-2 text-xs">
+          <span className="min-w-0 truncate text-muted-foreground">{t(`deploymentsPage.stageLabels.${target.stage}`, { defaultValue: target.stage })}</span>
+          <ReplicaStatusIndicator className="shrink-0 text-xs" desiredReplicas={target.desiredReplicas} readyReplicas={target.readyReplicas} status={target.status} />
+        </span>
+      )}
+    />
   )
 }

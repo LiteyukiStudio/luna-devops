@@ -69,6 +69,42 @@ describe('application topology panel', () => {
     expect(await screen.findByLabelText('web-config, ConfigMap, status Unknown')).toBeInTheDocument()
   })
 
+  it('groups repeated topology warnings by reason code and collapses overflow targets into a popover', async () => {
+    vi.mocked(api.getApplicationTopology).mockResolvedValueOnce({
+      generatedAt: '2026-11-06T00:00:00Z',
+      targets: [{ id: 'dplt_1', name: 'web', stage: 'production' }],
+      nodes: [{ ...resource, id: 'deploy', kind: 'Deployment', name: 'web', status: 'ready' }],
+      edges: [],
+      warnings: [
+        ...Array.from({ length: 20 }, (_, index) => ({
+          code: 'cluster_kubeconfig_missing',
+          deploymentTargetId: `dplt_${index + 1}`,
+          deploymentTargetName: index === 0 ? '' : `env-target-${index + 1}`,
+        })),
+        {
+          code: 'topology_read_failed',
+          deploymentTargetId: 'dplt_remote',
+          deploymentTargetName: 'remote-prod',
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof api.getApplicationTopology>>)
+
+    renderPanel()
+
+    expect(await screen.findByText('Some deploy configs are temporarily unavailable')).toBeInTheDocument()
+    expect(screen.getAllByText('Runtime cluster connection is not configured')).toHaveLength(1)
+    expect(screen.getByText('Kubernetes resources could not be read')).toBeInTheDocument()
+    expect(screen.getByText('dplt_1')).toBeInTheDocument()
+    expect(screen.getByText('env-target-3')).toBeInTheDocument()
+    expect(screen.queryByText('env-target-4')).not.toBeInTheDocument()
+    expect(screen.getByText('remote-prod')).toBeInTheDocument()
+
+    const trigger = screen.getByRole('button', { name: '17 more' })
+    expect(trigger).toHaveTextContent('+17')
+    await userEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: '17 more' })).toHaveTextContent('env-target-4')
+  })
+
   it('classifies degraded, OOM, and not-ready topology statuses without false green tones', () => {
     expect(toneForResourceStatus('not-ready')).toBe('warning')
     expect(toneForResourceStatus('terminating')).toBe('warning')

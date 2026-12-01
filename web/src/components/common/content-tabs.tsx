@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { PageChromeTabs, PageChromeTools } from '@/components/common/page-chrome'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 
 interface ContentTabItem {
   hash?: string
@@ -17,6 +20,7 @@ interface ContentTabsProps {
   tabs: ContentTabItem[]
   tools?: ReactNode
   value: string
+  variant?: 'segmented' | 'underline'
   onValueChange: (value: string) => void
 }
 
@@ -34,6 +38,7 @@ export function ContentTabs({
   tabs,
   tools,
   value,
+  variant = 'segmented',
   onValueChange,
 }: ContentTabsProps) {
   const { routeToValue, valueToRoute } = useMemo(() => {
@@ -100,16 +105,122 @@ export function ContentTabs({
     onValueChange(nextValue)
   }, [onValueChange, valueToRoute, writeHashRoute])
 
+  const { t } = useTranslation()
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [scrollState, setScrollState] = useState({ canLeft: false, canRight: false })
+
+  const updateScrollState = useCallback(() => {
+    if (!scrollEl)
+      return
+
+    const canLeft = scrollEl.scrollLeft > 1
+    const canRight = scrollEl.scrollLeft + scrollEl.clientWidth < scrollEl.scrollWidth - 1
+    setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }))
+  }, [scrollEl])
+
+  useEffect(() => {
+    if (!scrollEl)
+      return
+
+    const frameId = requestAnimationFrame(updateScrollState)
+    scrollEl.addEventListener('scroll', updateScrollState, { passive: true })
+
+    let resizeObserver: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateScrollState)
+      resizeObserver.observe(scrollEl)
+      if (scrollEl.firstElementChild)
+        resizeObserver.observe(scrollEl.firstElementChild)
+    }
+
+    return () => {
+      cancelAnimationFrame(frameId)
+      scrollEl.removeEventListener('scroll', updateScrollState)
+      resizeObserver?.disconnect()
+    }
+  }, [scrollEl, updateScrollState])
+
+  const scrollByDelta = useCallback((delta: number) => {
+    if (!scrollEl)
+      return
+
+    const behavior: ScrollBehavior = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth'
+
+    if (typeof scrollEl.scrollBy === 'function')
+      scrollEl.scrollBy({ behavior, left: delta })
+    else
+      scrollEl.scrollLeft += delta
+  }, [scrollEl])
+
   const effectiveValue = valueToRoute.has(value) ? value : tabs[0]?.value ?? value
+  const isSegmented = variant === 'segmented'
   const tabNavigation = (
-    <div className="-mx-1 min-w-0 overflow-x-auto px-1">
-      <TabsList className="relative w-max max-w-none flex-nowrap border-0">
-        {tabs.map(tab => (
-          <TabsTrigger key={tab.value} className="relative shrink-0" value={tab.value}>
-            <span>{tab.label}</span>
-          </TabsTrigger>
-        ))}
-      </TabsList>
+    <div
+      className={cn(
+        'relative inline-flex max-w-full min-w-0 items-center',
+        isSegmented && 'rounded-control bg-surface-inset',
+      )}
+    >
+      <div
+        ref={setScrollEl}
+        className="min-w-0 flex-1 overflow-x-auto scroll-px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <TabsList
+          className={cn(
+            'w-max max-w-none flex-nowrap',
+            isSegmented ? 'bg-transparent' : 'border-0',
+          )}
+          variant={variant}
+        >
+          {tabs.map(tab => (
+            <TabsTrigger key={tab.value} className="shrink-0" value={tab.value}>
+              <span>{tab.label}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+      {scrollState.canLeft && (
+        <div
+          className={cn(
+            'pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-0.5 pr-4',
+            isSegmented
+              ? 'rounded-l-control bg-gradient-to-r from-surface-inset via-surface-inset/90 to-transparent'
+              : 'bg-gradient-to-r from-(--workspace-background) via-(--workspace-background)/90 to-transparent',
+          )}
+        >
+          <button
+            aria-label={t('common.scrollLeft')}
+            className="pointer-events-auto inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            type="button"
+            onClick={() => scrollByDelta(-160)}
+          >
+            <ChevronLeft aria-hidden="true" className="size-3.5" />
+          </button>
+        </div>
+      )}
+      {scrollState.canRight && (
+        <div
+          className={cn(
+            'pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center pr-0.5 pl-4',
+            isSegmented
+              ? 'rounded-r-control bg-gradient-to-l from-surface-inset via-surface-inset/90 to-transparent'
+              : 'bg-gradient-to-l from-(--workspace-background) via-(--workspace-background)/90 to-transparent',
+          )}
+        >
+          <button
+            aria-label={t('common.scrollRight')}
+            className="pointer-events-auto inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            type="button"
+            onClick={() => scrollByDelta(160)}
+          >
+            <ChevronRight aria-hidden="true" className="size-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   )
 

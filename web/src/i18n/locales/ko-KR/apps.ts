@@ -100,7 +100,6 @@ const apps = {
     noResources: '실행 리소스가 아직 없습니다',
     noResourcesDescription: '첫 릴리스 완료 후 토폴로지를 새로고침하세요.',
     partialTitle: '일부 배포 구성을 일시적으로 읽을 수 없습니다',
-    warningItem: '{{target}}: {{reason}}',
     status: '상태',
     namespace: '네임스페이스',
     cluster: '실행 클러스터',

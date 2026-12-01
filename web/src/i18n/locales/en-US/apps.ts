@@ -100,7 +100,6 @@ const apps = {
     noResources: 'No runtime resources yet',
     noResourcesDescription: 'Refresh the topology after the first release.',
     partialTitle: 'Some deploy configs are temporarily unavailable',
-    warningItem: '{{target}}: {{reason}}',
     status: 'Status',
     namespace: 'Namespace',
     cluster: 'Runtime cluster',

@@ -5,6 +5,7 @@ import { CheckCircle2, Container, FlaskConical, KeyRound, MoreHorizontal, Packag
 import { useTranslation } from 'react-i18next'
 import { CopyableHoverText } from '@/components/common/copyable-hover-text'
 import { DataList } from '@/components/common/data-list'
+import { OverflowList } from '@/components/common/overflow-list'
 import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -404,7 +405,15 @@ function projectScopeBadges(projectIds: string[] | undefined, projectMap: Record
     return null
   if (projectsLoading && projectIds.some(projectId => !projectMap[projectId]))
     return <Skeleton className="h-4 w-24" />
-  return projectIds.map(projectId => (
-    <StatusBadge key={projectId}>{projectMap[projectId]?.name ?? projectId}</StatusBadge>
-  ))
+  return (
+    <OverflowList
+      getKey={projectId => projectId}
+      inline
+      items={projectIds}
+      maxVisible={3}
+      renderItem={projectId => (
+        <StatusBadge>{projectMap[projectId]?.name ?? projectId}</StatusBadge>
+      )}
+    />
+  )
 }

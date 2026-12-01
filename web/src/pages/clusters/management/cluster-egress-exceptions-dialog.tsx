@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { api } from '@/api'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { DataList } from '@/components/common/data-list'
+import { OverflowList } from '@/components/common/overflow-list'
 import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -68,15 +69,18 @@ export function ClusterEgressExceptionsDialog({ cluster, onOpenChange }: {
               header: t('clustersPage.egressExceptions.grants'),
               render: item => item.grants.length > 0
                 ? (
-                    <span className="flex flex-wrap items-center gap-1">
-                      {item.grants.map(grant => (
-                        <span key={grant.projectId} className="inline-flex items-center gap-1">
-                          {grant.projectName || grant.projectId}
+                    <OverflowList
+                      getKey={grant => grant.projectId}
+                      items={item.grants}
+                      maxVisible={3}
+                      renderItem={grant => (
+                        <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                          <span className="min-w-0 truncate">{grant.projectName || grant.projectId}</span>
                           {/* 持有例外的项目空间对外共享服务时，共享服务可能把内网访问转给其他项目空间。 */}
                           {grant.providedShares > 0 ? <StatusBadge tone="warning">{t('clustersPage.egressExceptions.providedShares', { count: grant.providedShares })}</StatusBadge> : null}
                         </span>
-                      ))}
-                    </span>
+                      )}
+                    />
                   )
                 : <span className="text-muted-foreground">{t('clustersPage.egressExceptions.noGrants')}</span>,
             },

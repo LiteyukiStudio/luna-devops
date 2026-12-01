@@ -100,7 +100,6 @@ const apps = {
     noResources: '還沒有執行資源',
     noResourcesDescription: '完成首次釋出後重新整理拓撲。',
     partialTitle: '部分部署配置暫時不可讀取',
-    warningItem: '{{target}}：{{reason}}',
     status: '狀態',
     namespace: '名稱空間',
     cluster: '執行叢集',

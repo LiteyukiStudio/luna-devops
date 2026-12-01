@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { gitOAuthStartUrl } from '@/api'
 import { DataList } from '@/components/common/data-list'
+import { OverflowList } from '@/components/common/overflow-list'
 import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -205,7 +206,7 @@ export function CredentialsPanel({
             width: 'primary',
             render: credential => (
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-surface-subtle text-muted-foreground"><KeyRound className="size-4" /></span>
+                <KeyRound aria-hidden="true" className="size-4 shrink-0 stroke-[1.6] text-muted-foreground" />
                 <div className="min-w-0">
                   <div className="truncate font-medium">{credential.username}</div>
                   <p className="truncate text-xs text-muted-foreground">{credential.scopes || t('codeRepositoriesView.noScopes')}</p>
@@ -534,9 +535,17 @@ function projectScopeBadges(projectIds: string[] | undefined, projectMap: Record
     return null
   if (projectsLoading && projectIds.some(projectId => !projectMap[projectId]))
     return <Skeleton className="h-4 w-24" />
-  return projectIds.map(projectId => (
-    <StatusBadge key={projectId}>{projectMap[projectId] ?? projectId}</StatusBadge>
-  ))
+  return (
+    <OverflowList
+      getKey={projectId => projectId}
+      inline
+      items={projectIds}
+      maxVisible={3}
+      renderItem={projectId => (
+        <StatusBadge>{projectMap[projectId] ?? projectId}</StatusBadge>
+      )}
+    />
+  )
 }
 
 function isGitOAuthReady(provider: GitProvider) {

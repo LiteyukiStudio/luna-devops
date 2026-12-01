@@ -291,12 +291,12 @@ export function NotificationDeliveriesPanel({
 
             {eventIdFilter && (
               <StatusBadge tone="info">
-                <span className="inline-flex items-center gap-1">
-                  {t('notificationsPage.filteredByEvent', { eventId: eventIdFilter })}
+                <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                  <span className="min-w-0 truncate">{t('notificationsPage.filteredByEvent', { eventId: eventIdFilter })}</span>
                   {onClearEventIdFilter && (
                     <button
                       aria-label={t('notificationsPage.clearFilters')}
-                      className="rounded-sm p-0.5 hover:bg-primary-subtle-hover"
+                      className="shrink-0 rounded-sm p-0.5 hover:bg-primary-subtle-hover"
                       type="button"
                       onClick={() => {
                         onClearEventIdFilter()

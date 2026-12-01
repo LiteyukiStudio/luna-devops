@@ -131,7 +131,7 @@ const pageMetaRules = [
 
 function sidebarMenuButtonClassName(active?: boolean) {
   return cn(
-    'flex h-10 w-full min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-control px-3 text-sm font-normal leading-snug text-foreground transition-colors duration-fast hover:bg-sidebar-nav-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:stroke-[1.5] [&>svg]:text-muted-foreground',
+    'flex h-8.5 w-full min-w-0 max-w-full items-center gap-2.5 overflow-hidden rounded-control px-2.5 text-[13.5px] font-normal leading-snug text-foreground/85 transition-colors duration-fast hover:bg-sidebar-nav-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:stroke-[1.6] [&>svg]:text-muted-foreground',
     active && 'font-medium [background:var(--sidebar-nav-active)] text-sidebar-nav-active-text hover:[background:var(--sidebar-nav-active)] hover:text-sidebar-nav-active-text [&>svg]:text-sidebar-nav-active-text',
   )
 }
@@ -352,7 +352,7 @@ export function AppLayout() {
 
     return (
       <>
-        <SidebarHeader className={cn('flex h-12 shrink-0 items-center border-b border-border px-2.5', inMobileSheet && 'pr-12')}>
+        <SidebarHeader className={cn('flex h-12 shrink-0 items-center border-b border-(--kumo-button-line) px-2.5', inMobileSheet && 'pr-12')}>
           <Link
             aria-label={configs['site.title'] || t('appName')}
             className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control px-2 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -372,7 +372,7 @@ export function AppLayout() {
             ? renderProjectNavigation(projectRouteMatch[1], onNavigate)
             : renderGlobalNavigation(onNavigate)}
         </SidebarContent>
-        <SidebarFooter className="border-t border-border p-2">
+        <SidebarFooter className="border-t border-(--kumo-button-line) p-2">
           <AccountMenu
             logoutPending={isLoggingOut}
             user={user}
@@ -431,7 +431,7 @@ export function AppLayout() {
                     initial={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0 }}
                     transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   >
-                    <Sidebar className="h-full w-64 min-w-64 max-w-64 border-r border-border bg-surface">
+                    <Sidebar className="h-full w-64 min-w-64 max-w-64 border-r border-(--kumo-button-line) bg-(--sidebar-surface)">
                       {renderSidebarContent()}
                     </Sidebar>
                   </motion.div>
@@ -439,7 +439,7 @@ export function AppLayout() {
               </AnimatePresence>
               <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
                 <SheetContent
-                  className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-border bg-surface p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-80"
+                  className="flex h-full w-72 max-w-[86vw] flex-col gap-0 overflow-hidden border-r border-(--kumo-button-line) bg-(--sidebar-surface) p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-80"
                   closeClassName="right-2 top-[calc(0.375rem+env(safe-area-inset-top))]"
                   side="left"
                 >
@@ -450,8 +450,8 @@ export function AppLayout() {
               </Sheet>
 
               <WorkspaceChromeTargetsProvider value={workspaceChromeTargets}>
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-base">
-                  <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-(--workspace-background)">
+                  <header className="flex h-12 shrink-0 items-center gap-2 border-b border-(--kumo-button-line) bg-surface px-4">
                     <Button
                       aria-expanded={mobileSidebarOpen}
                       aria-label={t('nav.openSidebar')}

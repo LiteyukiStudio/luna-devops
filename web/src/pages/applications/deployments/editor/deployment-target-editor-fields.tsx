@@ -32,7 +32,7 @@ export function EditorSection({ children, description, section, title, tools }: 
   return (
     <section aria-labelledby={`${deploymentTargetSectionAnchor(section)}-title`} className="scroll-mt-24" id={deploymentTargetSectionAnchor(section)}>
       <Section
-        className="gap-5"
+        bodyClassName="gap-5"
         title={(
           <span className="inline-flex items-center gap-1.5">
             <span id={`${deploymentTargetSectionAnchor(section)}-title`}>{title}</span>

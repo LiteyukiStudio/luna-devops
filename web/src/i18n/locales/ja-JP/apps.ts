@@ -100,7 +100,6 @@ const apps = {
     noResources: '実行リソースがまだありません',
     noResourcesDescription: '最初のリリース完了後にトポロジーを更新してください。',
     partialTitle: '一部のデプロイ設定が一時的に読み取れません',
-    warningItem: '{{target}}：{{reason}}',
     status: 'ステータス',
     namespace: '名前空間',
     cluster: '実行クラスター',

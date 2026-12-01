@@ -1,4 +1,5 @@
 import type { RuntimeCluster } from '@/api'
+import { OverflowList } from '@/components/common/overflow-list'
 import { StatusBadge } from '@/components/common/status-badge'
 import { isPlatformAdmin } from '@/lib/roles'
 
@@ -70,11 +71,14 @@ export function kubeconfigContextOptionLabel(context: { cluster: string, name: s
 export function scopeLabel(cluster: RuntimeCluster, projectMap: Record<string, { name: string }>, t: (key: string, options?: Record<string, unknown>) => string) {
   if (cluster.scope === 'project') {
     return (
-      <div className="flex flex-wrap gap-2">
-        {(cluster.projectIds ?? []).map(projectId => (
-          <StatusBadge key={projectId}>{projectMap[projectId]?.name ?? projectId}</StatusBadge>
-        ))}
-      </div>
+      <OverflowList
+        getKey={projectId => projectId}
+        items={cluster.projectIds ?? []}
+        maxVisible={3}
+        renderItem={projectId => (
+          <StatusBadge>{projectMap[projectId]?.name ?? projectId}</StatusBadge>
+        )}
+      />
     )
   }
   if (cluster.scope === 'user')

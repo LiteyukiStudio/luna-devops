@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { ApplicationTopologyEdge, ApplicationTopologyNode } from '@/api'
+import type { ApplicationTopologyEdge, ApplicationTopologyNode, ApplicationTopologyWarning } from '@/api'
 import type { TopologyCategory, TopologyGraphEdge, TopologyGraphLegend, TopologyGraphNode } from '@/components/common/topology-graph'
 import { useQuery } from '@tanstack/react-query'
 import { Box, Boxes, Database, FileCog, Gauge, HardDrive, KeyRound, Layers, Network, RefreshCw, Route, Waypoints } from 'lucide-react'
@@ -11,10 +11,12 @@ import { api } from '@/api'
 import { EmptyState } from '@/components/common/empty-state'
 import { ErrorState } from '@/components/common/error-state'
 import { ToolViewportSkeleton } from '@/components/common/loading-states'
+import { OverflowList } from '@/components/common/overflow-list'
 import { StatusValueBadge } from '@/components/common/status-badge'
 import { Surface } from '@/components/common/surface'
 import { TopologyGraph } from '@/components/common/topology-graph'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -48,6 +50,18 @@ export function ApplicationTopologyPanel({ applicationId, projectId }: Applicati
     queryFn: () => api.getProjectTopology(projectId, { applicationId, origins: ['service_binding', 'manual'] }),
     enabled: Boolean(projectId && applicationId),
   })
+
+  const warningGroups = useMemo(() => {
+    const groups = new Map<string, ApplicationTopologyWarning[]>()
+    for (const warning of topology.data?.warnings ?? []) {
+      const existing = groups.get(warning.code)
+      if (existing)
+        existing.push(warning)
+      else
+        groups.set(warning.code, [warning])
+    }
+    return [...groups.entries()].map(([code, items]) => ({ code, items }))
+  }, [topology.data?.warnings])
 
   const visibleNodes = useMemo(() => {
     const nodes = topology.data?.nodes ?? []
@@ -125,18 +139,33 @@ export function ApplicationTopologyPanel({ applicationId, projectId }: Applicati
               </div>
             </Surface>
           )}
-      {topology.data.warnings.length > 0 && (
+      {warningGroups.length > 0 && (
         <Alert variant="warning">
           <Boxes />
           <AlertTitle>{t('apps.topology.partialTitle')}</AlertTitle>
-          <AlertDescription>
-            {topology.data.warnings.map(warning => (
-              <span key={`${warning.deploymentTargetId}-${warning.code}`}>
-                {t('apps.topology.warningItem', {
-                  target: warning.deploymentTargetName,
-                  reason: t(`apps.topology.warnings.${warning.code}`),
-                })}
-              </span>
+          <AlertDescription className="grid min-w-0 gap-1.5">
+            {warningGroups.map(group => (
+              <div key={group.code} className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                <span className="shrink-0 font-medium">
+                  {t(`apps.topology.warnings.${group.code}`, { defaultValue: group.code })}
+                </span>
+                <OverflowList
+                  getKey={(warning, index) => `${warning.deploymentTargetId}-${warning.code}-${index}`}
+                  inline
+                  items={group.items}
+                  maxVisible={3}
+                  renderItem={warning => (
+                    <Badge className="bg-surface-raised/85 font-normal text-foreground" variant="outline">
+                      <span className="min-w-0 truncate">{warning.deploymentTargetName || warning.deploymentTargetId}</span>
+                    </Badge>
+                  )}
+                  renderOverflowItem={warning => (
+                    <span className="min-w-0 truncate text-foreground">
+                      {warning.deploymentTargetName || warning.deploymentTargetId}
+                    </span>
+                  )}
+                />
+              </div>
             ))}
           </AlertDescription>
         </Alert>

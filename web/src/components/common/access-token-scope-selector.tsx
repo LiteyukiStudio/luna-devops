@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { accessTokenScopeKey, accessTokenScopeLabel, splitAccessTokenScopes } from '@/components/common/access-token-scope'
 import { CheckboxField } from '@/components/common/checkbox-field'
+import { OverflowList } from '@/components/common/overflow-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -124,12 +125,16 @@ export function AccessTokenScopeBadges({ className, scope }: { className?: strin
   const scopes = Array.isArray(scope) ? scope : splitAccessTokenScopes(scope)
 
   return (
-    <div className={cn('flex max-w-md flex-wrap gap-1', className)}>
-      {scopes.map(item => (
-        <Badge key={item} title={item} variant="secondary">
-          {accessTokenScopeLabel(t, item)}
+    <OverflowList
+      className={cn('max-w-md', className)}
+      getKey={item => item}
+      items={scopes}
+      maxVisible={3}
+      renderItem={item => (
+        <Badge title={item} variant="secondary">
+          <span className="min-w-0 truncate">{accessTokenScopeLabel(t, item)}</span>
         </Badge>
-      ))}
-    </div>
+      )}
+    />
   )
 }

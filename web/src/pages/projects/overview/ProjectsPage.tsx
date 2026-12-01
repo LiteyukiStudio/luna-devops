@@ -164,14 +164,13 @@ export function ProjectsPage() {
           {
             key: 'name',
             header: t('projectSpaces.title'),
-            className: 'px-4 py-3 align-middle',
             width: 'primary',
             render: project => <ProjectSummary project={project} />,
           },
           {
             key: 'identifier',
             header: t('common.identifier'),
-            className: 'px-4 py-3 align-middle text-muted-foreground',
+            className: 'text-muted-foreground',
             mobile: 'hidden',
             width: 'secondary',
             render: project => <span className="font-mono text-xs text-muted-foreground">{project.identifier}</span>,
@@ -179,7 +178,6 @@ export function ProjectsPage() {
           {
             key: 'usage',
             header: t('projectSpaces.usage'),
-            className: 'px-4 py-3 align-middle',
             mobile: 'hidden',
             width: 'secondary',
             render: project => <ProjectUsage project={project} />,
@@ -512,10 +510,8 @@ function ProjectSummary({ project }: { project: Project }) {
   const deleting = project.deleteStatus === 'deleting'
   const deleteFailedMessage = project.deleteMessage?.trim() ?? ''
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <FolderKanban size={18} />
-      </span>
+    <div className="flex min-w-0 items-center gap-2.5">
+      <FolderKanban aria-hidden="true" className="size-4 shrink-0 stroke-[1.6] text-muted-foreground" />
       <div className="min-w-0 w-full">
         <Link
           aria-disabled={deleting}
@@ -535,7 +531,7 @@ function ProjectSummary({ project }: { project: Project }) {
           messagePreview={deleteFailedMessage ? compactProjectDeleteMessage(deleteFailedMessage, t) : undefined}
           status={project.deleteStatus}
         />
-        <p className="truncate text-sm text-muted-foreground">
+        <p className="truncate text-xs leading-4.5 text-muted-foreground">
           {project.description || t('common.noDescription')}
         </p>
         <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground @xl/data-list:hidden">

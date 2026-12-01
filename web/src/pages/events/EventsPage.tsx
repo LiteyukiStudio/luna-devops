@@ -153,13 +153,13 @@ export function EventsPage() {
       header: t('eventsPage.columns.event'),
       width: 'primary',
       render: event => (
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-control bg-surface-subtle text-muted-foreground">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span aria-hidden="true" className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4 [&>svg]:stroke-[1.6]">
             {categoryIcon(event.category)}
-          </div>
+          </span>
           <div className="min-w-0">
             <p className="truncate font-medium">{eventTypeLabel(t, event.type)}</p>
-            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{event.message || t('eventsPage.noMessage')}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{event.message || t('eventsPage.noMessage')}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 @xl/data-list:hidden">
               <StatusValueBadge labelKeyPrefix="eventsPage.severities" value={event.severity} />
               <StatusValueBadge labelKeyPrefix="eventsPage.statuses" value={event.status} />

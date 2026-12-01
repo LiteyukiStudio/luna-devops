@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { DataList } from '@/components/common/data-list'
 import { FormField as Field } from '@/components/common/form-field'
 import { HelpTip } from '@/components/common/help-tip'
+import { OverflowList } from '@/components/common/overflow-list'
 import { PageChromeHeading, PageChromeTools } from '@/components/common/page-chrome'
 import { PageShell } from '@/components/common/page-shell'
 import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
@@ -158,18 +159,36 @@ export function IntegrationNotificationChannelsPage() {
         if (item.scope === 'global')
           return <StatusBadge tone="info">{t('notificationsPage.scopeGlobal')}</StatusBadge>
         const boundIds = item.projectIds ?? []
-        const namedProjects = boundIds.map(id => projectNameById.get(id)).filter((name): name is string => Boolean(name))
+        const namedProjects = boundIds
+          .map(id => ({ id, name: projectNameById.get(id) }))
+          .filter((entry): entry is { id: string, name: string } => Boolean(entry.name))
+        const unresolvedCount = boundIds.length - namedProjects.length
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             {boundIds.length > 0 && namedProjects.length === 0 && projects.isPending
               ? <Skeleton className="h-5 w-24 rounded-control" />
-              : (
-                  <StatusBadge tone="neutral">
-                    {namedProjects.length > 0
-                      ? namedProjects.slice(0, 2).join(', ') + (boundIds.length > 2 ? ` +${boundIds.length - 2}` : '')
-                      : t('notificationsPage.boundProjectsCount', { count: boundIds.length })}
-                  </StatusBadge>
-                )}
+              : namedProjects.length > 0
+                ? (
+                    <>
+                      <OverflowList
+                        getKey={project => project.id}
+                        inline
+                        items={namedProjects}
+                        maxVisible={2}
+                        renderItem={project => <StatusBadge tone="neutral">{project.name}</StatusBadge>}
+                      />
+                      {unresolvedCount > 0 && (
+                        <StatusBadge tone="neutral">
+                          {t('common.moreItems', { count: unresolvedCount })}
+                        </StatusBadge>
+                      )}
+                    </>
+                  )
+                : (
+                    <StatusBadge tone="neutral">
+                      {t('notificationsPage.boundProjectsCount', { count: boundIds.length })}
+                    </StatusBadge>
+                  )}
             {item.canManage === false && (
               <span className="inline-flex items-center gap-1">
                 <StatusBadge tone="warning">{t('notificationsPage.sharedReadOnlyBadge')}</StatusBadge>

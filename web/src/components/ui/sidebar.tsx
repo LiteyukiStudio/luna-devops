@@ -21,7 +21,7 @@ function SidebarContent({ className, ...props }: ComponentProps<'nav'>) {
 }
 
 function SidebarFooter({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('grid w-full min-w-0 max-w-full shrink-0 gap-3 overflow-hidden border-t border-primary-border/30 p-3', className)} data-slot="sidebar-footer" {...props} />
+  return <div className={cn('grid w-full min-w-0 max-w-full shrink-0 gap-3 overflow-hidden border-t border-(--kumo-button-line) p-3', className)} data-slot="sidebar-footer" {...props} />
 }
 
 function SidebarGroup({ className, ...props }: ComponentProps<'section'>) {
@@ -39,7 +39,7 @@ function SidebarGroupLabel({ className, ...props }: ComponentProps<'p'>) {
 }
 
 function SidebarMenu({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('w-full min-w-0 max-w-full space-y-1 overflow-hidden', className)} data-slot="sidebar-menu" {...props} />
+  return <div className={cn('w-full min-w-0 max-w-full space-y-0.5 overflow-hidden', className)} data-slot="sidebar-menu" {...props} />
 }
 
 function SidebarMenuItem({ className, ...props }: ComponentProps<'div'>) {

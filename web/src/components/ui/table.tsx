@@ -152,7 +152,7 @@ function TableHead({
   return (
     <th
       className={cn(
-        'group relative z-2 h-10 border-b border-(--kumo-button-line) bg-(--kumo-table-head-bg) px-3 py-2 text-left align-middle text-[13px] font-semibold whitespace-nowrap text-foreground/90 group-data-[sticky]/header:sticky group-data-[sticky]/header:top-0 sm:px-4',
+        'group relative z-2 h-9 border-b border-(--kumo-button-line) bg-(--kumo-table-head-bg) px-3 py-2 text-left align-middle text-[12.5px] font-medium whitespace-nowrap text-muted-foreground group-data-[sticky]/header:sticky group-data-[sticky]/header:top-0 sm:px-4',
         sticky && stickyColumnClasses(sticky, 'head'),
         className,
       )}
@@ -205,7 +205,7 @@ function TableCell({
   return (
     <td
       className={cn(
-        'relative z-0 border-b border-(--kumo-table-hairline) bg-(--kumo-table-row-bg) px-3 py-2.5 align-middle transition-colors duration-fast group-last/row:border-b-0 sm:px-4',
+        'relative z-0 border-b border-(--kumo-table-hairline) bg-(--kumo-table-row-bg) px-3 py-2 align-middle text-[13.5px] transition-colors duration-fast group-last/row:border-b-0 sm:px-4',
         sticky && stickyColumnClasses(sticky, 'cell'),
         className,
       )}

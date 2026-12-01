@@ -13,8 +13,9 @@ export function DeploymentRuntimeSpec({ target }: { target: DeploymentTarget }) 
 }
 
 /** 部署配置或应用的运行状态：状态指示器 + 状态文字 + 就绪/期望副本数。 */
-export function ReplicaStatusIndicator({ availableReplicas, deployed = true, desiredReplicas, readyReplicas, status }: {
+export function ReplicaStatusIndicator({ availableReplicas, className, deployed = true, desiredReplicas, readyReplicas, status }: {
   availableReplicas?: number
+  className?: string
   deployed?: boolean
   desiredReplicas: number
   readyReplicas: number
@@ -27,6 +28,7 @@ export function ReplicaStatusIndicator({ availableReplicas, deployed = true, des
     : t(`deploymentsPage.runtimeStatuses.${state.value}`, { defaultValue: state.value })
   return (
     <StatusIndicator
+      className={className}
       detail={state.showReplicas ? `${readyReplicas}/${desiredReplicas}` : undefined}
       label={label}
       state={replicaIndicatorState(state.value)}

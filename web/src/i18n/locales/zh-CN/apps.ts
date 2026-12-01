@@ -100,7 +100,6 @@ const apps = {
     noResources: '还没有运行资源',
     noResourcesDescription: '完成首次发布后刷新拓扑。',
     partialTitle: '部分部署配置暂时不可读取',
-    warningItem: '{{target}}：{{reason}}',
     status: '状态',
     namespace: '命名空间',
     cluster: '运行集群',

@@ -60,9 +60,9 @@
   --color-info-solid: var(--status-info-solid);
 
   --radius-control: 0.5rem;
-  --radius-popover: 0.625rem;
-  --radius-container: 0.875rem;
-  --radius-feature: 1rem;
+  --radius-popover: 0.5rem;
+  --radius-container: 0.5rem;
+  --radius-feature: 0.75rem;
 
   --spacing-inline: 0.5rem;
   --spacing-field: 0.75rem;
@@ -99,7 +99,7 @@
 :root {
   --layout-page-inline: 1rem;
   --layout-page-block: 1rem;
-  --surface-shadow-sm: 0 2px 3px -1px rgb(0 0 0 / 0.08), 0 1px 0 0 rgb(25 28 33 / 0.02);
+  --surface-shadow-sm: 0 1px 2px 0 var(--kumo-button-shadow-drop);
   --surface-shadow-md: 0 1px 1px -0.5px rgb(0 0 0 / 0.06), 0 3px 3px -1.5px rgb(0 0 0 / 0.06), 0 6px 6px -3px rgb(0 0 0 / 0.06), 0 12px 12px -6px rgb(0 0 0 / 0.06);
   --surface-shadow-lg: 0 2.8px 2.2px rgb(0 0 0 / 0.034), 0 6.7px 5.3px rgb(0 0 0 / 0.048), 0 12.5px 10px rgb(0 0 0 / 0.06), 0 22.3px 17.9px rgb(0 0 0 / 0.072), 0 41.8px 33.4px rgb(0 0 0 / 0.086);
   --auth-card-background: linear-gradient(
