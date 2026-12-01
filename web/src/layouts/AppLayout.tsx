@@ -516,8 +516,15 @@ export function AppLayout() {
                         return null
                       }}
                     />
-                    <div className="flex min-w-0 flex-1 items-center gap-1">
-                      <div ref={setHeadingTarget} className="min-w-0 shrink empty:hidden" data-slot="workspace-page-heading">
+                    <div className="flex min-w-[min(12rem,45%)] flex-1 items-center gap-1">
+                      <div
+                        ref={setHeadingTarget}
+                        className={cn(
+                          'min-w-0 empty:hidden',
+                          isProjectWorkspaceRoute && project ? 'shrink' : 'flex-1',
+                        )}
+                        data-slot="workspace-page-heading"
+                      >
                         {!hasCustomHeading && (
                           pageMeta.headingLoading
                             ? <Skeleton aria-label={t('common.loading')} className="h-5 w-40" role="status" />
@@ -712,7 +719,7 @@ function Breadcrumbs({ items, label, renderSwitcher }: {
           <li key={`${item.label}-${item.to}`} className="flex min-w-0 items-center gap-1">
             {item.loading
               ? <Skeleton aria-label={item.label} className="h-4 w-24" role="status" />
-              : <Link className="min-w-0 max-w-48 truncate rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" title={item.label} to={item.to ?? '/'}>{item.label}</Link>}
+              : <Link className="min-w-0 max-w-44 truncate rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" title={item.label} to={item.to ?? '/'}>{item.label}</Link>}
             {!item.loading && item.switcherKind && renderSwitcher?.(item.switcherKind)}
             <span aria-hidden="true" className="pl-0.5 text-muted-foreground/60">/</span>
           </li>

@@ -178,7 +178,7 @@ function SwitcherTriggerButton({
         {...props}
         aria-label={headingLabel ? `${headingLabel} · ${ariaLabel}` : ariaLabel}
         className={cn(
-          '-ml-1.5 inline-flex max-w-full min-w-0 items-center gap-1 rounded-control px-1.5 py-1 text-left text-base font-medium text-foreground outline-none transition-colors duration-fast hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/70',
+          'inline-flex max-w-full min-w-0 items-center gap-1 rounded-control px-1.5 py-1 text-left text-base font-medium text-foreground outline-none transition-colors duration-fast hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/70',
           className,
         )}
         data-slot="breadcrumb-heading-switcher"
