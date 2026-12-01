@@ -141,8 +141,8 @@ describe('unified runtime environment table', () => {
 
   it('loads public values and masked secrets as rows', () => {
     expect(deploymentTargetToFormValues(configuredTarget).environmentVariables).toEqual([
-      { key: 'LOG_LEVEL', mode: 'public', secretAction: 'keep', stored: 'public', value: 'info' },
-      { key: 'API_TOKEN', mode: 'secret', secretAction: 'keep', stored: 'secret', value: '' },
+      expect.objectContaining({ id: expect.any(String), key: 'LOG_LEVEL', mode: 'public', secretAction: 'keep', stored: 'public', value: 'info' }),
+      expect.objectContaining({ id: expect.any(String), key: 'API_TOKEN', mode: 'secret', secretAction: 'keep', stored: 'secret', value: '' }),
     ])
   })
 
@@ -258,7 +258,9 @@ describe('deployment target form model', () => {
   })
 
   it('only submits build variables when requested', () => {
-    const values = validNewTarget({ buildVariables: [{ id: 'row', key: 'NODE_ENV', value: 'production' }] })
+    const values = validNewTarget({
+      buildEnvironmentVariables: [{ id: 'row', key: 'NODE_ENV', mode: 'public', secretAction: 'keep', stored: 'none', value: 'production' }],
+    })
     expect(deploymentTargetFormToPayload(values, { includeBuildEnvironment: false })).not.toHaveProperty('buildVariables')
     expect(deploymentTargetFormToPayload(values, { includeBuildEnvironment: true }).buildVariables).toEqual({ NODE_ENV: 'production' })
   })

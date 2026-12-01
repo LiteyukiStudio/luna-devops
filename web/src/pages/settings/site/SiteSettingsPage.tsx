@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import type { ReactNode } from 'react'
 import type { BillingRateRule, BillingRateRulePayload, ConfigDefinition, DataRetentionPayload, DataRetentionResult } from '@/api/types'
 import type { DataListColumn } from '@/components/common/data-list'
-import type { KeyValueRow } from '@/components/common/key-value-rows-editor'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, LoaderCircle, Save, Settings2, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -30,7 +30,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TabsContent } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { buildVariableRecordToRows, buildVariableRowsToRecord, secretStateToRows } from '@/lib/build-variables'
+import { buildEnvironmentToRows, rowsToBuildEnvironment } from '@/lib/environment-variables'
 import { AIAssistantSettingsPanel } from '@/pages/settings/ai/ai-assistant-settings-panel'
 import { BrandColorPresetField } from '@/pages/settings/appearance/brand-color-preset-field'
 import { AuthRegistrationSettingsPanel } from '@/pages/settings/identity/auth-registration-settings-panel'
@@ -54,8 +54,7 @@ export function SiteSettingsPage() {
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState(resolveInitialSiteSettingsTab)
   const [environmentDialogOpen, setEnvironmentDialogOpen] = useState(false)
-  const [environmentVariableRows, setEnvironmentVariableRows] = useState<KeyValueRow[]>([])
-  const [environmentSecretRows, setEnvironmentSecretRows] = useState<KeyValueRow[]>([])
+  const [environmentRows, setEnvironmentRows] = useState<EnvironmentVariableRow[]>([])
   const form = useForm<Record<string, unknown>>({ mode: 'onChange', defaultValues: {} })
   const definitions = useQuery({ queryKey: ['config-definitions'], queryFn: api.listConfigDefinitions })
   const keys = useMemo(() => (definitions.data ?? []).map(definition => definition.key), [definitions.data])
@@ -102,10 +101,7 @@ export function SiteSettingsPage() {
   const saveGlobalEnvironment = useMutation({
     mutationFn: () => api.updateBuildEnvironmentConfig(
       { scope: 'global' },
-      {
-        variables: buildVariableRowsToRecord(environmentVariableRows),
-        secrets: buildVariableRowsToRecord(environmentSecretRows),
-      },
+      rowsToBuildEnvironment(environmentRows),
     ),
     onSuccess: (config) => {
       queryClient.setQueryData(['build-environment-config', 'global'], config)
@@ -120,8 +116,7 @@ export function SiteSettingsPage() {
         queryKey: ['build-environment-config', 'global'],
         queryFn: () => api.getBuildEnvironmentConfig({ scope: 'global' }),
       })
-      setEnvironmentVariableRows(buildVariableRecordToRows(config.variables))
-      setEnvironmentSecretRows(secretStateToRows(config.secrets))
+      setEnvironmentRows(buildEnvironmentToRows(config.variables, config.secrets))
       setEnvironmentDialogOpen(true)
     }
     catch (error) {
@@ -254,13 +249,11 @@ export function SiteSettingsPage() {
         description={t('buildsPage.globalBuildEnvironmentDescription')}
         open={environmentDialogOpen}
         pending={saveGlobalEnvironment.isPending}
-        secretRows={environmentSecretRows}
+        rows={environmentRows}
         title={t('buildsPage.globalBuildEnvironment')}
-        variableRows={environmentVariableRows}
         onOpenChange={setEnvironmentDialogOpen}
+        onRowsChange={setEnvironmentRows}
         onSave={() => saveGlobalEnvironment.mutate()}
-        onSecretRowsChange={setEnvironmentSecretRows}
-        onVariableRowsChange={setEnvironmentVariableRows}
       />
     </PageShell>
   )

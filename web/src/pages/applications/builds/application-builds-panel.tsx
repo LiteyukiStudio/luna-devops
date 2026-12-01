@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 import type { ArtifactRegistry, BuildJob, BuildRun, DeploymentTarget, RepositoryBinding } from '@/api'
-import type { KeyValueRow } from '@/components/common/key-value-rows-editor'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Settings2 } from 'lucide-react'
 import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useBillingDisplay } from '@/lib/billing-display'
-import { buildVariableRecordToRows, buildVariableRowsToRecord, secretStateToRows } from '@/lib/build-variables'
+import { buildEnvironmentToRows, rowsToBuildEnvironment } from '@/lib/environment-variables'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { WORKFLOW_STATUS_REFETCH_INTERVAL_MS } from '@/lib/polling'
 import { createTracedEventSource } from '@/lib/telemetry'
@@ -136,8 +136,7 @@ export function ApplicationBuildsPanel({
   const [manualLogTarget, setManualLogTarget] = useState<{ job: BuildJob | null, runId: string } | null>(null)
   const [dismissedHashToken, setDismissedHashToken] = useState('')
   const [environmentDialogOpen, setEnvironmentDialogOpen] = useState(false)
-  const [environmentVariableRows, setEnvironmentVariableRows] = useState<KeyValueRow[]>([])
-  const [environmentSecretRows, setEnvironmentSecretRows] = useState<KeyValueRow[]>([])
+  const [environmentRows, setEnvironmentRows] = useState<EnvironmentVariableRow[]>([])
   const [logRetryAttempt, setLogRetryAttempt] = useState(0)
   const [logStreamState, setLogStreamState] = useState<BuildLogStreamState>({ attempt: 0, content: '', error: false, jobId: '', streaming: false })
   const form = useForm<TriggerForm>({ defaultValues: triggerDefaults, mode: 'onChange' })
@@ -186,10 +185,7 @@ export function ApplicationBuildsPanel({
   const saveApplicationEnvironment = useMutation({
     mutationFn: () => api.updateBuildEnvironmentConfig(
       { scope: 'application', projectId, applicationId },
-      {
-        variables: buildVariableRowsToRecord(environmentVariableRows),
-        secrets: buildVariableRowsToRecord(environmentSecretRows),
-      },
+      rowsToBuildEnvironment(environmentRows),
     ),
     onSuccess: (config) => {
       queryClient.setQueryData(['build-environment-config', 'application', projectId, applicationId], config)
@@ -204,8 +200,7 @@ export function ApplicationBuildsPanel({
         queryKey: ['build-environment-config', 'application', projectId, applicationId],
         queryFn: () => api.getBuildEnvironmentConfig({ scope: 'application', projectId, applicationId }),
       })
-      setEnvironmentVariableRows(buildVariableRecordToRows(config.variables))
-      setEnvironmentSecretRows(secretStateToRows(config.secrets))
+      setEnvironmentRows(buildEnvironmentToRows(config.variables, config.secrets))
       setEnvironmentDialogOpen(true)
     }
     catch (error) {
@@ -845,13 +840,11 @@ export function ApplicationBuildsPanel({
         description={t('buildsPage.applicationBuildEnvironmentDescription')}
         open={environmentDialogOpen}
         pending={saveApplicationEnvironment.isPending}
-        secretRows={environmentSecretRows}
+        rows={environmentRows}
         title={t('buildsPage.applicationBuildEnvironment')}
-        variableRows={environmentVariableRows}
         onOpenChange={setEnvironmentDialogOpen}
+        onRowsChange={setEnvironmentRows}
         onSave={() => saveApplicationEnvironment.mutate()}
-        onSecretRowsChange={setEnvironmentSecretRows}
-        onVariableRowsChange={setEnvironmentVariableRows}
       />
     </div>
   )

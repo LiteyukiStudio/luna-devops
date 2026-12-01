@@ -200,8 +200,7 @@ function advancedFieldLabels(t: TFunction): Partial<Record<DeploymentTargetField
     buildCpuRequest: t('deploymentsPage.buildCpuRequest'),
     buildMemoryRequest: t('deploymentsPage.buildMemoryRequest'),
     buildTimeoutMinutes: t('deploymentsPage.buildTimeoutMinutes'),
-    buildVariables: t('buildsPage.variables'),
-    buildSecrets: t('buildsPage.secrets'),
+    buildEnvironmentVariables: t('deploymentsPage.deploymentBuildEnvironment'),
     serviceSessionAffinity: t('deploymentsPage.serviceSessionAffinity'),
     internalOnly: t('deploymentsPage.internalOnly'),
     serviceAnnotations: t('deploymentsPage.serviceAnnotations'),
@@ -279,7 +278,7 @@ function RuntimeFilesFields({ target }: { target: DeploymentTarget | null }) {
                   onClick={() => setValue('secretFiles', secretFilesClearing ? '' : '[]', { shouldDirty: true, shouldValidate: true })}
                 >
                   {secretFilesClearing ? <RotateCcw className="size-3.5" /> : <Trash2 className="size-3.5" />}
-                  {secretFilesClearing ? t('deploymentTargetEditor.secretUndo') : t('deploymentTargetEditor.clearSecretFiles')}
+                  {secretFilesClearing ? t('common.envEditor.secretUndo') : t('deploymentTargetEditor.clearSecretFiles')}
                 </Button>
               </div>
             )}

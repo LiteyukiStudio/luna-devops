@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 import type { BuildVariableSet } from '@/api'
-import type { KeyValueRow } from '@/components/common/key-value-rows-editor'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useImperativeHandle, useState } from 'react'
@@ -12,20 +12,19 @@ import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { DataList } from '@/components/common/data-list'
 import { EditActionButton } from '@/components/common/edit-action-button'
+import { EnvironmentVariablesTable } from '@/components/common/environment-variables-table'
 import { FormField as Field } from '@/components/common/form-field'
-import { KeyValueRowsEditor } from '@/components/common/key-value-rows-editor'
 import { StatusValueBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { buildVariableRecordToRows, buildVariableRowsToRecord, emptyKeyValueRow, secretStateToRows } from '@/lib/build-variables'
+import { buildEnvironmentToRows, rowsToBuildEnvironment, validateEnvironmentVariableRows } from '@/lib/environment-variables'
 import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 interface VariableSetForm {
   name: string
-  variables: KeyValueRow[]
-  secrets: KeyValueRow[]
+  rows: EnvironmentVariableRow[]
   enabled: boolean
 }
 
@@ -33,7 +32,7 @@ export interface ProjectBuildVariableSetsPageHandle {
   openCreateDialog: () => void
 }
 
-const variableSetDefaults: VariableSetForm = { enabled: true, name: '', secrets: [emptyKeyValueRow()], variables: [emptyKeyValueRow()] }
+const variableSetDefaults: VariableSetForm = { enabled: true, name: '', rows: [] }
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 
 export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: string, ref?: Ref<ProjectBuildVariableSetsPageHandle> }) {
@@ -55,14 +54,15 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
 
   const saveVariableSet = useMutation({
     mutationFn: (values: VariableSetForm) => {
+      const { secrets, variables } = rowsToBuildEnvironment(values.rows)
       const payload = {
         enabled: values.enabled,
         name: values.name,
         ownerRef: '',
         projectIds: [projectId],
         scope: 'project' as const,
-        secrets: buildVariableRowsToRecord(values.secrets),
-        variables: buildVariableRowsToRecord(values.variables),
+        secrets,
+        variables,
       }
       return editingSet ? api.updateBuildVariableSet(editingSet.id, payload) : api.createBuildVariableSet(payload)
     },
@@ -85,10 +85,13 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
     onError: error => toast.error(error.message),
   })
 
+  const watchedRows = form.watch('rows')
+  const rowsValidation = validateEnvironmentVariableRows(watchedRows, t)
+
   function openDialog(set?: BuildVariableSet) {
     setEditingSet(set ?? null)
     form.reset(set
-      ? { enabled: set.enabled, name: set.name, secrets: secretStateToRows(set.secrets), variables: buildVariableRecordToRows(set.variables) }
+      ? { enabled: set.enabled, name: set.name, rows: buildEnvironmentToRows(set.variables, set.secrets) }
       : variableSetDefaults)
     setDialogOpen(true)
   }
@@ -162,40 +165,47 @@ export function ProjectBuildVariableSetsPage({ projectId, ref }: { projectId: st
         rowKey={item => item.id}
       />
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[88dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader className="border-b border-border px-6 py-5">
             <DialogTitle>{editingSet ? t('buildsPage.editVariableSet') : t('buildsPage.createVariableSet')}</DialogTitle>
             <DialogDescription>{t('buildsPage.variableSetDialogDescription')}</DialogDescription>
           </DialogHeader>
-          <form className="grid gap-4" onSubmit={form.handleSubmit(values => saveVariableSet.mutate(values))}>
-            <Field label={t('common.name')} required><Input {...form.register('name', { required: true })} /></Field>
-            <KeyValueRowsEditor
-              rows={form.watch('variables')}
-              title={t('buildsPage.variables')}
-              valuePlaceholder={t('buildsPage.variableValuePlaceholder')}
-              onChange={rows => form.setValue('variables', rows, { shouldDirty: true, shouldValidate: true })}
-            />
-            <KeyValueRowsEditor
-              secret
-              rows={form.watch('secrets')}
-              title={t('buildsPage.secrets')}
-              valuePlaceholder={editingSet ? t('buildsPage.secretKeepPlaceholder') : t('buildsPage.secretValuePlaceholder')}
-              onChange={rows => form.setValue('secrets', rows, { shouldDirty: true, shouldValidate: true })}
-            />
-            <Controller
-              control={form.control}
-              name="enabled"
-              render={({ field }) => (
-                <ControlledCheckboxField field={field}>
-                  {t('common.enabled')}
-                </ControlledCheckboxField>
-              )}
-            />
-            <DialogFooter>
+          <form
+            className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto]"
+            onSubmit={form.handleSubmit((values) => {
+              if (!rowsValidation.isValid)
+                return
+              saveVariableSet.mutate(values)
+            })}
+          >
+            <div className="grid gap-4 overflow-y-auto px-6 py-5">
+              <Field label={t('common.name')} required><Input {...form.register('name', { required: true })} /></Field>
+              <EnvironmentVariablesTable
+                allowEncryption
+                disabled={saveVariableSet.isPending}
+                errors={form.formState.isSubmitted ? rowsValidation.errors : undefined}
+                keyPlaceholder="HTTP_PROXY"
+                rows={watchedRows}
+                title={t('common.envEditor.environmentTableTitle')}
+                onChange={rows => form.setValue('rows', rows, { shouldDirty: true, shouldValidate: true })}
+              />
+              <Controller
+                control={form.control}
+                name="enabled"
+                render={({ field }) => (
+                  <ControlledCheckboxField field={field}>
+                    {t('common.enabled')}
+                  </ControlledCheckboxField>
+                )}
+              />
+            </div>
+            <DialogFooter className="border-t border-border px-6 py-4">
               <DialogClose asChild>
                 <Button disabled={saveVariableSet.isPending} type="button" variant="outline">{t('common.cancel')}</Button>
               </DialogClose>
-              <Button disabled={!form.formState.isValid || saveVariableSet.isPending} type="submit">{editingSet ? t('common.save') : t('buildsPage.createVariableSet')}</Button>
+              <Button disabled={!form.formState.isValid || (form.formState.isSubmitted && !rowsValidation.isValid) || saveVariableSet.isPending} type="submit">
+                {editingSet ? t('common.save') : t('buildsPage.createVariableSet')}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

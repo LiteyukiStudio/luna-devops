@@ -2,7 +2,13 @@ import type { TFunction } from 'i18next'
 import type { BuildConcurrencyPolicy, BuildEnvironmentConfig, BuildTemplate, DeploymentRuntimeEnvironmentVariableInput, DeploymentTarget, DeploymentTargetPayload, HookPhase } from '@/api'
 import type { RuntimeDataVolumeRow } from '@/lib/runtime-data-volumes'
 import { z } from 'zod'
-import { buildVariableRecordToRows, buildVariableRowsToRecord, emptyKeyValueRow, secretStateToRows } from '@/lib/build-variables'
+import {
+  buildEnvironmentToRows,
+  environmentVariableKeyPattern,
+  maxEnvironmentVariables,
+  maxEnvironmentVariableValueLength,
+  rowsToBuildEnvironment,
+} from '@/lib/environment-variables'
 import { isValidResourceQuantity } from '@/lib/resource-units'
 import { duplicateRuntimeConfigPathRowIds, parseRuntimeConfigFiles } from '@/lib/runtime-config-files'
 import { parseRuntimeDataVolumes, projectVolumeRowsAreValid, serializeRuntimeDataVolumes } from '@/lib/runtime-data-volumes'
@@ -20,10 +26,10 @@ export function isPublicDeploymentStage(stage: string): stage is typeof publicDe
 export const deploymentHookPhases = ['prePull', 'postPull', 'preBuild', 'postBuild', 'prePush', 'postPush', 'preDeployment', 'postDeployment'] as const satisfies readonly HookPhase[]
 export const buildHookPhases = new Set<HookPhase>(['prePull', 'postPull', 'preBuild', 'postBuild', 'prePush', 'postPush'])
 export const maxServicePorts = 16
-export const maxRuntimeEnvironmentVariables = 128
-export const maxRuntimeEnvironmentValueLength = 8192
+export const maxRuntimeEnvironmentVariables = maxEnvironmentVariables
+export const maxRuntimeEnvironmentValueLength = maxEnvironmentVariableValueLength
 /** 与后端 isBuildEnvKey 一致的环境变量名规则。 */
-export const runtimeEnvironmentKeyPattern = /^[A-Z_]\w{0,127}$/i
+export const runtimeEnvironmentKeyPattern = environmentVariableKeyPattern
 
 export type DeploymentTargetEditorSection = 'basics' | 'source' | 'runtime' | 'advanced'
 /** 高级选项分区内的 6+1 低频子项（构建项仅代码仓库来源展示），每项一行摘要，可独立折叠展开。 */
@@ -55,7 +61,14 @@ export function createDeploymentTargetFormSchema(t: TFunction, options?: { build
   const jsonArray = z.string().refine(value => jsonTextMatches(value, 'array'), message.jsonArray)
   const stringList = z.string().refine(stringListTextIsValid, message.stringList)
   const keyValueOrJson = z.string().refine(keyValueOrJsonTextIsValid, message.keyValueLines)
-  const keyValueRow = z.object({ id: z.string(), key: z.string(), value: z.string(), existing: z.boolean().optional() })
+  const buildEnvironmentRow = z.object({
+    id: z.string(),
+    key: z.string().trim(),
+    mode: z.enum(['public', 'secret']),
+    value: z.string().max(maxRuntimeEnvironmentValueLength, t('deploymentTargetEditor.validation.maxLength', { max: maxRuntimeEnvironmentValueLength })),
+    stored: z.enum(['none', 'public', 'secret']),
+    secretAction: z.enum(['keep', 'set', 'generate', 'clear']),
+  })
 
   return z.object({
     // 基础配置
@@ -89,8 +102,7 @@ export function createDeploymentTargetFormSchema(t: TFunction, options?: { build
     buildCpuRequest: z.string(),
     buildMemoryRequest: z.string(),
     buildTimeoutMinutes: z.number({ error: message.integer }).or(z.nan()),
-    buildVariables: z.array(keyValueRow),
-    buildSecrets: z.array(keyValueRow),
+    buildEnvironmentVariables: z.array(buildEnvironmentRow).max(maxRuntimeEnvironmentVariables, t('deploymentTargetEditor.validation.environmentMax', { max: maxRuntimeEnvironmentVariables })),
 
     // 运行与扩展
     replicas: integer(0),
@@ -109,6 +121,7 @@ export function createDeploymentTargetFormSchema(t: TFunction, options?: { build
     })).min(1, message.required).max(maxServicePorts, t('deploymentTargetEditor.validation.portsMax', { max: maxServicePorts })),
     dataVolumes: z.array(z.custom<RuntimeDataVolumeRow>()),
     environmentVariables: z.array(z.object({
+      id: z.string().optional(),
       key: z.string().trim(),
       mode: z.enum(['public', 'secret']),
       value: z.string().max(maxRuntimeEnvironmentValueLength, t('deploymentTargetEditor.validation.maxLength', { max: maxRuntimeEnvironmentValueLength })),
@@ -219,6 +232,21 @@ export function createDeploymentTargetFormSchema(t: TFunction, options?: { build
         issue(['buildTimeoutMinutes'], t('deploymentTargetEditor.validation.min', { min: 1 }))
       else if (values.buildTimeoutMinutes > 1440)
         issue(['buildTimeoutMinutes'], t('deploymentTargetEditor.validation.max', { max: 1440 }))
+
+      const seenBuildEnvKeys = new Set<string>()
+      values.buildEnvironmentVariables.forEach((row, index) => {
+        if (row.mode === 'secret' && row.secretAction === 'clear')
+          return
+        if (!runtimeEnvironmentKeyPattern.test(row.key))
+          issue(['buildEnvironmentVariables', index, 'key'], t('deploymentTargetEditor.validation.environmentKey'))
+        else if (seenBuildEnvKeys.has(row.key))
+          issue(['buildEnvironmentVariables', index, 'key'], t('deploymentTargetEditor.validation.environmentKeyDuplicate'))
+        seenBuildEnvKeys.add(row.key)
+        if (row.mode === 'secret' && row.secretAction === 'set' && !row.value)
+          issue(['buildEnvironmentVariables', index, 'value'], t('deploymentTargetEditor.validation.secretValueRequired'))
+        if (row.mode === 'public' && row.stored === 'secret' && !row.value)
+          issue(['buildEnvironmentVariables', index, 'value'], t('deploymentTargetEditor.validation.reenterValue'))
+      })
     }
     else if (!values.imageRef.trim()) {
       issue(['imageRef'], message.required)
@@ -316,8 +344,7 @@ export function emptyDeploymentTargetFormValues(): DeploymentTargetFormValues {
     buildCpuRequest: defaultBuildCpuRequest,
     buildMemoryRequest: defaultBuildMemoryRequest,
     buildTimeoutMinutes: defaultBuildTimeoutSeconds / 60,
-    buildVariables: [emptyKeyValueRow()],
-    buildSecrets: [emptyKeyValueRow()],
+    buildEnvironmentVariables: [],
     replicas: 1,
     cpuRequest: '1',
     memoryRequest: '1Gi',
@@ -370,7 +397,7 @@ export function emptyDeploymentTargetFormValues(): DeploymentTargetFormValues {
 export function deploymentTargetToFormValues(target: DeploymentTarget, buildEnvironment?: BuildEnvironmentConfig): DeploymentTargetFormValues {
   const defaults = emptyDeploymentTargetFormValues()
   const buildEnvironmentValues = buildEnvironment
-    ? { buildVariables: buildVariableRecordToRows(buildEnvironment.variables), buildSecrets: secretStateToRows(buildEnvironment.secrets) }
+    ? { buildEnvironmentVariables: buildEnvironmentToRows(buildEnvironment.variables, buildEnvironment.secrets) }
     : {}
   // Go 端空切片可能序列化为 null，数组字段在入口处收窄。
   return {
@@ -416,6 +443,7 @@ export function deploymentTargetToFormValues(target: DeploymentTarget, buildEnvi
       : defaults.servicePorts,
     dataVolumes: parseRuntimeDataVolumes(target.dataVolumes),
     environmentVariables: (target.environmentVariables ?? []).map(variable => ({
+      id: crypto.randomUUID(),
       key: variable.key,
       mode: variable.valueMode,
       value: variable.valueMode === 'public' ? variable.value ?? '' : '',
@@ -541,10 +569,11 @@ export function deploymentTargetFormToPayload(values: DeploymentTargetFormValues
   }
   if (!options.includeBuildEnvironment)
     return payload
+  const { secrets: buildSecrets, variables: buildVariables } = rowsToBuildEnvironment(values.buildEnvironmentVariables)
   return {
     ...payload,
-    buildVariables: buildVariableRowsToRecord(values.buildVariables),
-    buildSecrets: buildVariableRowsToRecord(values.buildSecrets),
+    buildVariables,
+    buildSecrets,
   }
 }
 
@@ -610,7 +639,7 @@ function deploymentPhaseHooks(payload: DeploymentTargetPayload) {
 
 /** 高级选项 6+1 子项的字段归属：决定摘要、已设置计数和错误时的自动展开。 */
 export const deploymentTargetAdvancedItemFields: Record<DeploymentTargetAdvancedItem, readonly DeploymentTargetFieldName[]> = {
-  build: ['buildDirectory', 'buildArgs', 'buildCpuRequest', 'buildMemoryRequest', 'buildTimeoutMinutes', 'buildVariables', 'buildSecrets'],
+  build: ['buildDirectory', 'buildArgs', 'buildCpuRequest', 'buildMemoryRequest', 'buildTimeoutMinutes', 'buildEnvironmentVariables'],
   service: ['serviceSessionAffinity', 'internalOnly', 'serviceAnnotations'],
   probes: ['startupProbe', 'readinessProbe', 'livenessProbe'],
   container: ['containerCommand', 'containerArgs', 'lifecycle', 'webConsoleEnabled', 'initContainers', 'sidecarContainers'],
@@ -639,7 +668,7 @@ export function changedFieldCount(values: Partial<Record<DeploymentTargetFieldNa
   const defaults = emptyDeploymentTargetFormValues()
   return fields.filter((field) => {
     const value = values[field]
-    if (field === 'buildVariables' || field === 'buildSecrets')
+    if (field === 'buildEnvironmentVariables')
       return Array.isArray(value) && value.some((row: unknown) => Boolean(row && typeof row === 'object' && 'key' in row && typeof row.key === 'string' && row.key.trim()))
     return JSON.stringify(value) !== JSON.stringify(defaults[field])
   }).length

@@ -1,28 +1,29 @@
 import type { UseFormReturn } from 'react-hook-form'
 import type { ProjectRuntimeConfigSet, ProjectRuntimeConfigSetPayload } from '@/api'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { FileCode2 } from 'lucide-react'
 import { Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ControlledCheckboxField } from '@/components/common/checkbox-field'
+import { EnvironmentVariablesTable } from '@/components/common/environment-variables-table'
 import { FormField as Field } from '@/components/common/form-field'
-import { KeyValueTextEditor } from '@/components/common/key-value-text-editor'
 import { RuntimeConfigFilesEditor } from '@/components/common/runtime-config-files-editor'
-import { RuntimeConfigSetSecretsEditor } from '@/components/common/runtime-config-set-secrets-editor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { publicRuntimeEnvironmentInputs, publicRuntimeEnvironmentRecord } from '@/lib/runtime-environment'
+import { validateEnvironmentVariableRows } from '@/lib/environment-variables'
 
 interface RuntimeConfigSetDialogProps {
   canManageSecrets: boolean
   configFilesValid: boolean
   editingSet: ProjectRuntimeConfigSet | null
+  environmentRows: EnvironmentVariableRow[]
   form: UseFormReturn<ProjectRuntimeConfigSetPayload>
   open: boolean
   pending: boolean
-  projectId: string
   secretFilesValid: boolean
   onConfigFilesValidityChange: (valid: boolean) => void
+  onEnvironmentRowsChange: (rows: EnvironmentVariableRow[]) => void
   onOpenChange: (open: boolean) => void
   onSecretFilesValidityChange: (valid: boolean) => void
   onSubmit: (values: ProjectRuntimeConfigSetPayload) => void
@@ -33,12 +34,13 @@ export function RuntimeConfigSetDialog({
   canManageSecrets,
   configFilesValid,
   editingSet,
+  environmentRows,
   form,
   open,
   pending,
-  projectId,
   secretFilesValid,
   onConfigFilesValidityChange,
+  onEnvironmentRowsChange,
   onOpenChange,
   onSecretFilesValidityChange,
   onSubmit,
@@ -46,6 +48,7 @@ export function RuntimeConfigSetDialog({
   const { t } = useTranslation()
   const editorKey = editingSet?.id ?? 'new'
   const nameError = form.formState.errors.name?.message
+  const envValidation = validateEnvironmentVariableRows(environmentRows, t)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -54,7 +57,15 @@ export function RuntimeConfigSetDialog({
           <DialogTitle>{editingSet ? t('runtimeConfigSets.editTitle') : t('runtimeConfigSets.createTitle')}</DialogTitle>
           <DialogDescription>{t('runtimeConfigSets.dialogDescription')}</DialogDescription>
         </DialogHeader>
-        <form aria-busy={pending} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto]" onSubmit={form.handleSubmit(onSubmit)}>
+        <form
+          aria-busy={pending}
+          className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto]"
+          onSubmit={form.handleSubmit((values) => {
+            if (!envValidation.isValid)
+              return
+            onSubmit(values)
+          })}
+        >
           <div className="grid gap-4 overflow-y-auto px-6 py-5">
             <Field error={nameError} label={t('common.name')} required>
               <Input
@@ -63,12 +74,16 @@ export function RuntimeConfigSetDialog({
                 {...form.register('name', { required: t('common.required') })}
               />
             </Field>
-            <Field hint={t('runtimeConfigSets.envVarsHint')} label={t('runtimeConfigSets.envVars')}>
-              <KeyValueTextEditor
-                initialValue={publicRuntimeEnvironmentRecord(form.getValues('environmentVariables'))}
-                onChange={value => form.setValue('environmentVariables', publicRuntimeEnvironmentInputs(value), { shouldDirty: true, shouldValidate: true })}
-              />
-            </Field>
+            <EnvironmentVariablesTable
+              allowEncryption={canManageSecrets}
+              allowGenerateSecret={canManageSecrets}
+              disabled={pending}
+              errors={form.formState.isSubmitted ? envValidation.errors : undefined}
+              hint={t('runtimeConfigSets.envVarsHint')}
+              rows={environmentRows}
+              title={t('common.envEditor.environmentTableTitle')}
+              onChange={onEnvironmentRowsChange}
+            />
             <Field hint={t('runtimeConfigSets.configFilesHint')} label={t('runtimeConfigSets.configFiles')}>
               <RuntimeConfigFilesEditor
                 key={`${editorKey}-config-files`}
@@ -77,7 +92,6 @@ export function RuntimeConfigSetDialog({
                 onValidationChange={onConfigFilesValidityChange}
               />
             </Field>
-            {canManageSecrets && <RuntimeConfigSetSecretsEditor projectId={projectId} set={editingSet} />}
             <Field hint={editingSet?.secretFilesSet ? t('runtimeConfigSets.secretFilesConfiguredHint') : t('runtimeConfigSets.secretFilesHint')} label={t('runtimeConfigSets.secretFiles')}>
               <RuntimeConfigFilesEditor
                 key={`${editorKey}-secret-files`}
@@ -101,7 +115,7 @@ export function RuntimeConfigSetDialog({
             <DialogClose asChild>
               <Button disabled={pending} type="button" variant="outline">{t('common.cancel')}</Button>
             </DialogClose>
-            <Button disabled={!form.formState.isValid || !configFilesValid || !secretFilesValid || pending} type="submit">
+            <Button disabled={!form.formState.isValid || (form.formState.isSubmitted && !envValidation.isValid) || !configFilesValid || !secretFilesValid || pending} type="submit">
               <FileCode2 className="size-4" />
               {editingSet ? t('common.save') : t('runtimeConfigSets.createTitle')}
             </Button>

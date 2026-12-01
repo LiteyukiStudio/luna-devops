@@ -1,5 +1,6 @@
 import type { DeploymentTargetFormValues } from '../deployment-target-form'
 import type { DeploymentTarget, ProjectRuntimeConfigSet, ProjectRuntimeConfigSetPayload, Release, RuntimeConfigRefMode } from '@/api'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileCode2, Pencil, Rocket, RotateCw } from 'lucide-react'
 import { useState } from 'react'
@@ -14,10 +15,10 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { publicRuntimeEnvironmentInputs, publicRuntimeEnvironmentRecord } from '@/lib/runtime-environment'
+import { runtimeEnvironmentToRows, saveProjectRuntimeConfigSetWithSecrets } from '@/lib/environment-variables'
 import { deploymentReleaseKey } from '@/pages/applications/application-config-utils'
 import { DeferredRuntimeConfigSetDialog } from '@/pages/applications/deployments/application-deployment-dialogs'
-import { normalizeRuntimeConfigPayload, redeployReleasePayload, runtimeConfigDefaults, runtimeConfigLiveSetIds } from '@/pages/applications/deployments/application-deployments-panel-utils'
+import { redeployReleasePayload, runtimeConfigDefaults, runtimeConfigLiveSetIds } from '@/pages/applications/deployments/application-deployments-panel-utils'
 
 /** 项目空间公共配置引用：勾选、引用策略、就地新建/编辑，以及配置变更后的批量重新部署提示。 */
 export function RuntimeConfigSetsField({ canManageSecrets, deploymentTargets, projectId, releases }: {
@@ -33,6 +34,7 @@ export function RuntimeConfigSetsField({ canManageSecrets, deploymentTargets, pr
   const sets = useQuery({ queryKey: ['runtime-config-sets', projectId], queryFn: () => api.listProjectRuntimeConfigSets(projectId), enabled: Boolean(projectId) })
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingSet, setEditingSet] = useState<ProjectRuntimeConfigSet | null>(null)
+  const [environmentRows, setEnvironmentRows] = useState<EnvironmentVariableRow[]>([])
   const [configFilesValid, setConfigFilesValid] = useState(true)
   const [secretFilesValid, setSecretFilesValid] = useState(true)
   const [restartSet, setRestartSet] = useState<{ affectedCount: number, setId: string } | null>(null)
@@ -52,13 +54,14 @@ export function RuntimeConfigSetsField({ canManageSecrets, deploymentTargets, pr
 
   const openDialog = (set?: ProjectRuntimeConfigSet) => {
     setEditingSet(set ?? null)
+    setEnvironmentRows(set ? runtimeEnvironmentToRows(set.environmentVariables) : [])
     setConfigFilesValid(true)
     setSecretFilesValid(true)
     setForm.reset(set
       ? {
           configFiles: set.configFiles,
           enabled: set.enabled,
-          environmentVariables: publicRuntimeEnvironmentInputs(publicRuntimeEnvironmentRecord(set.environmentVariables)),
+          environmentVariables: [],
           name: set.name,
           secretFiles: '',
         }
@@ -68,13 +71,29 @@ export function RuntimeConfigSetsField({ canManageSecrets, deploymentTargets, pr
   const closeDialog = () => {
     setDialogOpen(false)
     setEditingSet(null)
+    setEnvironmentRows([])
     setForm.reset(runtimeConfigDefaults)
   }
 
   const saveSet = useMutation({
-    mutationFn: (values: ProjectRuntimeConfigSetPayload) => editingSet
-      ? api.updateProjectRuntimeConfigSet(projectId, editingSet.id, normalizeRuntimeConfigPayload(values))
-      : api.createProjectRuntimeConfigSet(projectId, normalizeRuntimeConfigPayload(values)),
+    mutationFn: (values: ProjectRuntimeConfigSetPayload) => saveProjectRuntimeConfigSetWithSecrets({
+      editingSet,
+      onCreated: (created) => {
+        setEditingSet(created)
+        void queryClient.invalidateQueries({ queryKey: ['runtime-config-sets', projectId] })
+      },
+      onPartialMutation: () => {
+        void queryClient.invalidateQueries({ queryKey: ['runtime-config-sets', projectId] })
+      },
+      payload: {
+        configFiles: values.configFiles,
+        enabled: values.enabled,
+        name: values.name.trim(),
+        secretFiles: values.secretFiles,
+      },
+      projectId,
+      rows: environmentRows,
+    }),
     onSuccess: (set) => {
       toast.success(t(editingSet ? 'runtimeConfigSets.updated' : 'runtimeConfigSets.created'))
       if (!editingSet)
@@ -198,12 +217,13 @@ export function RuntimeConfigSetsField({ canManageSecrets, deploymentTargets, pr
         canManageSecrets={canManageSecrets}
         configFilesValid={configFilesValid}
         editingSet={editingSet}
+        environmentRows={environmentRows}
         form={setForm}
         open={dialogOpen}
         pending={saveSet.isPending}
-        projectId={projectId}
         secretFilesValid={secretFilesValid}
         onConfigFilesValidityChange={setConfigFilesValid}
+        onEnvironmentRowsChange={setEnvironmentRows}
         onOpenChange={open => open ? setDialogOpen(true) : closeDialog()}
         onSecretFilesValidityChange={setSecretFilesValid}
         onSubmit={values => saveSet.mutate(values)}

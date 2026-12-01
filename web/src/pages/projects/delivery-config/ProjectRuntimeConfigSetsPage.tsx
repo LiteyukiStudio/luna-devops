@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import type { ProjectRuntimeConfigSet, ProjectRuntimeConfigSetPayload } from '@/api'
+import type { EnvironmentVariableRow } from '@/lib/environment-variables'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useImperativeHandle, useState } from 'react'
@@ -15,8 +16,8 @@ import { RuntimeConfigSetDialog } from '@/components/common/runtime-config-set-d
 import { StatusValueBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { runtimeEnvironmentToRows, saveProjectRuntimeConfigSetWithSecrets } from '@/lib/environment-variables'
 import { runtimeConfigFileCount } from '@/lib/runtime-config-files'
-import { publicRuntimeEnvironmentInputs, publicRuntimeEnvironmentRecord } from '@/lib/runtime-environment'
 import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 
 export interface ProjectRuntimeConfigSetsPageHandle {
@@ -46,6 +47,7 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
   const queryClient = useQueryClient()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingSet, setEditingSet] = useState<ProjectRuntimeConfigSet | null>(null)
+  const [environmentRows, setEnvironmentRows] = useState<EnvironmentVariableRow[]>([])
   const [configFilesValid, setConfigFilesValid] = useState(true)
   const [secretFilesValid, setSecretFilesValid] = useState(true)
   const [setToDelete, setSetToDelete] = useState<ProjectRuntimeConfigSet | null>(null)
@@ -61,15 +63,31 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
   })
 
   const saveConfigSet = useMutation({
-    mutationFn: (values: ProjectRuntimeConfigSetPayload) => editingSet
-      ? api.updateProjectRuntimeConfigSet(projectId, editingSet.id, normalizeRuntimeConfigPayload(values))
-      : api.createProjectRuntimeConfigSet(projectId, normalizeRuntimeConfigPayload(values)),
+    mutationFn: (values: ProjectRuntimeConfigSetPayload) => saveProjectRuntimeConfigSetWithSecrets({
+      editingSet,
+      onCreated: (created) => {
+        setEditingSet(created)
+        void queryClient.invalidateQueries({ queryKey: ['runtime-config-sets', projectId] })
+      },
+      onPartialMutation: () => {
+        void queryClient.invalidateQueries({ queryKey: ['runtime-config-sets', projectId] })
+      },
+      payload: {
+        configFiles: values.configFiles,
+        enabled: values.enabled,
+        name: values.name.trim(),
+        secretFiles: values.secretFiles,
+      },
+      projectId,
+      rows: environmentRows,
+    }),
     onSuccess: (set) => {
       toast.success(t(editingSet ? 'runtimeConfigSets.updated' : 'runtimeConfigSets.created'))
       if (editingSet && (set.affectedDeploymentTargetCount ?? 0) > 0)
         toast.warning(t('runtimeConfigSets.updatedNeedsRestart', { count: set.affectedDeploymentTargetCount }))
       setDialogOpen(false)
       setEditingSet(null)
+      setEnvironmentRows([])
       form.reset(runtimeConfigDefaults)
       queryClient.invalidateQueries({ queryKey: ['runtime-config-sets', projectId] })
     },
@@ -87,13 +105,14 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
 
   function openDialog(set?: ProjectRuntimeConfigSet) {
     setEditingSet(set ?? null)
+    setEnvironmentRows(set ? runtimeEnvironmentToRows(set.environmentVariables) : [])
     setConfigFilesValid(true)
     setSecretFilesValid(true)
     form.reset(set
       ? {
           configFiles: set.configFiles,
           enabled: set.enabled,
-          environmentVariables: publicRuntimeEnvironmentInputs(publicRuntimeEnvironmentRecord(set.environmentVariables)),
+          environmentVariables: [],
           name: set.name,
           secretFiles: '',
         }
@@ -104,6 +123,7 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
   useImperativeHandle(ref, () => ({
     openCreateDialog: () => {
       setEditingSet(null)
+      setEnvironmentRows([])
       setConfigFilesValid(true)
       setSecretFilesValid(true)
       form.reset(runtimeConfigDefaults)
@@ -172,12 +192,13 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
         canManageSecrets
         configFilesValid={configFilesValid}
         editingSet={editingSet}
+        environmentRows={environmentRows}
         form={form}
         open={dialogOpen}
         pending={saveConfigSet.isPending}
-        projectId={projectId}
         secretFilesValid={secretFilesValid}
         onConfigFilesValidityChange={setConfigFilesValid}
+        onEnvironmentRowsChange={setEnvironmentRows}
         onOpenChange={setDialogOpen}
         onSecretFilesValidityChange={setSecretFilesValid}
         onSubmit={values => saveConfigSet.mutate(values)}
@@ -193,14 +214,4 @@ export function ProjectRuntimeConfigSetsPage({ projectId, ref }: { projectId: st
       />
     </Card>
   )
-}
-
-function normalizeRuntimeConfigPayload(values: ProjectRuntimeConfigSetPayload): ProjectRuntimeConfigSetPayload {
-  return {
-    configFiles: values.configFiles?.trim() ?? '',
-    enabled: Boolean(values.enabled),
-    environmentVariables: publicRuntimeEnvironmentInputs(publicRuntimeEnvironmentRecord(values.environmentVariables)),
-    name: values.name.trim(),
-    secretFiles: values.secretFiles?.trim() ?? '',
-  }
 }

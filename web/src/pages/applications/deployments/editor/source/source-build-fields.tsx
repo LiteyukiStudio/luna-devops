@@ -7,9 +7,9 @@ import { Controller, useFormContext, useFormState, useWatch } from 'react-hook-f
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api'
+import { EnvironmentVariablesTable } from '@/components/common/environment-variables-table'
 import { FormField } from '@/components/common/form-field'
 import { HelpTip } from '@/components/common/help-tip'
-import { KeyValueRowsEditor } from '@/components/common/key-value-rows-editor'
 import { TargetImageRefInput } from '@/components/common/target-image-ref-input'
 import { CpuQuotaInput, MemoryQuotaInput } from '@/components/common/unit-input'
 import { Button } from '@/components/ui/button'
@@ -454,7 +454,7 @@ export function BuildAdvancedFields({
 }) {
   const { i18n, t } = useTranslation()
   const billing = useBillingDisplay(i18n.language)
-  const { control, register } = useFormContext<DeploymentTargetFormValues>()
+  const { control, formState, register } = useFormContext<DeploymentTargetFormValues>()
   const [repositoryBindingId, buildCpuRequest, buildMemoryRequest] = useWatch({ control, name: ['repositoryBindingId', 'buildCpuRequest', 'buildMemoryRequest'] })
   const buildOptionsQuery = repositoryBuildOptionsQuery(repositoryBindings.find(item => item.id === repositoryBindingId))
   const buildOptions = useQuery(buildOptionsQuery)
@@ -462,6 +462,18 @@ export function BuildAdvancedFields({
   const buildCpuError = useFieldError('buildCpuRequest')
   const buildMemoryError = useFieldError('buildMemoryRequest')
   const buildTimeoutError = useFieldError('buildTimeoutMinutes')
+  const buildEnvErrors: Record<number, { key?: string, value?: string }> = {}
+  const rawBuildEnvErrors = formState.errors.buildEnvironmentVariables
+  if (Array.isArray(rawBuildEnvErrors)) {
+    rawBuildEnvErrors.forEach((entry, index) => {
+      if (!entry)
+        return
+      const key = typeof entry.key?.message === 'string' ? entry.key.message : undefined
+      const value = typeof entry.value?.message === 'string' ? entry.value.message : undefined
+      if (key || value)
+        buildEnvErrors[index] = { key, value }
+    })
+  }
 
   return (
     <>
@@ -516,39 +528,40 @@ export function BuildAdvancedFields({
         </FormField>
       </div>
       <div className="grid gap-3">
-        <h4 className="inline-flex items-center gap-1.5 text-sm font-medium">
-          {t('deploymentsPage.deploymentBuildEnvironment')}
-          <HelpTip label={t('deploymentsPage.deploymentBuildEnvironment')}>{t('deploymentsPage.deploymentBuildEnvironmentDescription')}</HelpTip>
-        </h4>
         {buildEnvironmentAvailable
           ? (
-              <div className="grid gap-3 @2xl/workspace:grid-cols-2">
-                <Controller
-                  control={control}
-                  name="buildVariables"
-                  render={({ field }) => (
-                    <KeyValueRowsEditor rows={field.value} title={t('buildsPage.variables')} valuePlaceholder={t('buildsPage.variableValuePlaceholder')} onChange={field.onChange} />
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="buildSecrets"
-                  render={({ field }) => (
-                    <KeyValueRowsEditor secret rows={field.value} title={t('buildsPage.secrets')} valuePlaceholder={t('buildsPage.secretValuePlaceholder')} onChange={field.onChange} />
-                  )}
-                />
-              </div>
+              <Controller
+                control={control}
+                name="buildEnvironmentVariables"
+                render={({ field }) => (
+                  <EnvironmentVariablesTable
+                    allowEncryption
+                    errors={buildEnvErrors}
+                    hint={t('deploymentsPage.deploymentBuildEnvironmentDescription')}
+                    keyPlaceholder="HTTP_PROXY"
+                    rows={field.value}
+                    title={t('deploymentsPage.deploymentBuildEnvironment')}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
             )
           : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-3 py-2 text-sm text-muted-foreground">
-                <span>{t('buildsPage.buildEnvironmentLoadFailed')}</span>
-                {onRetryBuildEnvironment && (
-                  <Button disabled={buildEnvironmentRetrying} size="sm" type="button" variant="outline" onClick={onRetryBuildEnvironment}>
-                    <RotateCw className="size-3.5" />
-                    {t('common.retry')}
-                  </Button>
-                )}
-              </div>
+              <>
+                <h4 className="inline-flex items-center gap-1.5 text-sm font-medium">
+                  {t('deploymentsPage.deploymentBuildEnvironment')}
+                  <HelpTip label={t('deploymentsPage.deploymentBuildEnvironment')}>{t('deploymentsPage.deploymentBuildEnvironmentDescription')}</HelpTip>
+                </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-3 py-2 text-sm text-muted-foreground">
+                  <span>{t('buildsPage.buildEnvironmentLoadFailed')}</span>
+                  {onRetryBuildEnvironment && (
+                    <Button disabled={buildEnvironmentRetrying} size="sm" type="button" variant="outline" onClick={onRetryBuildEnvironment}>
+                      <RotateCw className="size-3.5" />
+                      {t('common.retry')}
+                    </Button>
+                  )}
+                </div>
+              </>
             )}
       </div>
     </>

@@ -1,6 +1,5 @@
 import type { DeploymentRuntimeConfigRef, DeploymentTarget, ProjectRuntimeConfigSetPayload, Release, RepositoryBinding } from '@/api'
 import { usageRingToneClass } from '@/components/common/usage-ring-utils'
-import { publicRuntimeEnvironmentInputs } from '@/lib/runtime-environment'
 import { deploymentReleaseKey } from '@/pages/applications/application-config-utils'
 
 export type ReleaseForm = Omit<Release, 'id' | 'projectId' | 'createdBy' | 'createdAt' | 'rollbackFromId' | 'failureCode'>
@@ -101,16 +100,6 @@ export function normalizeRuntimeConfigRefs(value: unknown): DeploymentRuntimeCon
 
 export function runtimeConfigLiveSetIds(refs: DeploymentRuntimeConfigRef[]) {
   return normalizeRuntimeConfigRefs(refs).filter(ref => ref.mode === 'live').map(ref => ref.setId)
-}
-
-export function normalizeRuntimeConfigPayload(values: ProjectRuntimeConfigSetPayload): ProjectRuntimeConfigSetPayload {
-  return {
-    configFiles: values.configFiles?.trim() ?? '',
-    enabled: Boolean(values.enabled),
-    environmentVariables: publicRuntimeEnvironmentInputs(Object.fromEntries((values.environmentVariables ?? []).map(item => [item.key, item.value]))),
-    name: values.name.trim(),
-    secretFiles: values.secretFiles?.trim() ?? '',
-  }
 }
 
 /** Percent of the aggregate limit; '-' when the workload has no bounded limit (percent omitted). */

@@ -169,7 +169,7 @@ export function DeploymentTargetEditor({
     mutationFn: async ({ formValues, redeploy }: { formValues: DeploymentTargetFormValues, redeploy: boolean }) => {
       const resolvedValues = await withTemplateImageRef(formValues)
       const payload = deploymentTargetFormToPayload(resolvedValues, {
-        includeBuildEnvironment: buildEnvironmentAvailable && Boolean(dirtyFields.buildVariables || dirtyFields.buildSecrets),
+        includeBuildEnvironment: buildEnvironmentAvailable && Boolean(dirtyFields.buildEnvironmentVariables),
       })
       const saved = target
         ? await api.updateDeploymentTarget(projectId, applicationId, target.id, payload)
@@ -189,7 +189,7 @@ export function DeploymentTargetEditor({
       void queryClient.invalidateQueries({ queryKey: ['build-environment-config', 'deployment', projectId, applicationId] })
       if (redeployError !== null) {
         // 表单基线更新为已保存的值，离开时不再提示未保存；保留“需要重新部署”的提示与重试入口。
-        form.reset({ ...deploymentTargetToFormValues(saved), buildSecrets: resolvedValues.buildSecrets, buildVariables: resolvedValues.buildVariables })
+        form.reset({ ...deploymentTargetToFormValues(saved), buildEnvironmentVariables: resolvedValues.buildEnvironmentVariables })
         setRedeployFailure({ message: redeployError, target: saved })
         toast.error(t('deploymentTargetEditor.savedButRedeployFailed', { message: redeployError }))
         void queryClient.invalidateQueries({ queryKey: ['deployment-targets', projectId, applicationId] })

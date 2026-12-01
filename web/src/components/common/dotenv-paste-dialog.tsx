@@ -28,25 +28,25 @@ export function DotEnvPasteDialog({ onImport, onOpenChange, open }: {
     <Dialog open={open} onOpenChange={next => next ? onOpenChange(true) : close()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{t('deploymentTargetEditor.pasteDotEnvTitle')}</DialogTitle>
-          <DialogDescription>{t('deploymentTargetEditor.pasteDotEnvDescription')}</DialogDescription>
+          <DialogTitle>{t('common.envEditor.pasteDotEnvTitle')}</DialogTitle>
+          <DialogDescription>{t('common.envEditor.pasteDotEnvDescription')}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <label className="sr-only" htmlFor={textId}>{t('deploymentTargetEditor.pasteDotEnvTitle')}</label>
+          <label className="sr-only" htmlFor={textId}>{t('common.envEditor.pasteDotEnvTitle')}</label>
           <Textarea
             className="min-h-48 font-mono text-sm"
             id={textId}
-            placeholder={t('deploymentTargetEditor.examplePlaceholder', { value: 'LOG_LEVEL=info' })}
+            placeholder={t('common.envEditor.examplePlaceholder', { value: 'LOG_LEVEL=info' })}
             spellCheck={false}
             value={text}
             onChange={event => setText(event.target.value)}
           />
           <p aria-live="polite" className="text-xs text-muted-foreground">
-            {t('deploymentTargetEditor.pasteDotEnvSummary', { count: parsed.entries.length })}
-            {parsed.invalidLines.length > 0 && ` ${t('deploymentTargetEditor.pasteDotEnvInvalid', { lines: parsed.invalidLines.join(', ') })}`}
+            {t('common.envEditor.pasteDotEnvSummary', { count: parsed.entries.length })}
+            {parsed.invalidLines.length > 0 && ` ${t('common.envEditor.pasteDotEnvInvalid', { lines: parsed.invalidLines.join(', ') })}`}
           </p>
-          <CheckboxField checked={overwrite} description={t('deploymentTargetEditor.pasteDotEnvOverwriteHint')} onCheckedChange={checked => setOverwrite(checked === true)}>
-            {t('deploymentTargetEditor.pasteDotEnvOverwrite')}
+          <CheckboxField checked={overwrite} description={t('common.envEditor.pasteDotEnvOverwriteHint')} onCheckedChange={checked => setOverwrite(checked === true)}>
+            {t('common.envEditor.pasteDotEnvOverwrite')}
           </CheckboxField>
         </div>
         <DialogFooter>
@@ -59,7 +59,7 @@ export function DotEnvPasteDialog({ onImport, onOpenChange, open }: {
               close()
             }}
           >
-            {t('deploymentTargetEditor.pasteDotEnvImport')}
+            {t('common.envEditor.pasteDotEnvImport')}
           </Button>
         </DialogFooter>
       </DialogContent>
