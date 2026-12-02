@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 145
+	latestMigrationVersion   = 146
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -815,6 +815,8 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 		"project_volume_quota_reservations",
 		"platform_app_templates",
 		"runtime_cpu_cursors",
+		"announcements",
+		"announcement_deliveries",
 		"ai.conversation_summaries",
 		"ai.model_usages",
 		"ai.run_checkpoints",
