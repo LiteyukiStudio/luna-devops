@@ -74,12 +74,7 @@ func TestExecuteHeadlessAIToolInternalEnforcesL0ReadOnlyAndProjectSandbox(t *tes
 		projectID:   "prj_bound",
 		projectSlug: "bound-slug",
 	}
-	host := &stubAIToolHost{
-		db:            newStubGormDB(t, state),
-		reg:           reg,
-		callbackToken: "primary-callback-token-32-bytes!!",
-		previousToken: "previous-callback-token-32-bytes!",
-	}
+	host := newStubAIToolHost(newStubGormDB(t, state), reg, "primary-callback-token-32-bytes!!", "previous-callback-token-32-bytes!")
 	handler := New(host)
 	router := gin.New()
 	router.POST("/internal/v1/ai/tools/execute-headless", handler.ExecuteHeadlessAIToolInternal)
@@ -161,11 +156,8 @@ func TestRunHeadlessInferenceForUserFastFailsOnEmptyWallet(t *testing.T) {
 
 	state := &stubAIToolDBState{userRole: authz.PlatformRoleUser}
 	host := &headlessTestHost{
-		stubAIToolHost: &stubAIToolHost{
-			db:            newStubGormDB(t, state),
-			callbackToken: "primary-callback-token-32-bytes!!",
-		},
-		agentClient: agentClient,
+		stubAIToolHost: newStubAIToolHost(newStubGormDB(t, state), nil, "primary-callback-token-32-bytes!!", ""),
+		agentClient:    agentClient,
 	}
 	handler := New(host)
 	rec := httptest.NewRecorder()

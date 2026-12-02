@@ -92,6 +92,103 @@ func (h *Handler) ListScopedNotificationChannels(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, paginatedResponse(responses, total, pagination))
 }
 
+func writeNotificationChannelMutationError(ctx *gin.Context, err error, inUseMsg string) {
+	var validationErr errChannelValidation
+	switch {
+	case errors.As(err, &validationErr):
+		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		writeError(ctx, http.StatusNotFound, "notification channel not found")
+	case errors.Is(err, errChannelInUse):
+		writeErrorCode(ctx, http.StatusConflict, "notification.channel_in_use", inUseMsg)
+	case errors.Is(err, errChannelSMTPRecipientRequired):
+		writeErrorCode(ctx, http.StatusBadRequest, "notification.smtp_recipient_required", "smtp channel requires at least one recipient on channel or referencing rules")
+	default:
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+	}
+}
+
+func (h *Handler) createNotificationChannelTx(
+	ctx context.Context,
+	tx *gorm.DB,
+	userID string,
+	channel *model.NotificationChannel,
+	secretValues map[string]string,
+	bindProjectIDs []string,
+) error {
+	secretRefs, refOverlay, err := applyChannelSecretMutationsTx(ctx, tx, h.secrets(), channel.ID, userID, "", secretValues, nil)
+	if err != nil {
+		return err
+	}
+	channel.ConfigJSON = attachSMTPPasswordRef(channel.AdapterKind, channel.ConfigJSON, secretRefs)
+	channel.SecretRefsJSON = mustJSON(secretRefs)
+	if err := validateNotificationChannel(ctx, *channel, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); err != nil {
+		return errChannelValidation{err: err}
+	}
+	wantEnabled := channel.Enabled
+	if err := tx.Create(channel).Error; err != nil {
+		return err
+	}
+	if channel.Enabled != wantEnabled {
+		if err := tx.Model(&model.NotificationChannel{}).Where("id = ?", channel.ID).Update("enabled", wantEnabled).Error; err != nil {
+			return err
+		}
+		channel.Enabled = wantEnabled
+	}
+	if len(bindProjectIDs) > 0 {
+		return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, channel.ID, bindProjectIDs, nil)
+	}
+	return nil
+}
+
+func (h *Handler) updateNotificationChannelTx(
+	ctx context.Context,
+	tx *gorm.DB,
+	userID string,
+	channel *model.NotificationChannel,
+	secretValues map[string]string,
+	replaceBindings bool,
+	scope string,
+	projectIDs []string,
+) error {
+	var locked model.NotificationChannel
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and owner_user_id = ?", channel.ID, "").Error; err != nil {
+		return err
+	}
+	secretRefs, refOverlay, err := applyChannelSecretMutationsTx(ctx, tx, h.secrets(), channel.ID, userID, locked.SecretRefsJSON, secretValues, nil)
+	if err != nil {
+		return err
+	}
+	channel.ConfigJSON = attachSMTPPasswordRef(channel.AdapterKind, channel.ConfigJSON, secretRefs)
+	channel.SecretRefsJSON = mustJSON(secretRefs)
+	if err := validateNotificationChannel(ctx, *channel, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); err != nil {
+		return errChannelValidation{err: err}
+	}
+	compatScope := scope
+	compatProjectIDs := projectIDs
+	if !replaceBindings {
+		compatScope = notification.NormalizeChannelScope(channel.Scope)
+		bound, bindErr := scopedResourceProjectIDsTx(tx, notification.ScopedResourceChannelType, channel.ID)
+		if bindErr != nil {
+			return bindErr
+		}
+		compatProjectIDs = bound
+	}
+	if err := ensureChannelUpdateCompatibleWithRules(tx, *channel, compatScope, compatProjectIDs); err != nil {
+		return err
+	}
+	if err := tx.Save(channel).Error; err != nil {
+		return err
+	}
+	if replaceBindings {
+		if scope == "project" {
+			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, channel.ID, projectIDs, nil)
+		}
+		return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, channel.ID, nil, nil)
+	}
+	return nil
+}
+
 func (h *Handler) CreateScopedNotificationChannel(ctx *gin.Context) {
 	user, ok := h.currentUser(ctx)
 	if !ok {
@@ -116,46 +213,14 @@ func (h *Handler) CreateScopedNotificationChannel(ctx *gin.Context) {
 	}
 	channel.Scope = scope
 
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		secretRefs := map[string]string{}
-		refOverlay := make(map[string]string, len(secretValues)*2)
-		for key, value := range secretValues {
-			refOverlay[key] = value
-			ref, storeErr := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, "notification_channel:"+channel.ID+":"+key)
-			if storeErr != nil {
-				return storeErr
-			}
-			secretRefs[key] = ref
-			refOverlay[ref] = value
-		}
-		channel.ConfigJSON = attachSMTPPasswordRef(channel.AdapterKind, channel.ConfigJSON, secretRefs)
-		channel.SecretRefsJSON = mustJSON(secretRefs)
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if validateErr := validateNotificationChannel(ctx.Request.Context(), channel, resolver); validateErr != nil {
-			return errChannelValidation{err: validateErr}
-		}
-		wantEnabled := channel.Enabled
-		if createErr := tx.Create(&channel).Error; createErr != nil {
-			return createErr
-		}
-		if channel.Enabled != wantEnabled {
-			if updateErr := tx.Model(&model.NotificationChannel{}).Where("id = ?", channel.ID).Update("enabled", wantEnabled).Error; updateErr != nil {
-				return updateErr
-			}
-			channel.Enabled = wantEnabled
-		}
-		if scope == "project" {
-			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, channel.ID, projectIDs, nil)
-		}
-		return nil
-	})
-	var validationErr errChannelValidation
-	if errors.As(err, &validationErr) {
-		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
-		return
+	var bindProjects []string
+	if scope == "project" {
+		bindProjects = projectIDs
 	}
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
+	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		return h.createNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, bindProjects)
+	}); err != nil {
+		writeNotificationChannelMutationError(ctx, err, "")
 		return
 	}
 	channel.ProjectIDs = projectIDs
@@ -203,65 +268,10 @@ func (h *Handler) UpdateScopedNotificationChannel(ctx *gin.Context) {
 	}
 	updated.Scope = scope
 
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		var locked model.NotificationChannel
-		if lockErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and owner_user_id = ?", updated.ID, "").Error; lockErr != nil {
-			return lockErr
-		}
-		secretRefs := decodeStringMap(locked.SecretRefsJSON)
-		refOverlay := make(map[string]string, len(secretValues)*2)
-		for key, value := range secretValues {
-			refOverlay[key] = value
-			resource := "notification_channel:" + updated.ID + ":" + key
-			newRef, storeErr := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
-			if storeErr != nil {
-				return storeErr
-			}
-			oldRef := secretRefs[key]
-			secretRefs[key] = newRef
-			refOverlay[newRef] = value
-			if strings.TrimSpace(oldRef) != "" && oldRef != newRef {
-				if delErr := h.secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, oldRef, resource); delErr != nil {
-					return delErr
-				}
-			}
-		}
-		updated.ConfigJSON = attachSMTPPasswordRef(updated.AdapterKind, updated.ConfigJSON, secretRefs)
-		updated.SecretRefsJSON = mustJSON(secretRefs)
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if validateErr := validateNotificationChannel(ctx.Request.Context(), updated, resolver); validateErr != nil {
-			return errChannelValidation{err: validateErr}
-		}
-		if compatErr := ensureChannelUpdateCompatibleWithRules(tx, updated, scope, projectIDs); compatErr != nil {
-			return compatErr
-		}
-		if saveErr := tx.Save(&updated).Error; saveErr != nil {
-			return saveErr
-		}
-		if scope == "project" {
-			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, updated.ID, projectIDs, nil)
-		}
-		return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, updated.ID, nil, nil)
-	})
-	var validationErr errChannelValidation
-	if errors.As(err, &validationErr) {
-		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
-		return
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		writeError(ctx, http.StatusNotFound, "notification channel not found")
-		return
-	}
-	if errors.Is(err, errChannelInUse) {
-		writeErrorCode(ctx, http.StatusConflict, "notification.channel_in_use", "remove this channel from notification rules before narrowing its scope or bound project spaces")
-		return
-	}
-	if errors.Is(err, errChannelSMTPRecipientRequired) {
-		writeErrorCode(ctx, http.StatusBadRequest, "notification.smtp_recipient_required", "smtp channel requires at least one recipient on channel or referencing rules")
-		return
-	}
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
+	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		return h.updateNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &updated, secretValues, true, scope, projectIDs)
+	}); err != nil {
+		writeNotificationChannelMutationError(ctx, err, "remove this channel from notification rules before narrowing its scope or bound project spaces")
 		return
 	}
 	updated.ProjectIDs = projectIDs

@@ -263,11 +263,7 @@ func TestRuntimeSelfHealCrossUserPreviewLockDriftAndAutoHealPostgres(t *testing.
 	})
 
 	host := &selfHealPostgresHost{
-		stubAIToolHost: &stubAIToolHost{
-			db:            db,
-			reg:           reg,
-			callbackToken: "cb_secret_token",
-		},
+		stubAIToolHost: newStubAIToolHost(db, reg, "cb_secret_token", ""),
 		pgDB:        db,
 		currentUser: owner,
 		hasSession:  true,

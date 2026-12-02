@@ -10,7 +10,6 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/api/gitapi"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
-	gitprovider "github.com/LiteyukiStudio/devops/internal/provider/git"
 	"github.com/gin-gonic/gin"
 )
 
@@ -117,21 +116,4 @@ func normalizeRepositoryBindingOwner(value string) string {
 }
 func normalizeRepositoryBindingRepo(value string) string {
 	return gitapi.NormalizeRepositoryBindingRepo(value)
-}
-func firstNonEmpty(values ...string) string { return gitapi.FirstNonEmpty(values...) }
-func positiveInt(value string, fallbackValue int) int {
-	return gitapi.PositiveInt(value, fallbackValue)
-}
-func gitAccountNeedsRefresh(account model.GitAccount) bool {
-	return gitapi.GitAccountNeedsRefresh(account)
-}
-
-type gitBranchFilterResult struct {
-	items        []gitprovider.Branch
-	matchedTotal int
-}
-
-func filterGitBranches(branches []gitprovider.Branch, search string, limit int) gitBranchFilterResult {
-	result := gitapi.FilterGitBranches(branches, search, limit)
-	return gitBranchFilterResult{items: result.Items, matchedTotal: result.MatchedTotal}
 }

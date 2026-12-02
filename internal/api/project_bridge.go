@@ -100,8 +100,6 @@ func resolveListVisibility(ctx *gin.Context, user model.User) (projectservice.Li
 	return projectapi.ResolveListVisibility(ctx, user)
 }
 
-func normalizeOwnerScope(value string) string { return projectapi.NormalizeOwnerScope(value) }
-
 func (h *Handlers) normalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, rawScope, rawOwnerRef string, rawProjectIDs []string, globalError string) (string, string, []string, bool) {
 	return h.domains.project.NormalizeScopedOwnerWithProjects(ctx, user, rawScope, rawOwnerRef, rawProjectIDs, globalError)
 }
@@ -162,10 +160,6 @@ func (h *Handlers) scopedResourceDefaultProjectIDMap(resourceType string, resour
 	return h.domains.project.ScopedResourceDefaultProjectIDMap(resourceType, resourceIDs, ctx)
 }
 
-func sortedProjectIDs(projectIDs []string) []string { return projectapi.SortedProjectIDs(projectIDs) }
-
-func normalizeHookPhase(value string) string { return projectapi.NormalizeHookPhase(value) }
-
 func (h *Handlers) decideInboxAction(ctx context.Context, user model.User, requestID, decision string, expectedVersion int64) error {
 	db := h.dbWithContext(ctx)
 	if db != nil && h.domains != nil && h.domains.ai != nil {
@@ -209,14 +203,6 @@ func writeContinuousAuthorizationRevoked(ctx *gin.Context) {
 	projectapi.WriteContinuousAuthorizationRevoked(ctx)
 }
 
-func continuousAccessTokenSubject(tokenID string) string {
-	return projectapi.ContinuousAccessTokenSubject(tokenID)
-}
-
-func continuousAuthorizationAccessTokenID(subject string) (string, bool) {
-	return projectapi.ContinuousAuthorizationAccessTokenID(subject)
-}
-
 func (h *Handlers) continuousAuthorizationCheckInterval() time.Duration {
 	return h.domains.project.ContinuousAuthorizationCheckInterval()
 }
@@ -235,8 +221,4 @@ func (h *Handlers) continuousAuthorizationActive(ctx context.Context, binding co
 
 func (h *Handlers) projectContinuousAuthorizationAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) bool {
 	return h.domains.project.ProjectContinuousAuthorizationAllowed(ctx, user, projectID, action)
-}
-
-func replaceRequestContext(ctx *gin.Context, requestCtx context.Context) func() {
-	return projectapi.ReplaceRequestContext(ctx, requestCtx)
 }

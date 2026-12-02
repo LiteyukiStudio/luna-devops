@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LiteyukiStudio/devops/internal/aiagent"
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
-	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
 	gormpostgres "gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -175,12 +174,7 @@ func TestAIFacadeToolGatewayHardening(t *testing.T) {
 		toolStatus:  "running",
 	}
 	db := newStubGormDB(t, state)
-	host := &stubAIToolHost{
-		db:            db,
-		reg:           reg,
-		callbackToken: "primary-callback-token-32-bytes!!",
-		previousToken: "previous-callback-token-32-bytes!",
-	}
+	host := newStubAIToolHost(db, reg, "primary-callback-token-32-bytes!!", "previous-callback-token-32-bytes!")
 	handler := New(host)
 
 	router := gin.New()
@@ -386,41 +380,30 @@ func TestAIFacadeToolGatewayHardening(t *testing.T) {
 type stubActorCtxKey struct{}
 
 type stubAIToolHost struct {
-	db            *gorm.DB
-	reg           *aitool.Registry
+	stubAIAdminOpsHost
 	callbackToken string
 	previousToken string
 	audits        []string
 }
 
-func (h *stubAIToolHost) DBFor(*gin.Context) *gorm.DB                 { return h.db }
-func (h *stubAIToolHost) CurrentUser(*gin.Context) (model.User, bool) { return model.User{}, false }
-func (h *stubAIToolHost) CurrentSessionFromCookie(*gin.Context) (model.UserSession, bool) {
-	return model.UserSession{}, false
-}
-func (h *stubAIToolHost) SetCurrentUser(ctx *gin.Context, user model.User) {
-	ctx.Set("luna.devops.current_user", user)
-}
-func (h *stubAIToolHost) AuditWithContext(_ string, _ string, resource string, _ bool, _ string, _ context.Context) {
-	h.audits = append(h.audits, resource)
-}
-func (h *stubAIToolHost) ConfigAvailable() bool { return true }
-func (h *stubAIToolHost) ConfigValues([]string) map[string]string {
-	return map[string]string{
-		AssistantEnabledConfigKey: "true",
-		AccessModeConfigKey:       "all_authenticated",
+func newStubAIToolHost(db *gorm.DB, reg *aitool.Registry, callbackToken, previousToken string) *stubAIToolHost {
+	return &stubAIToolHost{
+		stubAIAdminOpsHost: stubAIAdminOpsHost{
+			TestHost: &apihosttest.TestHost{DB: db},
+			configs: map[string]string{
+				AssistantEnabledConfigKey: "true",
+				AccessModeConfigKey:       "all_authenticated",
+			},
+			deploymentEnabled: true,
+			reg:               reg,
+		},
+		callbackToken: callbackToken,
+		previousToken: previousToken,
 	}
 }
-func (h *stubAIToolHost) AllConfigValues() map[string]string           { return h.ConfigValues(nil) }
-func (h *stubAIToolHost) ConfigDefinition(string) *ConfigDefinition    { return nil }
-func (h *stubAIToolHost) ResolveSecret(context.Context, string) string { return "" }
-func (h *stubAIToolHost) AIAgent() aiagent.Client                      { return nil }
-func (h *stubAIToolHost) AIDeploymentEnabled() bool                    { return true }
-func (h *stubAIToolHost) AIActorOverride(*gin.Context) (aiagent.ActorContext, string, bool, bool) {
-	return aiagent.ActorContext{}, "", false, false
-}
-func (h *stubAIToolHost) FindProjectForCurrentUserByID(*gin.Context, string) (model.Project, bool) {
-	return model.Project{}, false
+
+func (h *stubAIToolHost) AuditWithContext(_ string, _ string, resource string, _ bool, _ string, _ context.Context) {
+	h.audits = append(h.audits, resource)
 }
 func (h *stubAIToolHost) AIAgentCallbackServiceToken() string         { return h.callbackToken }
 func (h *stubAIToolHost) AIAgentPreviousCallbackServiceToken() string { return h.previousToken }
@@ -431,29 +414,6 @@ func (h *stubAIToolHost) AIPlatformActor(ctx context.Context) (PlatformActor, bo
 func (h *stubAIToolHost) WithAIPlatformActor(ctx context.Context, actor PlatformActor) context.Context {
 	return context.WithValue(ctx, stubActorCtxKey{}, actor)
 }
-func (h *stubAIToolHost) AIToolService() *aitool.Service   { return nil }
-func (h *stubAIToolHost) AIToolRegistry() *aitool.Registry { return h.reg }
-func (h *stubAIToolHost) AuthenticateMCPBearerToken(*gin.Context) (model.User, model.AccessToken, bool) {
-	return model.User{}, model.AccessToken{}, false
-}
-func (h *stubAIToolHost) ExternalBaseURL(*gin.Context) string { return "https://devops.example.com" }
-func (h *stubAIToolHost) MCPPreviewSigningSecret() []byte {
-	return []byte("test-mcp-secret-32-bytes-minimum")
-}
-func (h *stubAIToolHost) AppVersion() string { return "0.1.0-test" }
-func (h *stubAIToolHost) AuthorizeProject(*gin.Context, authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
-func (h *stubAIToolHost) AuthorizeProjectByID(*gin.Context, string, authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
-func (h *stubAIToolHost) AuthorizeProjectRef(*gin.Context, string, authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
-func (h *stubAIToolHost) MonitorProjectAuthorization(*gin.Context, context.Context, model.User, string, authz.Action, func()) (<-chan struct{}, bool) {
-	return nil, false
-}
-func (h *stubAIToolHost) WriteContinuousAuthorizationRevoked(*gin.Context) {}
 
 type stubAIToolDBState struct {
 	mu                 sync.Mutex

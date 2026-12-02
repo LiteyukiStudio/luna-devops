@@ -906,27 +906,8 @@ func (h *Handler) aiExecuteAdminSaveGlobalNotificationChannel(tc *aitool.ToolCon
 	}
 
 	if existing == nil {
-		wantEnabled := draft.Enabled
 		txErr := db.Transaction(func(tx *gorm.DB) error {
-			secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), draft.ID, user.ID, "", toSet, nil)
-			if sErr != nil {
-				return sErr
-			}
-			draft.ConfigJSON = attachSMTPPasswordRef(draft.AdapterKind, draft.ConfigJSON, secretRefs)
-			draft.SecretRefsJSON = mustJSON(secretRefs)
-			if vErr := validateNotificationChannel(tc.Context(), draft, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); vErr != nil {
-				return errChannelValidation{err: vErr}
-			}
-			if cErr := tx.Create(&draft).Error; cErr != nil {
-				return cErr
-			}
-			if draft.Enabled != wantEnabled {
-				if uErr := tx.Model(&model.NotificationChannel{}).Where("id = ?", draft.ID).Update("enabled", wantEnabled).Error; uErr != nil {
-					return uErr
-				}
-				draft.Enabled = wantEnabled
-			}
-			return nil
+			return h.createNotificationChannelTx(tc.Context(), tx, user.ID, &draft, toSet, nil)
 		})
 		if err := mapChannelSaveTxError(txErr, "global notification channel was not found", ""); err != nil {
 			return notificationChannelResponse{}, err

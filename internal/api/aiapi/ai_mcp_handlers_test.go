@@ -153,7 +153,7 @@ func TestStreamableHTTPMCPGatewayContract(t *testing.T) {
 	})
 
 	host := &stubMCPHost{
-		stubAIToolHost: stubAIToolHost{reg: reg},
+		stubAIToolHost: *newStubAIToolHost(nil, reg, "", ""),
 		baseURL:        "https://devops.example.com",
 		mcpKey:         []byte("unit-test-mcp-preview-secret-key"),
 	}

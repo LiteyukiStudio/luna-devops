@@ -94,10 +94,7 @@ func TestProjectAIActionProposalPreviewLockAllowlistAndSandbox(t *testing.T) {
 		projectSlug: "prop",
 	}
 	host := &proposalTestHost{
-		stubAIToolHost: &stubAIToolHost{
-			db:  newStubGormDB(t, state),
-			reg: reg,
-		},
+		stubAIToolHost: newStubAIToolHost(newStubGormDB(t, state), reg, "", ""),
 		currentUser: model.User{ID: "usr_alice", Role: authz.PlatformRoleUser},
 		project:     model.Project{ID: "prj_prop", Identifier: "prop"},
 		hasSession:  false,

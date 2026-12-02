@@ -305,7 +305,7 @@ func TestMCPRenderCardValidationAndMCPAppsResourceContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	reg := aitool.NewRegistry()
 	host := &stubMCPHost{
-		stubAIToolHost: stubAIToolHost{reg: reg},
+		stubAIToolHost: *newStubAIToolHost(nil, reg, "", ""),
 		authOK:         true,
 		user:           model.User{ID: "usr_card", Role: authz.PlatformRoleUser, Language: "zh-CN"},
 		token:          model.AccessToken{ID: "tok_min", UserID: "usr_card", Scope: "project:read", Source: model.AccessTokenSourceOAuth},

@@ -140,7 +140,6 @@ type deploymentRuntimeConfigRefResponse = deploymentapi.DeploymentRuntimeConfigR
 type deploymentVolumeMountChanges = deploymentapi.DeploymentVolumeMountChanges
 type deploymentVolumeAuditRecord = deploymentapi.DeploymentVolumeAuditRecord
 type releaseInput = deploymentapi.ReleaseInput
-type releaseRuntimeExecInput = deploymentapi.ReleaseRuntimeExecInput
 type deploymentTargetBundle = deploymentapi.DeploymentTargetBundle
 type deploymentBundleReference = deploymentapi.DeploymentBundleReference
 type deploymentBundleReferenceDescriptor = deploymentapi.DeploymentBundleReferenceDescriptor
@@ -148,52 +147,34 @@ type deploymentBundleSecretRequirement = deploymentapi.DeploymentBundleSecretReq
 type deploymentTargetBundleImportRequest = deploymentapi.DeploymentTargetBundleImportRequest
 type deploymentTargetBundleOverrides = deploymentapi.DeploymentTargetBundleOverrides
 type deploymentTargetBundlePreview = deploymentapi.DeploymentTargetBundlePreview
-type deploymentTargetBundlePreviewSummary = deploymentapi.DeploymentTargetBundlePreviewSummary
 type deploymentBundleReferenceResolution = deploymentapi.DeploymentBundleReferenceResolution
 type deploymentBundleReferenceCandidatesRequest = deploymentapi.DeploymentBundleReferenceCandidatesRequest
 type deploymentBundleReferenceCandidatePage = deploymentapi.DeploymentBundleReferenceCandidatePage
 type deploymentBundleReferenceCandidate = deploymentapi.DeploymentBundleReferenceCandidate
 type deploymentTargetBundleImportPlan = deploymentapi.DeploymentTargetBundleImportPlan
-type deploymentBundleSecretValue = deploymentapi.DeploymentBundleSecretValue
 type deploymentBundleError = deploymentapi.DeploymentBundleError
 type deploymentBundleErrorSpec = deploymentapi.DeploymentBundleErrorSpec
 type deploymentBundleCandidateQuery = deploymentapi.DeploymentBundleCandidateQuery
 type deploymentBundleCandidate = deploymentapi.DeploymentBundleCandidate
-type deploymentKubernetesAdvancedInput = deploymentapi.DeploymentKubernetesAdvancedInput
-type deploymentAutoScalingInput = deploymentapi.DeploymentAutoScalingInput
-type deploymentTargetMetricsResponse = deploymentapi.DeploymentTargetMetricsResponse
 
 const (
 	deploymentBundleKind           = deploymentapi.DeploymentBundleKind
 	deploymentBundleSchemaVersion  = deploymentapi.DeploymentBundleSchemaVersion
-	deploymentBundleMaxBytes       = deploymentapi.DeploymentBundleMaxBytes
 	deploymentBundleMaxDepth       = deploymentapi.DeploymentBundleMaxDepth
-	deploymentBundleMaxReferences  = deploymentapi.DeploymentBundleMaxReferences
 	deploymentBundleSecretMaxBytes = deploymentapi.DeploymentBundleSecretMaxBytes
 
-	deploymentBundleStatusReady           = deploymentapi.DeploymentBundleStatusReady
-	deploymentBundleStatusRequiresMapping = deploymentapi.DeploymentBundleStatusRequiresMapping
-	deploymentBundleStatusInvalid         = deploymentapi.DeploymentBundleStatusInvalid
+	deploymentBundleStatusReady   = deploymentapi.DeploymentBundleStatusReady
+	deploymentBundleStatusInvalid = deploymentapi.DeploymentBundleStatusInvalid
 
-	deploymentBundleReferenceResolved     = deploymentapi.DeploymentBundleReferenceResolved
-	deploymentBundleReferenceMissing      = deploymentapi.DeploymentBundleReferenceMissing
-	deploymentBundleReferenceAmbiguous    = deploymentapi.DeploymentBundleReferenceAmbiguous
-	deploymentBundleReferenceForbidden    = deploymentapi.DeploymentBundleReferenceForbidden
-	deploymentBundleReferenceIncompatible = deploymentapi.DeploymentBundleReferenceIncompatible
+	deploymentBundleReferenceResolved  = deploymentapi.DeploymentBundleReferenceResolved
+	deploymentBundleReferenceForbidden = deploymentapi.DeploymentBundleReferenceForbidden
 
 	deploymentBundleReferenceRepositoryBinding = deploymentapi.DeploymentBundleReferenceRepositoryBinding
-	deploymentBundleReferenceRuntimeCluster    = deploymentapi.DeploymentBundleReferenceRuntimeCluster
-	deploymentBundleReferenceArtifactRegistry  = deploymentapi.DeploymentBundleReferenceArtifactRegistry
-	deploymentBundleReferenceBuildVariableSet  = deploymentapi.DeploymentBundleReferenceBuildVariableSet
 	deploymentBundleReferenceRuntimeConfigSet  = deploymentapi.DeploymentBundleReferenceRuntimeConfigSet
 	deploymentBundleReferenceHookConfig        = deploymentapi.DeploymentBundleReferenceHookConfig
-	deploymentBundleReferenceProjectVolume     = deploymentapi.DeploymentBundleReferenceProjectVolume
 
-	deploymentBundleSecretBuild       = deploymentapi.DeploymentBundleSecretBuild
-	deploymentBundleSecretRuntimeEnv  = deploymentapi.DeploymentBundleSecretRuntimeEnv
-	deploymentBundleSecretRuntimeFile = deploymentapi.DeploymentBundleSecretRuntimeFile
-	maxDeploymentDataVolumes          = deploymentapi.MaxDeploymentDataVolumes
-	defaultBuildTimeoutSeconds        = deploymentapi.DefaultBuildTimeoutSeconds
+	deploymentBundleSecretRuntimeEnv = deploymentapi.DeploymentBundleSecretRuntimeEnv
+	maxDeploymentDataVolumes         = deploymentapi.MaxDeploymentDataVolumes
 )
 
 var errDeploymentStageExists = deploymentapi.ErrDeploymentStageExists
@@ -213,44 +194,8 @@ func writeDeploymentStageConflict(ctx *gin.Context, deleteStatus string) {
 func normalizeDataVolumes(ctx *gin.Context, raw []deploymentTargetDataVolumeInput) ([]deploymentTargetDataVolumeInput, bool) {
 	return deploymentapi.NormalizeDataVolumes(ctx, raw)
 }
-func normalizeDeploymentSourceType(value string) string {
-	return deploymentapi.NormalizeDeploymentSourceType(value)
-}
-func normalizeDeploymentServicePortName(value string, port, index int) string {
-	return deploymentapi.NormalizeDeploymentServicePortName(value, port, index)
-}
-func normalizeDeploymentKubernetesAdvanced(ctx *gin.Context, input deploymentTargetInput) (deploymentKubernetesAdvancedInput, bool) {
-	return deploymentapi.NormalizeDeploymentKubernetesAdvanced(ctx, input)
-}
-func runtimeConfigRefInputs(input deploymentTargetInput) []deploymentRuntimeConfigRefInput {
-	return deploymentapi.RuntimeConfigRefInputs(input)
-}
-func normalizeSecretRefsInput(value string) string {
-	return deploymentapi.NormalizeSecretRefsInput(value)
-}
-func normalizeBuildTimeoutSeconds(ctx *gin.Context, value int) (int, bool) {
-	return deploymentapi.NormalizeBuildTimeoutSeconds(ctx, value)
-}
-func normalizeBuildTimeoutSecondsValue(value int) int {
-	return deploymentapi.NormalizeBuildTimeoutSecondsValue(value)
-}
 func normalizeBuildResourceQuantity(ctx *gin.Context, value, fallbackValue, label string) (string, bool) {
 	return deploymentapi.NormalizeBuildResourceQuantity(ctx, value, fallbackValue, label)
-}
-func normalizeBuildResourceQuantityValue(value, fallbackValue, label string) (string, error) {
-	return deploymentapi.NormalizeBuildResourceQuantityValue(value, fallbackValue, label)
-}
-func normalizeWebConsoleOverride(value *bool) *bool {
-	return deploymentapi.NormalizeWebConsoleOverride(value)
-}
-func runtimeWebConsoleEnabled(project model.Project, target model.DeploymentTarget) bool {
-	return deploymentapi.RuntimeWebConsoleEnabled(project, target)
-}
-func ensureRuntimeWebConsoleEnabled(ctx *gin.Context, project model.Project, target model.DeploymentTarget) bool {
-	return deploymentapi.EnsureRuntimeWebConsoleEnabled(ctx, project, target)
-}
-func deploymentTargetResponses(targets []model.DeploymentTarget, mountsByTarget map[string][]model.DeploymentVolumeMount) []deploymentTargetResponse {
-	return deploymentapi.DeploymentTargetResponses(targets, mountsByTarget)
 }
 func deploymentTargetPageQuery(query *gorm.DB, pagination transportapi.PaginationParams) *gorm.DB {
 	return deploymentapi.DeploymentTargetPageQuery(query, pagination)
@@ -258,21 +203,9 @@ func deploymentTargetPageQuery(query *gorm.DB, pagination transportapi.Paginatio
 func deploymentTargetResponseFromModel(target model.DeploymentTarget, mounts ...[]model.DeploymentVolumeMount) deploymentTargetResponse {
 	return deploymentapi.DeploymentTargetResponseFromModel(target, mounts...)
 }
-func deploymentTargetDataVolumeResponses(mounts []model.DeploymentVolumeMount) []deploymentTargetDataVolumeResponse {
-	return deploymentapi.DeploymentTargetDataVolumeResponses(mounts)
-}
-func deploymentRuntimeConfigRefsResponse(target model.DeploymentTarget) []deploymentRuntimeConfigRefResponse {
-	return deploymentapi.DeploymentRuntimeConfigRefsResponse(target)
-}
 func deploymentTargetResourceName(target model.DeploymentTarget) string {
 	return deploymentapi.DeploymentTargetResourceName(target)
 }
-func shortResourceID(value string) string { return deploymentapi.ShortResourceID(value) }
-func runtimeIDResourceName(prefix, value string) string {
-	return deploymentapi.RuntimeIDResourceName(prefix, value)
-}
-func runtimeShortID(value string) string  { return deploymentapi.RuntimeShortID(value) }
-func runtimeDNSLabel(value string) string { return deploymentapi.RuntimeDNSLabel(value) }
 func syncDeploymentTargetVolumeMounts(ctx context.Context, tx *gorm.DB, target model.DeploymentTarget, inputs []deploymentTargetDataVolumeInput) (deploymentVolumeMountChanges, error) {
 	return deploymentapi.SyncDeploymentTargetVolumeMounts(ctx, tx, target, inputs)
 }
@@ -285,9 +218,6 @@ func deploymentVolumeAuditRecords(target model.DeploymentTarget, changes deploym
 func deploymentTargetMatchesBuildRun(target model.DeploymentTarget, run model.BuildRun) bool {
 	return deploymentapi.DeploymentTargetMatchesBuildRun(target, run)
 }
-func matchesDeploymentPattern(patterns, value string) bool {
-	return deploymentapi.MatchesDeploymentPattern(patterns, value)
-}
 func nextReleaseRevisionFor(tx *gorm.DB, projectID, applicationID, deploymentTargetID string) (int, error) {
 	return deploymentapi.NextReleaseRevisionFor(tx, projectID, applicationID, deploymentTargetID)
 }
@@ -297,7 +227,6 @@ func releaseFromInput(projectID, userID string, input releaseInput, releaseID st
 func rollbackReleaseFromTarget(source, target model.Release, userID string, revision int) model.Release {
 	return deploymentapi.RollbackReleaseFromTarget(source, target, userID, revision)
 }
-func normalizeReleaseType(value string) string { return deploymentapi.NormalizeReleaseType(value) }
 func bindDeploymentBundleJSON(ctx *gin.Context, destination *deploymentTargetBundleImportRequest) bool {
 	return deploymentapi.BindDeploymentBundleJSON(ctx, destination)
 }
@@ -337,12 +266,6 @@ func appendCompatibleDeploymentBundleMatches(matches, candidates []deploymentBun
 }
 func deploymentBundleReferenceDescriptorMatches(source, candidate deploymentBundleReferenceDescriptor) bool {
 	return deploymentapi.DeploymentBundleReferenceDescriptorMatches(source, candidate)
-}
-func deploymentTargetMetricsResponseFromSnapshot(snapshot kubeprovider.RuntimeMetricsSnapshot, target model.DeploymentTarget) deploymentTargetMetricsResponse {
-	return deploymentapi.DeploymentTargetMetricsResponseFromSnapshot(snapshot, target)
-}
-func deploymentObservationFromSnapshot(snapshot kubeprovider.DeploymentSnapshot) string {
-	return deploymentapi.DeploymentObservationFromSnapshot(snapshot)
 }
 
 func (h *Handlers) createDeploymentTarget(target model.DeploymentTarget, dataVolumes []deploymentTargetDataVolumeInput, hookInputs []deploymentTargetHookBindingInput, buildEnvironment *model.BuildEnvironmentConfig, ctx context.Context) (deploymentVolumeMountChanges, error) {

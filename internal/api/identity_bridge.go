@@ -162,10 +162,6 @@ func (h *Handlers) currentUser(ctx *gin.Context) (model.User, bool) {
 	return h.domains.identity.CurrentUser(ctx)
 }
 
-func currentUserFromContext(ctx *gin.Context) (model.User, bool) {
-	return identityapi.CurrentUserFromContext(ctx)
-}
-
 func (h *Handlers) currentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool) {
 	return h.domains.identity.CurrentSessionFromCookie(ctx)
 }
@@ -192,10 +188,6 @@ func (h *Handlers) requirePlatformAdmin(ctx *gin.Context) bool {
 
 func (h *Handlers) allowLoginAccountAttempt(ctx *gin.Context, account string, limit int, window time.Duration) bool {
 	return h.domains.identity.AllowLoginAccountAttempt(ctx, account, limit, window)
-}
-
-func oauthClientAttemptFlowForGrantType(grantType string) oauthClientAttemptFlow {
-	return identityapi.OAuthClientAttemptFlowForGrantType(grantType)
 }
 
 func (h *Handlers) allowOAuthTokenClientAttempt(ctx *gin.Context, clientID string, flow oauthClientAttemptFlow, credential string) bool {
@@ -249,8 +241,6 @@ func requestUsesBearerToken(ctx *gin.Context) bool {
 func lockActiveUserRole(tx *gorm.DB, userID, requiredRole string) (model.User, error) {
 	return identityapi.LockActiveUserRole(tx, userID, requiredRole)
 }
-
-func jsonList(values []string) []string { return identityapi.JSONList(values) }
 
 func containsString(values []string, target string) bool {
 	return identityapi.ContainsString(values, target)

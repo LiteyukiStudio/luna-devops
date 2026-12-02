@@ -14,7 +14,6 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/notification"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type notificationChannelInput struct {
@@ -132,43 +131,10 @@ func (h *Handler) CreateNotificationChannel(ctx *gin.Context) {
 		return
 	}
 	channel.Scope = "global"
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		secretRefs := map[string]string{}
-		refOverlay := make(map[string]string, len(secretValues)*2)
-		for key, value := range secretValues {
-			refOverlay[key] = value
-			ref, storeErr := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, "notification_channel:"+channel.ID+":"+key)
-			if storeErr != nil {
-				return storeErr
-			}
-			secretRefs[key] = ref
-			refOverlay[ref] = value
-		}
-		channel.ConfigJSON = attachSMTPPasswordRef(channel.AdapterKind, channel.ConfigJSON, secretRefs)
-		channel.SecretRefsJSON = mustJSON(secretRefs)
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if validateErr := validateNotificationChannel(ctx.Request.Context(), channel, resolver); validateErr != nil {
-			return errChannelValidation{err: validateErr}
-		}
-		wantEnabled := channel.Enabled
-		if createErr := tx.Create(&channel).Error; createErr != nil {
-			return createErr
-		}
-		if channel.Enabled != wantEnabled {
-			if updateErr := tx.Model(&model.NotificationChannel{}).Where("id = ?", channel.ID).Update("enabled", wantEnabled).Error; updateErr != nil {
-				return updateErr
-			}
-			channel.Enabled = wantEnabled
-		}
-		return nil
-	})
-	var validationErr errChannelValidation
-	if errors.As(err, &validationErr) {
-		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
-		return
-	}
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
+	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		return h.createNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, nil)
+	}); err != nil {
+		writeNotificationChannelMutationError(ctx, err, "")
 		return
 	}
 	h.auditWithContext(user.ID, "notification.channel.create", channel.ID, true, "", ctx.Request.Context())
@@ -199,63 +165,10 @@ func (h *Handler) UpdateNotificationChannel(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		var locked model.NotificationChannel
-		if lockErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and owner_user_id = ?", existing.ID, "").Error; lockErr != nil {
-			return lockErr
-		}
-		secretRefs := decodeStringMap(locked.SecretRefsJSON)
-		refOverlay := make(map[string]string, len(secretValues)*2)
-		for key, value := range secretValues {
-			refOverlay[key] = value
-			resource := "notification_channel:" + channel.ID + ":" + key
-			newRef, storeErr := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
-			if storeErr != nil {
-				return storeErr
-			}
-			oldRef := secretRefs[key]
-			secretRefs[key] = newRef
-			refOverlay[newRef] = value
-			if strings.TrimSpace(oldRef) != "" && oldRef != newRef {
-				if delErr := h.secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, oldRef, resource); delErr != nil {
-					return delErr
-				}
-			}
-		}
-		channel.ConfigJSON = attachSMTPPasswordRef(channel.AdapterKind, channel.ConfigJSON, secretRefs)
-		channel.SecretRefsJSON = mustJSON(secretRefs)
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if validateErr := validateNotificationChannel(ctx.Request.Context(), channel, resolver); validateErr != nil {
-			return errChannelValidation{err: validateErr}
-		}
-		boundProjectIDs, bindErr := scopedResourceProjectIDsTx(tx, notification.ScopedResourceChannelType, channel.ID)
-		if bindErr != nil {
-			return bindErr
-		}
-		if compatErr := ensureChannelUpdateCompatibleWithRules(tx, channel, notification.NormalizeChannelScope(channel.Scope), boundProjectIDs); compatErr != nil {
-			return compatErr
-		}
-		return tx.Save(&channel).Error
-	})
-	var validationErr errChannelValidation
-	if errors.As(err, &validationErr) {
-		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
-		return
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		writeError(ctx, http.StatusNotFound, "notification channel not found")
-		return
-	}
-	if errors.Is(err, errChannelInUse) {
-		writeErrorCode(ctx, http.StatusConflict, "notification.channel_in_use", "remove this channel from notification rules before narrowing its scope")
-		return
-	}
-	if errors.Is(err, errChannelSMTPRecipientRequired) {
-		writeErrorCode(ctx, http.StatusBadRequest, "notification.smtp_recipient_required", "smtp channel requires at least one recipient on channel or referencing rules")
-		return
-	}
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
+	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		return h.updateNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, false, "", nil)
+	}); err != nil {
+		writeNotificationChannelMutationError(ctx, err, "remove this channel from notification rules before narrowing its scope")
 		return
 	}
 	h.auditWithContext(user.ID, "notification.channel.update", channel.ID, true, "", ctx.Request.Context())
@@ -434,41 +347,13 @@ func (h *Handler) CreateNotificationChannelFromPreset(ctx *gin.Context) {
 		Enabled:          true,
 		CreatedBy:        user.ID,
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		secretRefs := map[string]string{}
-		refOverlay := make(map[string]string, len(secretValues)*2)
-		for field, value := range secretValues {
-			refOverlay[field] = value
-			ref, storeErr := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, "notification_channel:"+channel.ID+":"+field)
-			if storeErr != nil {
-				return storeErr
-			}
-			secretRefs[field] = ref
-			refOverlay[ref] = value
-		}
-		channel.SecretRefsJSON = mustJSON(secretRefs)
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if validateErr := validateNotificationChannel(ctx.Request.Context(), channel, resolver); validateErr != nil {
-			return errChannelValidation{err: validateErr}
-		}
-		if err := tx.Create(&channel).Error; err != nil {
+	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := h.createNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, nil); err != nil {
 			return err
 		}
-		if channel.Enabled != enabled {
-			if err := tx.Model(&model.NotificationChannel{}).Where("id = ?", channel.ID).Update("enabled", enabled).Error; err != nil {
-				return err
-			}
-			channel.Enabled = enabled
-		}
 		return tx.Create(&template).Error
-	})
-	var validationErr errChannelValidation
-	if errors.As(err, &validationErr) {
-		writeError(ctx, http.StatusBadRequest, validationErr.err.Error())
-		return
-	}
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
+	}); err != nil {
+		writeNotificationChannelMutationError(ctx, err, "")
 		return
 	}
 	h.auditWithContext(user.ID, "notification.preset.create_channel", channel.ID, true, preset.ID, ctx.Request.Context())

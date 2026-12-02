@@ -307,7 +307,7 @@ func (h *TestHost) DeleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, 
 }
 
 func (h *TestHost) ResolveSecret(ctx context.Context, ref string) string {
-	if h == nil {
+	if h == nil || !h.Store.Available() {
 		return ""
 	}
 	return h.Store.ResolveContext(ctx, ref)
