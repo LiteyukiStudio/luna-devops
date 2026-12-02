@@ -184,13 +184,13 @@ func (h *Handler) registerRegistryWriteAITools(reg *aitool.Registry) {
 func (h *Handler) canManageRegistrySilent(tc *aitool.ToolContext, reg model.ArtifactRegistry) bool {
 	child := aitool.NewToolContext(tc.ParentGin, tc.DB, tc.User, tc.SessionID, tc.ConversationID, tc.ConversationProjectID, tc.RunID, tc.ToolCallID, tc.IdempotencyKey, tc.InputMode, nil)
 	h.syncGinUser(child)
-	return h.canManageScopedResourceByID(child.Gin, tc.User, reg.Scope, reg.OwnerRef, scopedResourceArtifactRegistry, reg.ID, "forbidden")
+	return h.host.CanManageScopedResourceByID(child.Gin, tc.User, reg.Scope, reg.OwnerRef, scopedResourceArtifactRegistry, reg.ID, "forbidden")
 }
 
 func (h *Handler) canManageCredentialSilent(tc *aitool.ToolContext, cred model.RegistryCredential) bool {
 	child := aitool.NewToolContext(tc.ParentGin, tc.DB, tc.User, tc.SessionID, tc.ConversationID, tc.ConversationProjectID, tc.RunID, tc.ToolCallID, tc.IdempotencyKey, tc.InputMode, nil)
 	h.syncGinUser(child)
-	return h.canManageScopedResourceByID(child.Gin, tc.User, cred.Scope, cred.OwnerRef, scopedResourceRegistryCredential, cred.ID, "forbidden")
+	return h.host.CanManageScopedResourceByID(child.Gin, tc.User, cred.Scope, cred.OwnerRef, scopedResourceRegistryCredential, cred.ID, "forbidden")
 }
 
 func (h *Handler) aiResolveManageableRegistry(tc *aitool.ToolContext, ref string) (model.ArtifactRegistry, error) {
@@ -215,8 +215,8 @@ func (h *Handler) aiResolveManageableRegistry(tc *aitool.ToolContext, ref string
 	if err != nil {
 		return model.ArtifactRegistry{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceArtifactRegistry, resolved.ID, tc.Context())
-	resolved.DefaultProjectIDs = h.scopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{resolved.ID}, tc.Context())[resolved.ID]
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceArtifactRegistry, resolved.ID, tc.Context())
+	resolved.DefaultProjectIDs = h.host.ScopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{resolved.ID}, tc.Context())[resolved.ID]
 	return resolved, nil
 }
 
@@ -282,7 +282,7 @@ func (h *Handler) prepareSaveRegistry(tc *aitool.ToolContext, in registrySaveInp
 			}
 		}
 		projectIDs := regMergeProjectIDs(nil, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeScopedOwnerWithProjects(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeScopedOwnerWithProjects(
 			tc.Gin, tc.User, rawScope, "", projectIDs, "platform administrator role is required for global artifact registries",
 		)
 		if !ok {
@@ -347,7 +347,7 @@ func (h *Handler) prepareSaveRegistry(tc *aitool.ToolContext, in registrySaveInp
 			targetScope = strings.ToLower(strings.TrimSpace(*in.Scope))
 		}
 		mergedProjects := regMergeProjectIDs(existing.ProjectIDs, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeScopedOwnerWithProjects(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeScopedOwnerWithProjects(
 			tc.Gin, tc.User, targetScope, existing.OwnerRef, mergedProjects, "platform administrator role is required for global artifact registries",
 		)
 		if !ok {
@@ -468,7 +468,7 @@ func (h *Handler) saveRegistryPreservingDefaultTx(tx *gorm.DB, registry model.Ar
 	if err := tx.Save(&registry).Error; err != nil {
 		return err
 	}
-	return h.replaceScopedResourceProjectBindings(tx, scopedResourceArtifactRegistry, registry.ID, projectIDs, defIDs)
+	return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceArtifactRegistry, registry.ID, projectIDs, defIDs)
 }
 
 func (h *Handler) aiExecuteSaveRegistry(tc *aitool.ToolContext, in registrySaveInput) (map[string]any, error) {
@@ -484,7 +484,7 @@ func (h *Handler) aiExecuteSaveRegistry(tc *aitool.ToolContext, in registrySaveI
 		if txErr != nil {
 			return nil, aitool.BadRequest("registry.save_failed", txErr.Error())
 		}
-		h.auditWithContext(tc.User.ID, "registry.create", reg.ID, true, reg.Scope, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "registry.create", reg.ID, true, reg.Scope, tc.Context())
 		h.observeArtifactRegistryForProject(tc.Context(), tc.User, &reg, strings.TrimSpace(tc.ConversationProjectID))
 		return registryOutputMap(registryResponseWithManage(reg, true), tc.ConversationProjectID), nil
 	}
@@ -524,7 +524,7 @@ func (h *Handler) aiExecuteSaveRegistry(tc *aitool.ToolContext, in registrySaveI
 	if txErr != nil {
 		return nil, aitool.BadRequest("registry.save_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "registry.update", updated.ID, true, updated.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "registry.update", updated.ID, true, updated.Scope, tc.Context())
 	h.observeArtifactRegistryForProject(tc.Context(), tc.User, &updated, strings.TrimSpace(tc.ConversationProjectID))
 	return registryOutputMap(registryResponseWithManage(updated, true), tc.ConversationProjectID), nil
 }
@@ -598,11 +598,11 @@ func (h *Handler) aiExecuteDeleteRegistry(tc *aitool.ToolContext, in registryDel
 		credIDs := make([]string, 0, len(credentials))
 		for _, cred := range credentials {
 			credIDs = append(credIDs, cred.ID)
-			if h.secretAvailable() {
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, cred.PasswordRef, "registry_credential:"+cred.RegistryID+":password"); err != nil {
+			if h.host.SecretAvailable() {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, cred.PasswordRef, "registry_credential:"+cred.RegistryID+":password"); err != nil {
 					return err
 				}
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, cred.TokenRef, "registry_credential:"+cred.RegistryID+":token"); err != nil {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, cred.TokenRef, "registry_credential:"+cred.RegistryID+":token"); err != nil {
 					return err
 				}
 			}
@@ -629,7 +629,7 @@ func (h *Handler) aiExecuteDeleteRegistry(tc *aitool.ToolContext, in registryDel
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "registry.delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "registry.delete", reg.ID, true, reg.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "registry.delete", reg.ID, true, reg.Scope, tc.Context())
 	out := map[string]any{
 		"id":      reg.ID,
 		"deleted": true,
@@ -675,7 +675,7 @@ func (h *Handler) aiResolveManageableCredential(tc *aitool.ToolContext, registry
 	if err != nil {
 		return model.RegistryCredential{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceRegistryCredential, resolved.ID, tc.Context())
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceRegistryCredential, resolved.ID, tc.Context())
 	return resolved, nil
 }
 
@@ -707,7 +707,7 @@ func (h *Handler) prepareSaveRegistryCredential(tc *aitool.ToolContext, in regis
 	if resetTagTpl && regTrimPtr(in.TagTemplate) != "" {
 		return prep, aitool.BadRequest("argument_invalid", "cannot pass tagTemplate and resetTagTemplate=true simultaneously")
 	}
-	if (newPassword != "" || newToken != "") && !h.secretAvailable() {
+	if (newPassword != "" || newToken != "") && !h.host.SecretAvailable() {
 		return prep, aitool.NewError(http.StatusInternalServerError, "secret.store_unavailable", "SECRET_ENCRYPTION_KEY is required to store registry credentials")
 	}
 
@@ -743,7 +743,7 @@ func (h *Handler) prepareSaveRegistryCredential(tc *aitool.ToolContext, in regis
 			}
 		}
 		projectIDs := regMergeProjectIDs(nil, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeCredentialScopeWithinParent(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeCredentialScopeWithinParent(
 			tc.Gin, tc.User, rawScope, projectIDs, reg.Scope, reg.ProjectIDs, "platform administrator role is required for global registry credentials",
 		)
 		if !ok {
@@ -835,7 +835,7 @@ func (h *Handler) prepareSaveRegistryCredential(tc *aitool.ToolContext, in regis
 			targetScope = strings.ToLower(strings.TrimSpace(*in.Scope))
 		}
 		mergedProjects := regMergeProjectIDs(existing.ProjectIDs, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeCredentialScopeWithinParent(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeCredentialScopeWithinParent(
 			tc.Gin, tc.User, targetScope, mergedProjects, reg.Scope, reg.ProjectIDs, "platform administrator role is required for global registry credentials",
 		)
 		if !ok {
@@ -884,7 +884,7 @@ func (h *Handler) dryRunCredentialReconcile(db *gorm.DB, reg model.ArtifactRegis
 			if err := tx.Save(candidate).Error; err != nil {
 				return err
 			}
-			if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, candidate.ID, sortedProjectIDs(candidate.ProjectIDs), nil); err != nil {
+			if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, candidate.ID, sortedProjectIDs(candidate.ProjectIDs), nil); err != nil {
 				return err
 			}
 			if err := reconcileRegistryPushCredentialsTx(tx, reg, candidate); err != nil {
@@ -964,14 +964,14 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 				return err
 			}
 			if prep.newPassword != "" {
-				ref, storeErr := h.storeSecretWithDB(tc.Context(), tx, prep.newPassword, tc.User.ID, "registry_credential:"+lockedReg.ID+":password")
+				ref, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, prep.newPassword, tc.User.ID, "registry_credential:"+lockedReg.ID+":password")
 				if storeErr != nil {
 					return storeErr
 				}
 				cred.PasswordRef = ref
 			}
 			if prep.newToken != "" {
-				ref, storeErr := h.storeSecretWithDB(tc.Context(), tx, prep.newToken, tc.User.ID, "registry_credential:"+lockedReg.ID+":token")
+				ref, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, prep.newToken, tc.User.ID, "registry_credential:"+lockedReg.ID+":token")
 				if storeErr != nil {
 					return storeErr
 				}
@@ -980,7 +980,7 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 			if err := tx.Create(&cred).Error; err != nil {
 				return err
 			}
-			if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, cred.ID, sortedProjectIDs(cred.ProjectIDs), nil); err != nil {
+			if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, cred.ID, sortedProjectIDs(cred.ProjectIDs), nil); err != nil {
 				return err
 			}
 			if lockedReg.CredentialRef == "" && credentialAllowsPush(cred.Usage) {
@@ -997,7 +997,7 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 		if txErr != nil {
 			return nil, aitool.BadRequest("registry.credential_save_failed", txErr.Error())
 		}
-		h.auditWithContext(tc.User.ID, "registry_credential.create", cred.ID, true, cred.Scope, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "registry_credential.create", cred.ID, true, cred.Scope, tc.Context())
 		return credentialOutputMap(credentialResponseWithManage(cred, true), tc.ConversationProjectID), nil
 	}
 
@@ -1014,19 +1014,19 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 		passRes := "registry_credential:" + lockedReg.ID + ":password"
 		passwordRef := lockedCred.PasswordRef
 		if prep.clearPassword {
-			if strings.TrimSpace(lockedCred.PasswordRef) != "" && h.secretAvailable() {
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, passRes); err != nil {
+			if strings.TrimSpace(lockedCred.PasswordRef) != "" && h.host.SecretAvailable() {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, passRes); err != nil {
 					return err
 				}
 			}
 			passwordRef = ""
 		} else if prep.newPassword != "" {
-			newRef, storeErr := h.storeSecretWithDB(tc.Context(), tx, prep.newPassword, tc.User.ID, passRes)
+			newRef, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, prep.newPassword, tc.User.ID, passRes)
 			if storeErr != nil {
 				return storeErr
 			}
 			if strings.TrimSpace(lockedCred.PasswordRef) != "" && lockedCred.PasswordRef != newRef {
-				if delErr := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, passRes); delErr != nil {
+				if delErr := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, passRes); delErr != nil {
 					return delErr
 				}
 			}
@@ -1036,19 +1036,19 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 		tokRes := "registry_credential:" + lockedReg.ID + ":token"
 		tokenRef := lockedCred.TokenRef
 		if prep.clearToken {
-			if strings.TrimSpace(lockedCred.TokenRef) != "" && h.secretAvailable() {
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, tokRes); err != nil {
+			if strings.TrimSpace(lockedCred.TokenRef) != "" && h.host.SecretAvailable() {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, tokRes); err != nil {
 					return err
 				}
 			}
 			tokenRef = ""
 		} else if prep.newToken != "" {
-			newRef, storeErr := h.storeSecretWithDB(tc.Context(), tx, prep.newToken, tc.User.ID, tokRes)
+			newRef, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, prep.newToken, tc.User.ID, tokRes)
 			if storeErr != nil {
 				return storeErr
 			}
 			if strings.TrimSpace(lockedCred.TokenRef) != "" && lockedCred.TokenRef != newRef {
-				if delErr := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, tokRes); delErr != nil {
+				if delErr := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, tokRes); delErr != nil {
 					return delErr
 				}
 			}
@@ -1075,7 +1075,7 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 		if err := tx.Save(&lockedCred).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, lockedCred.ID, sortedProjectIDs(lockedCred.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, lockedCred.ID, sortedProjectIDs(lockedCred.ProjectIDs), nil); err != nil {
 			return err
 		}
 		if err := reconcileRegistryPushCredentialsTx(tx, lockedReg, &lockedCred); err != nil {
@@ -1099,7 +1099,7 @@ func (h *Handler) aiExecuteSaveRegistryCredential(tc *aitool.ToolContext, in reg
 	if txErr != nil {
 		return nil, aitool.BadRequest("registry.credential_save_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "registry_credential.update", updated.ID, true, updated.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "registry_credential.update", updated.ID, true, updated.Scope, tc.Context())
 	return credentialOutputMap(credentialResponseWithManage(updated, true), tc.ConversationProjectID), nil
 }
 
@@ -1159,11 +1159,11 @@ func (h *Handler) aiExecuteDeleteRegistryCredential(tc *aitool.ToolContext, in r
 		if err := tx.Where("resource_type = ? AND resource_id = ?", scopedResourceRegistryCredential, lockedCred.ID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
 			return err
 		}
-		if h.secretAvailable() {
-			if err := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, "registry_credential:"+lockedCred.RegistryID+":password"); err != nil {
+		if h.host.SecretAvailable() {
+			if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.PasswordRef, "registry_credential:"+lockedCred.RegistryID+":password"); err != nil {
 				return err
 			}
-			if err := h.deleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, "registry_credential:"+lockedCred.RegistryID+":token"); err != nil {
+			if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, lockedCred.TokenRef, "registry_credential:"+lockedCred.RegistryID+":token"); err != nil {
 				return err
 			}
 		}
@@ -1187,7 +1187,7 @@ func (h *Handler) aiExecuteDeleteRegistryCredential(tc *aitool.ToolContext, in r
 	if txErr != nil {
 		return nil, aitool.BadRequest("registry.credential_delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "registry_credential.delete", cred.ID, true, cred.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "registry_credential.delete", cred.ID, true, cred.Scope, tc.Context())
 	out := map[string]any{
 		"id":         cred.ID,
 		"registryId": reg.ID,
@@ -1203,7 +1203,7 @@ func (h *Handler) aiExecuteDeleteRegistryCredential(tc *aitool.ToolContext, in r
 
 func (h *Handler) aiExecuteRegisterContainerImage(tc *aitool.ToolContext, in registryRegisterImageInput) (model.ContainerImage, error) {
 	h.syncGinUser(tc)
-	user, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionImageWrite)
+	user, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionImageWrite)
 	if !ok {
 		return model.ContainerImage{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -1243,7 +1243,7 @@ func (h *Handler) aiExecuteRegisterContainerImage(tc *aitool.ToolContext, in reg
 	if err := tc.DB.Create(&image).Error; err != nil {
 		return model.ContainerImage{}, aitool.BadRequest("image.register_failed", err.Error())
 	}
-	h.auditWithContext(user.ID, "container_image.create", image.ID, true, image.ImageRef, tc.Context())
+	h.host.AuditWithContext(user.ID, "container_image.create", image.ID, true, image.ImageRef, tc.Context())
 	return image, nil
 }
 

@@ -17,10 +17,10 @@ import (
 
 func (h *Handlers) ListGatewayRoutes(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionGatewayRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayRead); !ok {
 		return
 	}
-	query := h.dbFor(ctx).Model(&model.GatewayRoute{}).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Model(&model.GatewayRoute{}).Where("project_id = ?", ctx.Param("projectId"))
 	if applicationID := strings.TrimSpace(ctx.Query("applicationId")); applicationID != "" {
 		query = query.Where("application_id = ?", applicationID)
 	}
@@ -45,7 +45,7 @@ func (h *Handlers) ListGatewayRoutes(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetGatewayRoute(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionGatewayRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayRead); !ok {
 		return
 	}
 	route, ok := h.findGatewayRoute(ctx)
@@ -66,11 +66,11 @@ func (h *Handlers) GetGatewayRoute(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionGatewayManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayManage)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	var input gatewayRouteInput
@@ -91,7 +91,7 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 		h.writeGatewayRuntimeClusterError(ctx, err)
 		return
 	}
-	if err := persistGatewayRouteForTarget(h.dbFor(ctx), func(tx *gorm.DB) error { return tx.Create(&route).Error }, route.DeploymentTargetID); err != nil {
+	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error { return tx.Create(&route).Error }, route.DeploymentTargetID); err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 			return
@@ -104,25 +104,25 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 		return
 	}
 	// 持有出站例外的项目空间对外开放入口时可能成为内网跳板，审计中标出例外数量。
-	h.auditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.dbFor(ctx), project.ID), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), project.ID), ctx.Request.Context())
 	route.Status = "progressing"
 	route.ObservationCode = "gateway_route.apply_queued"
 	ctx.JSON(http.StatusCreated, route)
 }
 
 func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionGatewayManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayManage)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	route, ok := h.findGatewayRoute(ctx)
 	if !ok {
 		return
 	}
-	if !h.ensureGatewayRouteCanMutate(ctx, route) {
+	if !h.host.EnsureGatewayRouteCanMutate(ctx, route) {
 		return
 	}
 	var input gatewayRouteInput
@@ -164,7 +164,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.BackendWeight = next.BackendWeight
 	route.HostnameAliases = next.HostnameAliases
 	route.AccessURL = next.AccessURL
-	if err := persistGatewayRouteForTarget(h.dbFor(ctx), func(tx *gorm.DB) error { return tx.Save(&route).Error }, route.DeploymentTargetID); err != nil {
+	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error { return tx.Save(&route).Error }, route.DeploymentTargetID); err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 			return
@@ -176,29 +176,29 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		writeError(ctx, http.StatusServiceUnavailable, "网关任务投递失败，请稍后重试")
 		return
 	}
-	h.auditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.dbFor(ctx), project.ID), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), project.ID), ctx.Request.Context())
 	route.Status = "progressing"
 	route.ObservationCode = "gateway_route.apply_queued"
 	ctx.JSON(http.StatusOK, route)
 }
 
 func (h *Handlers) DeleteGatewayRoute(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionGatewayDelete)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayDelete)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	route, ok := h.findGatewayRoute(ctx)
 	if !ok {
 		return
 	}
-	if !h.deleteStatusCanStart(route.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(route.DeleteStatus) {
 		writeError(ctx, http.StatusConflict, "访问入口正在删除中，请等待资源清理完成")
 		return
 	}
-	if err := h.markResourceDeleting(h.dbFor(ctx), &model.GatewayRoute{}, route.ID); err != nil {
+	if err := h.host.MarkResourceDeleting(h.host.DBFor(ctx), &model.GatewayRoute{}, route.ID); err != nil {
 		if h.host.ResourceDeleteAlreadyStarted(err) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.delete_in_progress", "访问入口正在删除中，请等待资源清理完成")
 			return
@@ -206,19 +206,19 @@ func (h *Handlers) DeleteGatewayRoute(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !h.enqueueResourceCleanup(ctx.Request.Context(), "gateway_route", route.ID, route.ProjectID, user.ID) {
-		_ = h.markResourceDeleteFailed(h.dbFor(ctx), &model.GatewayRoute{}, route.ID, "资源清理任务投递失败，请稍后重试")
-		h.auditWithContext(user.ID, "gateway.delete", route.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
+	if !h.host.EnqueueResourceCleanup(ctx.Request.Context(), "gateway_route", route.ID, route.ProjectID, user.ID) {
+		_ = h.host.MarkResourceDeleteFailed(h.host.DBFor(ctx), &model.GatewayRoute{}, route.ID, "资源清理任务投递失败，请稍后重试")
+		h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
 		writeError(ctx, http.StatusServiceUnavailable, "资源清理任务投递失败，请稍后重试")
 		return
 	}
-	h.auditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handlers) findGatewayRoute(ctx *gin.Context) (model.GatewayRoute, bool) {
 	var route model.GatewayRoute
-	if err := h.dbFor(ctx).First(&route, "id = ? and project_id = ?", ctx.Param("routeId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&route, "id = ? and project_id = ?", ctx.Param("routeId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "gateway route not found")
 		return route, false
 	}

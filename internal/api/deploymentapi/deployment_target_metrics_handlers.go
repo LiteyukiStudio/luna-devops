@@ -16,20 +16,20 @@ import (
 )
 
 func (h *Handlers) StreamDeploymentTargetMetrics(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
-	binding, ok := h.requireContinuousAuthorizationBinding(ctx, user)
+	binding, ok := h.host.RequireContinuousAuthorizationBinding(ctx, user)
 	if !ok {
 		return
 	}
@@ -96,10 +96,10 @@ type deploymentMetricsAuthorizationReference struct {
 }
 
 func (h *Handlers) deploymentMetricsAuthorizationAllowed(ctx context.Context, user model.User, reference deploymentMetricsAuthorizationReference) bool {
-	if !h.projectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionDeploymentRead) {
+	if !h.host.ProjectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionDeploymentRead) {
 		return false
 	}
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	if db == nil {
 		return false
 	}
@@ -158,7 +158,7 @@ func (h *Handlers) writeDeploymentTargetMetricsEvent(ctx *gin.Context, client *k
 }
 
 func (h *Handlers) deploymentTargetMetricsClient(target model.DeploymentTarget, ctx context.Context) (*kubeprovider.Client, string) {
-	cluster, err := runtimecluster.ResolveForTarget(h.dbWithContext(ctx), target.ClusterID)
+	cluster, err := runtimecluster.ResolveForTarget(h.host.DBWithContext(ctx), target.ClusterID)
 	if err != nil {
 		return nil, "cluster_unavailable"
 	}

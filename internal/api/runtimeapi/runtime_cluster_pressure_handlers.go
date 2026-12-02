@@ -52,7 +52,7 @@ type runtimeClusterPressureListResponse struct {
 
 func (h *Handlers) ObserveRuntimeClusterPressure(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -62,8 +62,8 @@ func (h *Handlers) ObserveRuntimeClusterPressure(ctx *gin.Context) {
 		return
 	}
 
-	query := runtimecluster.ActiveScope(h.dbFor(ctx)).Model(&model.RuntimeCluster{}).Where("id IN ?", clusterIDs)
-	query, visible := h.applyScopedResourceVisibility(ctx, query, scopedResourceRuntimeCluster, user, strings.TrimSpace(ctx.Query("projectId")))
+	query := runtimecluster.ActiveScope(h.host.DBFor(ctx)).Model(&model.RuntimeCluster{}).Where("id IN ?", clusterIDs)
+	query, visible := h.host.ApplyScopedResourceVisibility(ctx, query, scopedResourceRuntimeCluster, user, strings.TrimSpace(ctx.Query("projectId")))
 	if !visible {
 		return
 	}

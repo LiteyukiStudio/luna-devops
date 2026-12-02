@@ -174,7 +174,7 @@ type projectVolumeDeletionPreviewResponse struct {
 
 func (h *Handlers) ListProjectVolumes(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if _, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead); ok {
+	if _, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead); ok {
 		pagination, valid := volumePagination(ctx, map[string]bool{
 			"createdAt": true, "updatedAt": true, "displayName": true, "capacity": true,
 		}, "createdAt")
@@ -206,7 +206,7 @@ func (h *Handlers) ListProjectVolumes(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateProjectVolume(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeWrite)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeWrite)
 	if !ok {
 		return
 	}
@@ -214,7 +214,7 @@ func (h *Handlers) CreateProjectVolume(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	if _, usable := h.runtimeClusterForProjectUse(ctx, user, project.ID, input.ClusterID); !usable {
+	if _, usable := h.host.RuntimeClusterForProjectUse(ctx, user, project.ID, input.ClusterID); !usable {
 		return
 	}
 	idempotencyKey, ok := volumeIdempotencyKey(ctx)
@@ -225,22 +225,22 @@ func (h *Handlers) CreateProjectVolume(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if domainInput.OwnershipMode == model.ProjectVolumeOwnershipManaged && !h.ensureBillingAllowsManagedVolumeChange(ctx, project.ID) {
+	if domainInput.OwnershipMode == model.ProjectVolumeOwnershipManaged && !h.host.EnsureBillingAllowsManagedVolumeChange(ctx, project.ID) {
 		return
 	}
 	result, err := h.volumes.CreateProjectVolume(ctx.Request.Context(), domainInput)
 	if err != nil {
-		h.auditWithContext(user.ID, projectVolumeCreateAuditAction(domainInput), project.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, projectVolumeCreateAuditAction(domainInput), project.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, projectVolumeCreateAuditAction(domainInput), result.Volume.ID, true, domainInput.SourceKind, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, projectVolumeCreateAuditAction(domainInput), result.Volume.ID, true, domainInput.SourceKind, ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, projectVolumeResponseFor(result.Volume))
 }
 
 func (h *Handlers) GetProjectVolume(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead); ok {
+	if user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead); ok {
 		bindingPage := parsePositiveInt(ctx.Query("bindingPage"), 1)
 		bindingPageSize := parsePositiveInt(ctx.Query("bindingPageSize"), volume.DefaultPageSize)
 		transferPage := parsePositiveInt(ctx.Query("transferPage"), 1)
@@ -253,7 +253,7 @@ func (h *Handlers) GetProjectVolume(ctx *gin.Context) {
 		privileged := authz.IsPlatformAdmin(user.Role)
 		if !privileged {
 			var available bool
-			privileged, available = h.projectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
+			privileged, available = h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
 			if !available {
 				return
 			}
@@ -264,7 +264,7 @@ func (h *Handlers) GetProjectVolume(ctx *gin.Context) {
 }
 
 func (h *Handlers) UpdateProjectVolume(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeWrite)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeWrite)
 	if !ok {
 		return
 	}
@@ -276,7 +276,7 @@ func (h *Handlers) UpdateProjectVolume(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	if input.Capacity != nil && !h.ensureBillingAllowsManagedVolumeChange(ctx, project.ID) {
+	if input.Capacity != nil && !h.host.EnsureBillingAllowsManagedVolumeChange(ctx, project.ID) {
 		return
 	}
 	domainInput := volume.UpdateProjectVolumeInput{ActorID: user.ID, DisplayName: input.DisplayName}
@@ -291,16 +291,16 @@ func (h *Handlers) UpdateProjectVolume(ctx *gin.Context) {
 	}
 	item, err := h.volumes.UpdateProjectVolume(ctx.Request.Context(), project.ID, ctx.Param("volumeId"), revision, domainInput)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_volume.update", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.update", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "project_volume.update", item.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_volume.update", item.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, projectVolumeResponseFor(item))
 }
 
 func (h *Handlers) DeleteProjectVolume(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeDelete)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeDelete)
 	if !ok {
 		return
 	}
@@ -313,7 +313,7 @@ func (h *Handlers) DeleteProjectVolume(ctx *gin.Context) {
 		ExpectedRevision: revision, DataAction: ctx.Query("dataAction"),
 	})
 	if err != nil {
-		h.auditWithContext(user.ID, "project_volume.delete", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.delete", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
@@ -321,12 +321,12 @@ func (h *Handlers) DeleteProjectVolume(ctx *gin.Context) {
 	if detached {
 		action = "project_volume.detach"
 	}
-	h.auditWithContext(user.ID, action, item.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, action, item.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, projectVolumeResponseFor(item))
 }
 
 func (h *Handlers) RetryProjectVolumeOperation(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead)
 	if !ok {
 		return
 	}
@@ -336,18 +336,18 @@ func (h *Handlers) RetryProjectVolumeOperation(ctx *gin.Context) {
 	}
 	current, err := h.volumes.GetProjectVolume(ctx.Request.Context(), project.ID, ctx.Param("volumeId"))
 	if err != nil {
-		h.auditWithContext(user.ID, "project_volume.retry", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.retry", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
 	retryAction, authorized := projectVolumeRetryAuthorization(current)
 	if !authorized {
-		h.auditWithContext(user.ID, "project_volume.retry", current.ID, false, volume.CodeStateConflict, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.retry", current.ID, false, volume.CodeStateConflict, ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusConflict, volume.CodeStateConflict, "project volume operation cannot be retried")
 		return
 	}
 	if !authz.IsPlatformAdmin(user.Role) {
-		allowed, available := h.projectMemberActionAllowed(ctx, project.ID, user.ID, retryAction)
+		allowed, available := h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, retryAction)
 		if !available {
 			return
 		}
@@ -356,22 +356,22 @@ func (h *Handlers) RetryProjectVolumeOperation(ctx *gin.Context) {
 			return
 		}
 	}
-	if token, bearer := h.currentAccessTokenFromContext(ctx); bearer && !h.accessTokenAllows(token.Scope, string(retryAction)) {
+	if token, bearer := h.host.CurrentAccessTokenFromContext(ctx); bearer && !h.host.AccessTokenAllows(token.Scope, string(retryAction)) {
 		writeErrorCode(ctx, http.StatusForbidden, "auth.token.scope_insufficient", "the original volume operation scope is required")
 		return
 	}
 	if current.OwnershipMode == model.ProjectVolumeOwnershipManaged &&
 		(current.PendingOperation == volume.OperationProvision || current.PendingOperation == volume.OperationExpand) &&
-		!h.ensureBillingAllowsManagedVolumeChange(ctx, project.ID) {
+		!h.host.EnsureBillingAllowsManagedVolumeChange(ctx, project.ID) {
 		return
 	}
 	item, err := h.volumes.RetryProjectVolumeOperation(ctx.Request.Context(), project.ID, ctx.Param("volumeId"), user.ID, revision)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_volume.retry", current.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.retry", current.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "project_volume.retry", item.ID, true, item.PendingOperation, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_volume.retry", item.ID, true, item.PendingOperation, ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, projectVolumeResponseFor(item))
 }
 
@@ -390,7 +390,7 @@ func projectVolumeRetryAuthorization(item model.ProjectVolume) (authz.Action, bo
 
 func (h *Handlers) PreviewProjectVolumeDeletion(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeDelete)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeDelete)
 	if !ok {
 		return
 	}
@@ -405,7 +405,7 @@ func (h *Handlers) PreviewProjectVolumeDeletion(ctx *gin.Context) {
 
 func (h *Handlers) ListProjectVolumeStorageClasses(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead)
 	if !ok {
 		return
 	}
@@ -414,7 +414,7 @@ func (h *Handlers) ListProjectVolumeStorageClasses(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, volume.CodeInvalidInput, "clusterId is required")
 		return
 	}
-	if _, usable := h.runtimeClusterForProjectUse(ctx, user, project.ID, clusterID); !usable {
+	if _, usable := h.host.RuntimeClusterForProjectUse(ctx, user, project.ID, clusterID); !usable {
 		return
 	}
 	pagination, valid := volumePagination(ctx, map[string]bool{"name": true, "provisioner": true}, "name")

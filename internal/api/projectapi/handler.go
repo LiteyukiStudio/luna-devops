@@ -52,36 +52,8 @@ func New(host Host) *Handler {
 	return &Handler{host: host}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB {
-	return h.host.DBFor(ctx)
-}
-
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-
-func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentUser(ctx)
-}
-
-func (h *Handler) ensurePlatformSystemProject(user model.User, ctx context.Context) (model.Project, error) {
-	return h.host.EnsurePlatformSystemProject(user, ctx)
-}
-
-func (h *Handler) enqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool {
-	return h.host.EnqueueResourceCleanup(ctx, resourceType, resourceID, projectID, actorID)
-}
-
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-
-func (h *Handler) currentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool) {
-	return h.host.CurrentSessionFromCookie(ctx)
-}
-
 func (h *Handler) dependencyService(ctx context.Context) *dependency.Service {
-	return dependency.NewService(dependency.NewGormRepository(h.dbWithContext(ctx)))
+	return dependency.NewService(dependency.NewGormRepository(h.host.DBWithContext(ctx)))
 }
 
 func (h *Handler) ensureProjectCanMutate(ctx *gin.Context, project model.Project) bool {

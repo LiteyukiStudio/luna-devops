@@ -16,11 +16,11 @@ import (
 )
 
 func (h *Handlers) dependencyService(ctx context.Context) *dependency.Service {
-	return dependency.NewService(dependency.NewGormRepository(h.dbWithContext(ctx)))
+	return dependency.NewService(dependency.NewGormRepository(h.host.DBWithContext(ctx)))
 }
 
 func (h *Handlers) ListServiceBindings(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionProjectRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectRead); !ok {
 		return
 	}
 	pagination := dependencyPagination(ctx, map[string]bool{
@@ -35,7 +35,7 @@ func (h *Handlers) ListServiceBindings(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateServiceBinding(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
@@ -45,11 +45,11 @@ func (h *Handlers) CreateServiceBinding(ctx *gin.Context) {
 	}
 	binding, err := h.dependencyService(ctx.Request.Context()).CreateServiceBinding(ctx.Request.Context(), project.ID, user.ID, input)
 	if err != nil {
-		h.auditWithContext(user.ID, "service_binding.create", project.ID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "service_binding.create", project.ID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
 	h.emitServiceBindingEvent(ctx.Request.Context(), user, project, binding, "created", notification.SeverityInfo)
 	// 依赖入站模式下服务引用决定谁能访问谁，变化后立即重新下发网络策略。
 	h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), project.ID)
@@ -57,7 +57,7 @@ func (h *Handlers) CreateServiceBinding(ctx *gin.Context) {
 }
 
 func (h *Handlers) UpdateServiceBinding(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
@@ -68,11 +68,11 @@ func (h *Handlers) UpdateServiceBinding(ctx *gin.Context) {
 	bindingID := ctx.Param("bindingId")
 	binding, err := h.dependencyService(ctx.Request.Context()).UpdateServiceBinding(ctx.Request.Context(), project.ID, bindingID, input)
 	if err != nil {
-		h.auditWithContext(user.ID, "service_binding.update", bindingID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "service_binding.update", bindingID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "service_binding.update", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "service_binding.update", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
 	h.emitServiceBindingEvent(ctx.Request.Context(), user, project, binding, "updated", notification.SeverityInfo)
 	// 依赖入站模式下服务引用决定谁能访问谁，变化后立即重新下发网络策略。
 	h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), project.ID)
@@ -80,18 +80,18 @@ func (h *Handlers) UpdateServiceBinding(ctx *gin.Context) {
 }
 
 func (h *Handlers) DeleteServiceBinding(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
 	bindingID := ctx.Param("bindingId")
 	binding, err := h.dependencyService(ctx.Request.Context()).DeleteServiceBinding(ctx.Request.Context(), project.ID, bindingID)
 	if err != nil {
-		h.auditWithContext(user.ID, "service_binding.delete", bindingID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "service_binding.delete", bindingID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "service_binding.delete", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "service_binding.delete", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
 	h.emitServiceBindingEvent(ctx.Request.Context(), user, project, binding, "deleted", notification.SeverityInfo)
 	// 依赖入站模式下服务引用决定谁能访问谁，变化后立即重新下发网络策略。
 	h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), project.ID)
@@ -100,7 +100,7 @@ func (h *Handlers) DeleteServiceBinding(ctx *gin.Context) {
 
 func (h *Handlers) CheckServiceBinding(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	_, project, ok := h.authorizeProject(ctx, authz.ActionProjectRead)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectRead)
 	if !ok {
 		return
 	}
@@ -117,7 +117,7 @@ func (h *Handlers) CheckServiceBinding(ctx *gin.Context) {
 	}
 	if result.Status == observation.StatusDeclared {
 		var targetTarget model.DeploymentTarget
-		if err := h.dbFor(ctx).WithContext(ctx).First(&targetTarget, "id = ? and project_id = ?", binding.TargetDeploymentTargetID, project.ID).Error; err != nil {
+		if err := h.host.DBFor(ctx).WithContext(ctx).First(&targetTarget, "id = ? and project_id = ?", binding.TargetDeploymentTargetID, project.ID).Error; err != nil {
 			writeErrorCode(ctx, http.StatusNotFound, dependency.CodeNotFound, "target deployment target not found")
 			return
 		}
@@ -176,7 +176,7 @@ func (h *Handlers) CheckServiceBinding(ctx *gin.Context) {
 }
 
 func (h *Handlers) ListProjectTopologyEdges(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionProjectRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectRead); !ok {
 		return
 	}
 	pagination := dependencyPagination(ctx, map[string]bool{
@@ -191,7 +191,7 @@ func (h *Handlers) ListProjectTopologyEdges(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateProjectTopologyEdge(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
@@ -201,16 +201,16 @@ func (h *Handlers) CreateProjectTopologyEdge(ctx *gin.Context) {
 	}
 	edge, err := h.dependencyService(ctx.Request.Context()).CreateTopologyEdge(ctx.Request.Context(), project.ID, user.ID, input)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_topology_edge.create", project.ID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_topology_edge.create", project.ID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "project_topology_edge.create", edge.ID, true, edge.RelationType, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_topology_edge.create", edge.ID, true, edge.RelationType, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, edge)
 }
 
 func (h *Handlers) UpdateProjectTopologyEdge(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
@@ -221,27 +221,27 @@ func (h *Handlers) UpdateProjectTopologyEdge(ctx *gin.Context) {
 	edgeID := ctx.Param("edgeId")
 	edge, err := h.dependencyService(ctx.Request.Context()).UpdateTopologyEdge(ctx.Request.Context(), project.ID, edgeID, input)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_topology_edge.update", edgeID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_topology_edge.update", edgeID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "project_topology_edge.update", edge.ID, true, edge.RelationType, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_topology_edge.update", edge.ID, true, edge.RelationType, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, edge)
 }
 
 func (h *Handlers) DeleteProjectTopologyEdge(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectManage)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectManage)
 	if !ok {
 		return
 	}
 	edgeID := ctx.Param("edgeId")
 	edge, err := h.dependencyService(ctx.Request.Context()).DeleteTopologyEdge(ctx.Request.Context(), project.ID, edgeID)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_topology_edge.delete", edgeID, false, dependencyAuditMessage(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "project_topology_edge.delete", edgeID, false, dependencyAuditMessage(err), ctx.Request.Context())
 		writeDependencyError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "project_topology_edge.delete", edge.ID, true, edge.RelationType, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_topology_edge.delete", edge.ID, true, edge.RelationType, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 

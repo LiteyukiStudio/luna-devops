@@ -265,7 +265,7 @@ func (h *Handler) buildDashboardOverview(
 	}
 	ctx := tc.Context()
 	if convProjectID == "" && authz.IsPlatformAdmin(tc.User.Role) {
-		if _, err := h.ensurePlatformSystemProject(tc.User, ctx); err != nil {
+		if _, err := h.host.EnsurePlatformSystemProject(tc.User, ctx); err != nil {
 			return dashboardservice.Overview{}, aitool.NewError(http.StatusInternalServerError, "dashboard.load_failed", err.Error())
 		}
 	}
@@ -313,7 +313,7 @@ func (h *Handler) buildDashboardOverview(
 	allProjects := visibility == projectservice.ListVisibilityAll
 	var projectIDs []string
 	if !allProjects {
-		projectIDs = h.projectIDsForUser(ctx, tc.User.ID)
+		projectIDs = h.host.ProjectIDsForUser(ctx, tc.User.ID)
 	}
 	scope := dashboardservice.Scope{
 		UserID:            tc.User.ID,
@@ -721,16 +721,16 @@ func (h *Handler) executeAdminExecuteDataRetentionCleanup(tc *aitool.ToolContext
 		EndAt:    in.EndAt,
 	})
 	if err != nil {
-		h.auditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", false, "invalid cleanup request", tc.Context())
+		h.host.AuditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", false, "invalid cleanup request", tc.Context())
 		return nil, aitool.BadRequest("retention.invalid_range", err.Error())
 	}
 
 	items, err := retention.NewService(tc.DB).Cleanup(tc.Context(), parsed.Datasets, parsed.StartAt, parsed.EndAt, time.Now())
 	if err != nil {
-		h.auditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", false, dataRetentionFailureSummary(err), tc.Context())
+		h.host.AuditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", false, dataRetentionFailureSummary(err), tc.Context())
 		return nil, mapDataRetentionToolError(err)
 	}
-	h.auditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", true, dataRetentionResultSummary(items), tc.Context())
+	h.host.AuditWithContext(tc.User.ID, dataRetentionCleanupAction, "data_retention", true, dataRetentionResultSummary(items), tc.Context())
 
 	var totalMatched, totalDeleted int64
 	for _, item := range items {

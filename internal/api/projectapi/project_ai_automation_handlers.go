@@ -222,7 +222,7 @@ func (h *Handler) UpdateProjectAIAutomationConfig(ctx *gin.Context) {
 		strings.TrimSpace(next.RuntimeBillingUserID) != strings.TrimSpace(existing.RuntimeBillingUserID)
 
 	if bindsNewDeliveryWallet || bindsNewRuntimeWallet || escalatesDeliverySpend || escalatesRuntimeSpendOrHeal {
-		if _, hasSession := h.currentSessionFromCookie(ctx); !hasSession {
+		if _, hasSession := h.host.CurrentSessionFromCookie(ctx); !hasSession {
 			writeErrorCode(ctx, http.StatusUnauthorized, "auth.session.missing", "a browser session is required to bind a personal wallet or escalate AI automation")
 			return
 		}
@@ -268,7 +268,7 @@ func (h *Handler) UpdateProjectAIAutomationConfig(ctx *gin.Context) {
 		next.CreatedAt = now
 	}
 
-	if err := h.dbFor(ctx).Clauses(clause.OnConflict{
+	if err := h.host.DBFor(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "project_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"delivery_diagnosis_enabled",
@@ -293,7 +293,7 @@ func (h *Handler) UpdateProjectAIAutomationConfig(ctx *gin.Context) {
 	}
 
 	auditDetail := "deliveryOwner=" + next.DeliveryBillingUserID + ",runtimeOwner=" + next.RuntimeBillingUserID + ",selfHealMode=" + next.SelfHealMode
-	h.auditWithContext(user.ID, "project.ai_automation_config.update", project.ID, true, auditDetail, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project.ai_automation_config.update", project.ID, true, auditDetail, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, h.presentAIAutomationConfig(ctx, next))
 }
 
@@ -369,11 +369,11 @@ func (h *Handler) validateOrClearBillingOwner(
 	}
 	valid := true
 	var billingUser model.User
-	if err := h.dbFor(ctx).First(&billingUser, "id = ? AND disabled = ?", uid, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&billingUser, "id = ? AND disabled = ?", uid, false).Error; err != nil {
 		valid = false
 	} else if !authz.IsPlatformAdmin(billingUser.Role) {
 		var member model.ProjectMember
-		if err := h.dbFor(ctx).First(&member, "project_id = ? AND user_id = ?", projectID, billingUser.ID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&member, "project_id = ? AND user_id = ?", projectID, billingUser.ID).Error; err != nil {
 			valid = false
 		} else if requireDeployPerm {
 			allowed, err := h.ProjectRoleActionAllowed(ctx.Request.Context(), billingUser, projectID, authz.ActionDeploymentUpdate)
@@ -394,7 +394,7 @@ func (h *Handler) validateOrClearBillingOwner(
 
 func (h *Handler) loadOrDefaultAIAutomationConfig(ctx *gin.Context, projectID string) (model.ProjectAIAutomationConfig, error) {
 	var cfg model.ProjectAIAutomationConfig
-	err := h.dbFor(ctx).First(&cfg, "project_id = ?", projectID).Error
+	err := h.host.DBFor(ctx).First(&cfg, "project_id = ?", projectID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return model.DefaultProjectAIAutomationConfig(projectID), nil
@@ -434,7 +434,7 @@ func (h *Handler) presentAIAutomationConfig(ctx *gin.Context, cfg model.ProjectA
 
 func (h *Handler) lookupUserDisplayName(ctx *gin.Context, userID string) string {
 	var u model.User
-	if err := h.dbFor(ctx).Select("id", "name", "email").First(&u, "id = ?", strings.TrimSpace(userID)).Error; err == nil {
+	if err := h.host.DBFor(ctx).Select("id", "name", "email").First(&u, "id = ?", strings.TrimSpace(userID)).Error; err == nil {
 		if name := strings.TrimSpace(u.Name); name != "" {
 			return name
 		}
@@ -495,7 +495,7 @@ func (h *Handler) ListProjectAIDiagnoses(ctx *gin.Context) {
 		dir = "asc"
 	}
 
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	includeDelivery := category == "" || category == "all" || category == "delivery"
 	includeRuntime := category == "" || category == "all" || category == "runtime"
 

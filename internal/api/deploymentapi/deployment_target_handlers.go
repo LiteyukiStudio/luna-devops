@@ -25,16 +25,16 @@ import (
 
 func (h *Handlers) ListDeploymentTargets(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	_, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
 	var targets []model.DeploymentTarget
-	query := h.dbFor(ctx).Model(&model.DeploymentTarget{}).Where("project_id = ? and application_id = ?", app.ProjectID, app.ID)
+	query := h.host.DBFor(ctx).Model(&model.DeploymentTarget{}).Where("project_id = ? and application_id = ?", app.ProjectID, app.ID)
 	query = applyExactDeploymentTargetStageFilter(ctx, query)
 	query = applySearch(ctx, query, "name", "source_branch", "image_repository", "image_tag")
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"name": "name", "createdAt": "created_at"}, "createdAt")
@@ -75,14 +75,14 @@ func deploymentTargetPageQuery(query *gorm.DB, pagination paginationParams) *gor
 }
 
 func (h *Handlers) CreateDeploymentTarget(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentUpdate)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentUpdate)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -94,7 +94,7 @@ func (h *Handlers) CreateDeploymentTarget(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	input.Enabled = true
@@ -116,7 +116,7 @@ func (h *Handlers) CreateDeploymentTarget(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	buildEnvironment, ok := h.deploymentBuildEnvironmentFromInput(ctx, user, project.ID, target.ID, input, nil)
+	buildEnvironment, ok := h.host.DeploymentBuildEnvironmentFromInput(ctx, user, project.ID, target.ID, input, nil)
 	if !ok {
 		return
 	}
@@ -150,14 +150,14 @@ func (h *Handlers) CreateDeploymentTarget(ctx *gin.Context) {
 
 func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentUpdate)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentUpdate)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -166,18 +166,18 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 		return
 	}
 	var existing model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&existing, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
-	if !h.ensureDeploymentTargetCanMutate(ctx, existing) {
+	if !h.host.EnsureDeploymentTargetCanMutate(ctx, existing) {
 		return
 	}
 	var input deploymentTargetInput
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	if !deploymentTargetInputStopsWorkload(input) && !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !deploymentTargetInputStopsWorkload(input) && !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	if strings.TrimSpace(input.Stage) != strings.TrimSpace(existing.Stage) {
@@ -203,12 +203,12 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 		target.ServiceAccountName = existing.ServiceAccountName
 		target.AutomountServiceAccountToken = existing.AutomountServiceAccountToken
 	}
-	existingBuildEnvironment, err := h.findBuildEnvironmentConfig(h.dbFor(ctx), model.BuildEnvironmentScopeDeployment, target.ID)
+	existingBuildEnvironment, err := h.host.FindBuildEnvironmentConfig(h.host.DBFor(ctx), model.BuildEnvironmentScopeDeployment, target.ID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	buildEnvironment, ok := h.deploymentBuildEnvironmentFromInput(ctx, user, project.ID, target.ID, input, &existingBuildEnvironment)
+	buildEnvironment, ok := h.host.DeploymentBuildEnvironmentFromInput(ctx, user, project.ID, target.ID, input, &existingBuildEnvironment)
 	if !ok {
 		return
 	}
@@ -236,7 +236,7 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 	if err != nil {
 		var scaleErr *deploymentTargetScaleError
 		if errors.As(err, &scaleErr) {
-			h.auditWithContext(user.ID, "deployment_target.scale", target.ID, false, scaleErr.Error(), ctx.Request.Context())
+			h.host.AuditWithContext(user.ID, "deployment_target.scale", target.ID, false, scaleErr.Error(), ctx.Request.Context())
 			writeDeploymentTargetScaleError(ctx, scaleErr)
 			return
 		}
@@ -257,11 +257,11 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 				message = "scaled_to_positive"
 			}
 		}
-		h.auditWithContext(user.ID, "deployment_target.scale", target.ID, true, message, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_target.scale", target.ID, true, message, ctx.Request.Context())
 	}
 	h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, changes)
 	h.reconcileNetworkPolicyAfterTargetUpdate(
-		ctx.Request.Context(), h.dbFor(ctx), user.ID, project.ID, target,
+		ctx.Request.Context(), h.host.DBFor(ctx), user.ID, project.ID, target,
 		existing.InternalOnly != target.InternalOnly,
 		strings.TrimSpace(existing.ClusterID) != strings.TrimSpace(target.ClusterID),
 	)
@@ -284,7 +284,7 @@ func (h *Handlers) shouldPreserveSystemComponentServiceAccount(ctx *gin.Context,
 		return false, true
 	}
 	var installation model.SystemComponentInstallation
-	err := h.dbFor(ctx).First(
+	err := h.host.DBFor(ctx).First(
 		&installation,
 		"project_id = ? and application_id = ? and deployment_target_id = ? and runtime_cluster_id = ?",
 		project.ID,
@@ -303,7 +303,7 @@ func (h *Handlers) shouldPreserveSystemComponentServiceAccount(ctx *gin.Context,
 }
 
 func (h *Handlers) ensureDeploymentStageAvailable(ctx *gin.Context, applicationID, stage, excludeTargetID string) bool {
-	query := h.dbFor(ctx).Select("id", "delete_status").
+	query := h.host.DBFor(ctx).Select("id", "delete_status").
 		Where("application_id = ? and stage = ?", applicationID, stage)
 	if strings.TrimSpace(excludeTargetID) != "" {
 		query = query.Where("id <> ?", excludeTargetID)
@@ -343,14 +343,14 @@ func requireInteractiveSession(ctx *gin.Context) bool {
 }
 
 func (h *Handlers) RestartDeploymentTarget(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRestart)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRestart)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -359,11 +359,11 @@ func (h *Handlers) RestartDeploymentTarget(ctx *gin.Context) {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
-	if !h.ensureDeploymentTargetCanMutate(ctx, target) {
+	if !h.host.EnsureDeploymentTargetCanMutate(ctx, target) {
 		return
 	}
 	client, namespace, ok := h.kubernetesClientForDeploymentTarget(ctx, project, target, "运行集群不可用，无法重启部署")
@@ -374,7 +374,7 @@ func (h *Handlers) RestartDeploymentTarget(ctx *gin.Context) {
 	defer cancel()
 	resourceName := deploymentTargetResourceName(target)
 	if err := client.RestartDeployment(requestCtx, namespace, resourceName); err != nil {
-		h.auditWithContext(user.ID, "deployment_target.restart", target.ID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_target.restart", target.ID, false, err.Error(), ctx.Request.Context())
 		if apierrors.IsNotFound(err) {
 			writeError(ctx, http.StatusNotFound, "运行 Deployment 不存在，请先完成一次部署")
 			return
@@ -382,7 +382,7 @@ func (h *Handlers) RestartDeploymentTarget(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadGateway, "部署重启失败，请检查运行集群状态")
 		return
 	}
-	h.auditWithContext(user.ID, "deployment_target.restart", target.ID, true, resourceName, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "deployment_target.restart", target.ID, true, resourceName, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -390,19 +390,19 @@ func (h *Handlers) RestartDeploymentTarget(ctx *gin.Context) {
 const deploymentTargetDeleteEnqueueFailedCode = "deployment_target.delete_enqueue_failed"
 
 func (h *Handlers) DeleteDeploymentTarget(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentDelete)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentDelete)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), app.ProjectID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
@@ -410,7 +410,7 @@ func (h *Handlers) DeleteDeploymentTarget(ctx *gin.Context) {
 		writeError(ctx, http.StatusConflict, "部署配置正在删除中，请等待资源清理完成")
 		return
 	}
-	volumeChanges, enqueueFailed, err := h.initiateDeploymentTargetDelete(ctx.Request.Context(), h.dbFor(ctx), user, target)
+	volumeChanges, enqueueFailed, err := h.initiateDeploymentTargetDelete(ctx.Request.Context(), h.host.DBFor(ctx), user, target)
 	if err != nil {
 		if applicationapi.WriteServiceBindingInUseError(ctx, err) {
 			return
@@ -442,7 +442,7 @@ func (h *Handlers) reconcileNetworkPolicyAfterTargetUpdate(
 	internalChanged, clusterChanged bool,
 ) {
 	if internalChanged {
-		h.auditWithContext(userID, "deployment_target.internal_only", target.ID, true, fmt.Sprintf("internalOnly=%t", target.InternalOnly), ctx)
+		h.host.AuditWithContext(userID, "deployment_target.internal_only", target.ID, true, fmt.Sprintf("internalOnly=%t", target.InternalOnly), ctx)
 		// 内部服务决定网关能否访问该部署配置的 Pod，变化后立即重新下发网络策略。
 		h.host.EnqueueNetworkPolicyProjectReconcile(ctx, projectID)
 	}
@@ -493,15 +493,15 @@ func (h *Handlers) initiateDeploymentTargetDelete(
 		return volumeChanges, false, txErr
 	}
 	h.auditDeploymentVolumeMountChanges(ctx, user.ID, target, volumeChanges)
-	if !h.enqueueResourceCleanup(ctx, "deployment_target", target.ID, target.ProjectID, user.ID) {
+	if !h.host.EnqueueResourceCleanup(ctx, "deployment_target", target.ID, target.ProjectID, user.ID) {
 		const message = "deployment target cleanup task enqueue failed"
 		_ = h.host.MarkResourceDeleteFailed(db, &model.DeploymentTarget{}, target.ID, message)
 		_ = db.Model(&model.DeploymentTarget{}).Where("id = ?", target.ID).Update("delete_code", deploymentTargetDeleteEnqueueFailedCode).Error
 		_ = h.host.MarkDeploymentTargetGatewayRoutesDeleteFailed(db, target, message)
-		h.auditWithContext(user.ID, "deployment.delete", target.ID, false, "cleanup_enqueue_failed", ctx)
+		h.host.AuditWithContext(user.ID, "deployment.delete", target.ID, false, "cleanup_enqueue_failed", ctx)
 		return volumeChanges, true, nil
 	}
-	h.auditWithContext(user.ID, "deployment.delete", target.ID, true, "cleanup_queued", ctx)
+	h.host.AuditWithContext(user.ID, "deployment.delete", target.ID, true, "cleanup_queued", ctx)
 	return volumeChanges, false, nil
 }
 

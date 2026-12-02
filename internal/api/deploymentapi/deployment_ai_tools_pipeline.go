@@ -871,7 +871,7 @@ func (h *Handler) executeBuildConfigureTargetPipeline(tc *aitool.ToolContext, in
 		return buildConfigureTargetPipelineOutput{}, aitool.NewError(http.StatusBadRequest, "build.pipeline_update_failed", txErr.Error())
 	}
 
-	h.auditWithContext(plan.user.ID, "deployment_target.pipeline_update", next.ID, true, next.Stage, ctx)
+	h.host.AuditWithContext(plan.user.ID, "deployment_target.pipeline_update", next.ID, true, next.Stage, ctx)
 	if finalHooks == nil {
 		finalHooks = []model.DeploymentTargetHookBinding{}
 	}

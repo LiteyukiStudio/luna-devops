@@ -21,7 +21,7 @@ import (
 )
 
 func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, input runtimeClusterInput, clusterID string) (model.RuntimeCluster, string, bool) {
-	scope, ownerRef, projectIDs, ok := h.normalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局运行集群")
+	scope, ownerRef, projectIDs, ok := h.host.NormalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局运行集群")
 	if !ok {
 		return model.RuntimeCluster{}, "", false
 	}
@@ -148,7 +148,7 @@ var (
 )
 
 func (h *Handlers) createRuntimeClusterWithDefault(cluster model.RuntimeCluster, flattenedKubeconfig, userID string, ctx context.Context) (model.RuntimeCluster, error) {
-	err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if strings.TrimSpace(flattenedKubeconfig) != "" && h.secrets.Available() {
 			ref, storeErr := h.secrets.StoreContextWithDB(ctx, tx, flattenedKubeconfig, userID, "runtime_cluster:"+cluster.ID+":kubeconfig")
 			if storeErr != nil {
@@ -166,7 +166,7 @@ func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.
 	var updated model.RuntimeCluster
 	grantsPruned := false
 	networkChanged := false
-	err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.RuntimeCluster
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", clusterID).Error; err != nil {
 			return err
@@ -391,7 +391,7 @@ func (h *Handlers) saveRuntimeClusterWithDefaultTx(tx *gorm.DB, cluster model.Ru
 	if err := saveRuntimeClusterRecord(tx, cluster, resetProbe); err != nil {
 		return err
 	}
-	return h.replaceScopedResourceProjectBindings(tx, scopedResourceRuntimeCluster, cluster.ID, sortedProjectIDs(cluster.ProjectIDs), nil)
+	return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRuntimeCluster, cluster.ID, sortedProjectIDs(cluster.ProjectIDs), nil)
 }
 
 type runtimeClusterInput struct {

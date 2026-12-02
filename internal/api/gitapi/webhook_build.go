@@ -73,17 +73,17 @@ func (h *Handlers) enqueueBuildRunsForWebhook(ctx *gin.Context, binding model.Re
 		return result
 	}
 	var account model.GitAccount
-	if err := h.dbFor(ctx).First(&account, "id = ?", binding.GitAccountID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&account, "id = ?", binding.GitAccountID).Error; err != nil {
 		result.IgnoredReason = "git_account_missing"
 		return result
 	}
 	var actor model.User
-	if err := h.dbFor(ctx).First(&actor, "id = ?", account.UserID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&actor, "id = ?", account.UserID).Error; err != nil {
 		result.IgnoredReason = "actor_missing"
 		return result
 	}
 	var targets []model.DeploymentTarget
-	if err := h.dbFor(ctx).Where(
+	if err := h.host.DBFor(ctx).Where(
 		"project_id = ? and application_id = ? and repository_binding_id = ? and enabled = ? and delete_status in ?",
 		binding.ProjectID,
 		binding.ApplicationID,
@@ -132,11 +132,11 @@ func (h *Handlers) enqueueBuildRunsForWebhook(ctx *gin.Context, binding model.Re
 			h.rejectWebhookBuild(ctx, &result, binding, target, actor, deliveryID, admissionCode)
 			continue
 		}
-		if err := h.prepareBuildRunRequest(actor, &run, ctx.Request.Context()); err != nil {
+		if err := h.host.PrepareBuildRunRequest(actor, &run, ctx.Request.Context()); err != nil {
 			h.rejectWebhookBuild(ctx, &result, binding, target, actor, deliveryID, webhookBuildRequestErrorCode(err))
 			continue
 		}
-		queuedRun, err := h.queueBuildRun(ctx.Request.Context(), actor, run)
+		queuedRun, err := h.host.QueueBuildRun(ctx.Request.Context(), actor, run)
 		if err != nil {
 			if run.IdempotencyKey != "" {
 				if duplicate, lookupErr := h.webhookBuildRunExists(ctx, actor.ID, run.IdempotencyKey); lookupErr == nil && duplicate {
@@ -166,7 +166,7 @@ func (h *Handlers) enqueueBuildRunsForWebhook(ctx *gin.Context, binding model.Re
 func (h *Handlers) webhookBuildAdmissionCode(ctx *gin.Context, binding model.RepositoryBinding, actor model.User) string {
 	requestCtx := ctx.Request.Context()
 	var project model.Project
-	if err := h.dbFor(ctx).Select("id", "delete_status").First(&project, "id = ?", binding.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).Select("id", "delete_status").First(&project, "id = ?", binding.ProjectID).Error; err != nil {
 		telemetry.RecordError(requestCtx, "git.webhook_build_state_unavailable", err)
 		return webhookRejectStateUnavailable
 	}
@@ -189,7 +189,7 @@ func (h *Handlers) webhookBuildAdmissionCode(ctx *gin.Context, binding model.Rep
 
 func (h *Handlers) webhookBuildRunExists(ctx *gin.Context, actorID, idempotencyKey string) (bool, error) {
 	var count int64
-	err := h.dbFor(ctx).Model(&model.BuildRun{}).
+	err := h.host.DBFor(ctx).Model(&model.BuildRun{}).
 		Where("created_by = ? and idempotency_key = ?", actorID, idempotencyKey).
 		Count(&count).Error
 	return count > 0, err
@@ -210,7 +210,7 @@ func (h *Handlers) rejectWebhookBuild(ctx *gin.Context, result *webhookBuildTrig
 		dedupKey = webhookBuildIdempotencyKey(binding.ID, deliveryID, target.ID) + ":rejected"
 	}
 	requestCtx := ctx.Request.Context()
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	var project model.Project
 	_ = db.Select("id", "name", "identifier").First(&project, "id = ?", binding.ProjectID).Error
 	var application model.Application

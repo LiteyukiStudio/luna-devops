@@ -37,7 +37,7 @@ func (h *Handler) ListProjectHookConfigs(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"createdAt": "created_at", "name": "name", "phase": "phase"}, "createdAt")
-	query := h.dbFor(ctx).Model(&model.ProjectHookConfig{}).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Model(&model.ProjectHookConfig{}).Where("project_id = ?", ctx.Param("projectId"))
 	var total int64
 	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -68,11 +68,11 @@ func (h *Handler) CreateProjectHookConfig(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Create(&hook).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&hook).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "project_hook.create", hook.ID, true, hook.Name, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_hook.create", hook.ID, true, hook.Name, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, hook)
 }
 
@@ -82,7 +82,7 @@ func (h *Handler) UpdateProjectHookConfig(ctx *gin.Context) {
 		return
 	}
 	var existing model.ProjectHookConfig
-	if err := h.dbFor(ctx).First(&existing, "id = ? and project_id = ?", ctx.Param("hookId"), project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and project_id = ?", ctx.Param("hookId"), project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "project hook not found")
 		return
 	}
@@ -96,11 +96,11 @@ func (h *Handler) UpdateProjectHookConfig(ctx *gin.Context) {
 	}
 	hook.CreatedBy = existing.CreatedBy
 	hook.CreatedAt = existing.CreatedAt
-	if err := h.dbFor(ctx).Save(&hook).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&hook).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "project_hook.update", hook.ID, true, hook.Name, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_hook.update", hook.ID, true, hook.Name, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, hook)
 }
 
@@ -110,11 +110,11 @@ func (h *Handler) DeleteProjectHookConfig(ctx *gin.Context) {
 		return
 	}
 	var hook model.ProjectHookConfig
-	if err := h.dbFor(ctx).First(&hook, "id = ? and project_id = ?", ctx.Param("hookId"), project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&hook, "id = ? and project_id = ?", ctx.Param("hookId"), project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "project hook not found")
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("hook_config_id = ?", hook.ID).Delete(&model.DeploymentTargetHookBinding{}).Error; err != nil {
 			return err
 		}
@@ -123,7 +123,7 @@ func (h *Handler) DeleteProjectHookConfig(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "project_hook.delete", hook.ID, true, hook.Name, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_hook.delete", hook.ID, true, hook.Name, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -132,7 +132,7 @@ func (h *Handler) ListProjectHookRuns(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"createdAt": "created_at", "phase": "phase", "status": "status"}, "createdAt")
-	query := h.dbFor(ctx).Model(&model.HookRun{}).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Model(&model.HookRun{}).Where("project_id = ?", ctx.Param("projectId"))
 	if phase := normalizeHookPhase(ctx.Query("phase")); phase != "" {
 		query = query.Where("phase = ?", phase)
 	}
@@ -164,12 +164,12 @@ func (h *Handler) GetProjectHookRunLog(ctx *gin.Context) {
 		return
 	} else {
 		var run model.HookRun
-		if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ?", ctx.Param("runId"), project.ID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ?", ctx.Param("runId"), project.ID).Error; err != nil {
 			writeError(ctx, http.StatusNotFound, "hook run not found")
 			return
 		}
 		var log model.HookRunLog
-		err := h.dbFor(ctx).First(&log, "hook_run_id = ? and project_id = ?", run.ID, project.ID).Error
+		err := h.host.DBFor(ctx).First(&log, "hook_run_id = ? and project_id = ?", run.ID, project.ID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ctx.JSON(http.StatusOK, model.HookRunLog{HookRunID: run.ID, ProjectID: project.ID, Content: ""})
 			return

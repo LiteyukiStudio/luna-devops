@@ -860,7 +860,7 @@ func (h *Handler) executeDeliveryUpdateTargetRuntime(tc *aitool.ToolContext, in 
 		return deliveryUpdateTargetRuntimeOutput{}, aitool.NewError(http.StatusBadRequest, "deployment_target.update_failed", txErr.Error())
 	}
 
-	h.auditWithContext(plan.user.ID, "deployment_target.update", next.ID, true, next.Stage, ctx)
+	h.host.AuditWithContext(plan.user.ID, "deployment_target.update", next.ID, true, next.Stage, ctx)
 	h.reconcileNetworkPolicyAfterTargetUpdate(ctx, db, plan.user.ID, plan.project.ID, next, plan.internalChanged, plan.clusterChanged)
 
 	return deliveryUpdateTargetRuntimeOutput{

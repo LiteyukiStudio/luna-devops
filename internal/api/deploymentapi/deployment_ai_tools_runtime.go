@@ -242,7 +242,7 @@ func (h *Handler) executeRuntimeGetTargetDiagnostics(
 	}
 	ctx := tc.Context()
 	for _, extraAction := range []authz.Action{authz.ActionGatewayRead, authz.ActionVolumeRead} {
-		allowed, aErr := h.projectRoleActionAllowed(ctx, user, project.ID, extraAction)
+		allowed, aErr := h.host.ProjectRoleActionAllowed(ctx, user, project.ID, extraAction)
 		if aErr != nil || !allowed {
 			return runtimeGetTargetDiagnosticsOutput{}, aitool.Forbidden("project.access_denied", string(extraAction)+" permission is required")
 		}
@@ -969,7 +969,7 @@ func (h *Handler) executeRuntimeExecCommand(tc *aitool.ToolContext, in runtimeEx
 		Command: plan.command,
 	})
 	if errors.Is(execErr, kubeprovider.ErrRuntimePodNotFound) {
-		h.auditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, false, execErr.Error(), ctx)
+		h.host.AuditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, false, execErr.Error(), ctx)
 		return runtimeExecCommandOutput{}, aitool.NewErrorWithHint(
 			http.StatusNotFound,
 			"runtime.pod_not_found",
@@ -978,11 +978,11 @@ func (h *Handler) executeRuntimeExecCommand(tc *aitool.ToolContext, in runtimeEx
 		)
 	}
 	if execErr != nil {
-		h.auditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, false, execErr.Error(), ctx)
+		h.host.AuditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, false, execErr.Error(), ctx)
 		return runtimeExecCommandOutput{}, aitool.NewError(http.StatusBadGateway, "runtime.exec_failed", execErr.Error())
 	}
 
-	h.auditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, result.ExitCode == 0, runtimeExecAuditMessage(plan.command, result), ctx)
+	h.host.AuditWithContext(plan.user.ID, "release_runtime.exec", plan.release.ID, result.ExitCode == 0, runtimeExecAuditMessage(plan.command, result), ctx)
 
 	stdout, outTrunc, _ := truncateUTF8Head(result.Stdout, aiRuntimeExecStreamCapBytes)
 	stderr, errTrunc, _ := truncateUTF8Head(result.Stderr, aiRuntimeExecStreamCapBytes)

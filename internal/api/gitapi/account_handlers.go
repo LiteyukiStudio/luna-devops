@@ -21,18 +21,18 @@ import (
 
 func (h *Handlers) ListGitAccounts(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
 
 	projectID := strings.TrimSpace(ctx.Query("projectId"))
-	query := h.dbFor(ctx).Model(&model.GitAccount{})
-	query, visible := h.applyScopedResourceListVisibility(ctx, query, scopedResourceGitAccount, user, projectID, visibility)
+	query := h.host.DBFor(ctx).Model(&model.GitAccount{})
+	query, visible := h.host.ApplyScopedResourceListVisibility(ctx, query, scopedResourceGitAccount, user, projectID, visibility)
 	if !visible {
 		return
 	}
@@ -63,7 +63,7 @@ func (h *Handlers) ListGitAccounts(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateGitAccount(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -77,7 +77,7 @@ func (h *Handlers) CreateGitAccount(ctx *gin.Context) {
 		return
 	}
 	scope := normalizeGitScope(input.Scope)
-	scope, ownerRef, projectIDs, scopeOK := h.normalizeCredentialScopeWithinParent(ctx, user, scope, input.ProjectIDs, provider.Scope, provider.ProjectIDs, "只有平台管理员可以创建全局 Git 凭据")
+	scope, ownerRef, projectIDs, scopeOK := h.host.NormalizeCredentialScopeWithinParent(ctx, user, scope, input.ProjectIDs, provider.Scope, provider.ProjectIDs, "只有平台管理员可以创建全局 Git 凭据")
 	if !scopeOK {
 		return
 	}
@@ -98,7 +98,7 @@ func (h *Handlers) CreateGitAccount(ctx *gin.Context) {
 		return
 	}
 
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedProvider model.GitProvider
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedProvider, "id = ? and enabled = ?", account.ProviderID, true).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -126,7 +126,7 @@ func (h *Handlers) CreateGitAccount(ctx *gin.Context) {
 		if err := tx.Save(&account).Error; err != nil {
 			return err
 		}
-		return h.replaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, account.ID, sortedProjectIDs(account.ProjectIDs), nil)
+		return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, account.ID, sortedProjectIDs(account.ProjectIDs), nil)
 	})
 	if errors.Is(err, errGitProviderUnavailable) {
 		writeError(ctx, http.StatusNotFound, "git provider not found")
@@ -140,19 +140,19 @@ func (h *Handlers) CreateGitAccount(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "git_account.create", account.ID, true, account.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "git_account.create", account.ID, true, account.Scope, ctx.Request.Context())
 	h.observeGitAccount(ctx.Request.Context(), user, &account)
 	ctx.JSON(http.StatusCreated, gitAccountResponseWithManage(account, true))
 }
 
 func (h *Handlers) UpdateGitAccount(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 
 	var account model.GitAccount
-	if err := h.dbFor(ctx).First(&account, "id = ?", ctx.Param("accountId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&account, "id = ?", ctx.Param("accountId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "git account not found")
 		return
 	}
@@ -169,7 +169,7 @@ func (h *Handlers) UpdateGitAccount(ctx *gin.Context) {
 		return
 	}
 	scope := normalizeGitScope(input.Scope)
-	scope, ownerRef, projectIDs, scopeOK := h.normalizeCredentialScopeWithinParent(ctx, user, scope, input.ProjectIDs, provider.Scope, provider.ProjectIDs, "只有平台管理员可以创建全局 Git 凭据")
+	scope, ownerRef, projectIDs, scopeOK := h.host.NormalizeCredentialScopeWithinParent(ctx, user, scope, input.ProjectIDs, provider.Scope, provider.ProjectIDs, "只有平台管理员可以创建全局 Git 凭据")
 	if !scopeOK {
 		return
 	}
@@ -184,7 +184,7 @@ func (h *Handlers) UpdateGitAccount(ctx *gin.Context) {
 	scopesCSV := strings.Join(normalizeList(input.Scopes, false), ",")
 
 	var updated model.GitAccount
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedProvider model.GitProvider
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedProvider, "id = ? and enabled = ?", providerID, true).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -239,7 +239,7 @@ func (h *Handlers) UpdateGitAccount(ctx *gin.Context) {
 		if err := tx.Save(&locked).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
 			return err
 		}
 		updated = locked
@@ -265,13 +265,13 @@ func (h *Handlers) UpdateGitAccount(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "git_account.update", updated.ID, true, updated.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "git_account.update", updated.ID, true, updated.Scope, ctx.Request.Context())
 	h.observeGitAccount(ctx.Request.Context(), user, &updated)
 	ctx.JSON(http.StatusOK, gitAccountResponseWithManage(updated, true))
 }
 
 func (h *Handlers) attachGitAccountProjects(accounts []model.GitAccount, ctx context.Context) {
-	projectMap := h.scopedResourceProjectIDMap(scopedResourceGitAccount, gitAccountIDs(accounts), ctx)
+	projectMap := h.host.ScopedResourceProjectIDMap(scopedResourceGitAccount, gitAccountIDs(accounts), ctx)
 	for index := range accounts {
 		accounts[index].ProjectIDs = projectMap[accounts[index].ID]
 	}
@@ -356,20 +356,20 @@ func ensureGitAccountScopeCompatibleTx(tx *gorm.DB, account model.GitAccount) er
 }
 
 func (h *Handlers) DeleteGitAccount(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 
 	var account model.GitAccount
-	if err := h.dbFor(ctx).First(&account, "id = ?", ctx.Param("accountId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&account, "id = ?", ctx.Param("accountId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "git account not found")
 		return
 	}
 	if !h.canManageGitAccount(ctx, user, account) {
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.GitAccount
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", account.ID).Error; err != nil {
 			return err
@@ -414,12 +414,12 @@ func (h *Handlers) DeleteGitAccount(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "git_account.delete", account.ID, true, account.Username, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "git_account.delete", account.ID, true, account.Username, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handlers) RefreshGitAccount(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -463,11 +463,11 @@ func (h *Handlers) refreshGitAccountForUser(ctx *gin.Context, user model.User, a
 	})
 	token, err := tokenSource.Token()
 	if err != nil {
-		h.auditWithContext(user.ID, "git_account.refresh", account.ID, false, "git token refresh failed", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "git_account.refresh", account.ID, false, "git token refresh failed", ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusBadRequest, "git.token_refresh_failed", "git token refresh failed")
 		return account, false
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.GitAccount
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", account.ID).Error; err != nil {
 			return err
@@ -511,7 +511,7 @@ func (h *Handlers) refreshGitAccountForUser(ctx *gin.Context, user model.User, a
 		writeErrorCode(ctx, http.StatusBadRequest, "git.token_refresh_failed", "git token refresh failed")
 		return account, false
 	}
-	h.auditWithContext(user.ID, "git_account.refresh", account.ID, true, account.Username, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "git_account.refresh", account.ID, true, account.Username, ctx.Request.Context())
 	now := time.Now().UTC()
 	account.Status = observation.StatusReady
 	account.ObservationCode = "git_account_ready"
@@ -533,7 +533,7 @@ func (h *Handlers) upsertGitAccountFromOAuth(userID string, provider model.GitPr
 		return model.GitAccount{}, fmt.Errorf("git user identity is incomplete")
 	}
 	var account model.GitAccount
-	err := h.dbWithContext(ctx).First(&account, "user_id = ? and provider_id = ? and external_user_id = ?", userID, provider.ID, externalID).Error
+	err := h.host.DBWithContext(ctx).First(&account, "user_id = ? and provider_id = ? and external_user_id = ?", userID, provider.ID, externalID).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
 		return account, err
 	}
@@ -563,16 +563,16 @@ func (h *Handlers) upsertGitAccountFromOAuth(userID string, provider model.GitPr
 		account.ExpiresAt = &token.Expiry
 	}
 	if err == gorm.ErrRecordNotFound {
-		if err := h.dbWithContext(ctx).Create(&account).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Create(&account).Error; err != nil {
 			return account, err
 		}
-		h.auditWithContext(userID, "git_account.oauth_upsert", account.ID, true, provider.ID, ctx)
+		h.host.AuditWithContext(userID, "git_account.oauth_upsert", account.ID, true, provider.ID, ctx)
 		return account, nil
 	}
-	if err := h.dbWithContext(ctx).Save(&account).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Save(&account).Error; err != nil {
 		return account, err
 	}
-	h.auditWithContext(userID, "git_account.oauth_upsert", account.ID, true, provider.ID, ctx)
+	h.host.AuditWithContext(userID, "git_account.oauth_upsert", account.ID, true, provider.ID, ctx)
 	return account, nil
 }
 

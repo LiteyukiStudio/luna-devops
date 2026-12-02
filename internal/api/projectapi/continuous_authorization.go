@@ -90,7 +90,7 @@ func (h *Handler) currentContinuousAuthorizationBinding(ctx *gin.Context, user m
 		}
 		return continuousAuthorizationBindingForAccessToken(user.ID, token), true
 	}
-	session, ok := h.currentSessionFromCookie(ctx)
+	session, ok := h.host.CurrentSessionFromCookie(ctx)
 	if !ok || session.UserID != user.ID {
 		return continuousAuthorizationBinding{}, false
 	}
@@ -209,7 +209,7 @@ func (h *Handler) continuousAuthorizationActive(
 
 func (h *Handler) continuousAuthorizationIdentityState(ctx context.Context, binding continuousAuthorizationBinding) (continuousAuthorizationState, bool) {
 	state := continuousAuthorizationState{}
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	if db == nil {
 		return state, false
 	}
@@ -235,7 +235,7 @@ func (h *Handler) continuousAuthorizationIdentityState(ctx context.Context, bind
 }
 
 func (h *Handler) projectContinuousAuthorizationAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) bool {
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	if db == nil {
 		return false
 	}

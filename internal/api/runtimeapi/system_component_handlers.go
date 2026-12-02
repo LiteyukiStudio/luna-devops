@@ -49,7 +49,7 @@ type systemComponentStatusResponse struct {
 
 func (h *Handlers) ListSystemComponents(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -58,7 +58,7 @@ func (h *Handlers) ListSystemComponents(ctx *gin.Context) {
 		return
 	}
 	var items []model.SystemComponentInstallation
-	query := h.dbFor(ctx).Order("component_id asc, runtime_cluster_id asc")
+	query := h.host.DBFor(ctx).Order("component_id asc, runtime_cluster_id asc")
 	if componentID := strings.TrimSpace(ctx.Query("componentId")); componentID != "" {
 		query = query.Where("component_id = ?", componentID)
 	}
@@ -77,7 +77,7 @@ func (h *Handlers) ListSystemComponents(ctx *gin.Context) {
 }
 
 func (h *Handlers) InstallSystemAppTemplate(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -104,7 +104,7 @@ func (h *Handlers) InstallSystemAppTemplate(ctx *gin.Context) {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", clusterID).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", clusterID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
@@ -134,7 +134,7 @@ func (h *Handlers) InstallSystemAppTemplate(ctx *gin.Context) {
 	componentID := strings.TrimSpace(template.SystemComponent)
 	reportToken := "lyd_probe_" + randomHex(32)
 
-	platformProject, err := h.ensurePlatformSystemProject(user, ctx.Request.Context())
+	platformProject, err := h.host.EnsurePlatformSystemProject(user, ctx.Request.Context())
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
@@ -152,14 +152,14 @@ func (h *Handlers) InstallSystemAppTemplate(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !h.enqueueDeployRun(ctx.Request.Context(), *plan.Release) {
+	if !h.host.EnqueueDeployRun(ctx.Request.Context(), *plan.Release) {
 		message := "平台组件部署任务投递失败"
-		_ = h.dbFor(ctx).Model(&model.Release{}).Where("id = ? and status in ?", plan.Release.ID, model.ReleaseActiveStatuses).Updates(map[string]any{"status": "failed", "failure_code": model.ReleaseFailureDispatchFailed, "message": message}).Error
-		_ = h.dbFor(ctx).Model(&model.SystemComponentInstallation{}).Where("id = ?", plan.Installation.ID).Updates(map[string]any{"status": "failed", "message": message, "last_error": message}).Error
+		_ = h.host.DBFor(ctx).Model(&model.Release{}).Where("id = ? and status in ?", plan.Release.ID, model.ReleaseActiveStatuses).Updates(map[string]any{"status": "failed", "failure_code": model.ReleaseFailureDispatchFailed, "message": message}).Error
+		_ = h.host.DBFor(ctx).Model(&model.SystemComponentInstallation{}).Where("id = ?", plan.Installation.ID).Updates(map[string]any{"status": "failed", "message": message, "last_error": message}).Error
 		writeError(ctx, http.StatusServiceUnavailable, message)
 		return
 	}
-	h.auditWithContext(user.ID, "system_component.install", plan.Installation.ID, true, componentID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "system_component.install", plan.Installation.ID, true, componentID, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, systemComponentInstallResponse{
 		Installation:     plan.Installation,
 		Application:      plan.Application,
@@ -200,7 +200,7 @@ func (h *Handlers) systemComponentApplicationPlan(ctx *gin.Context, user model.U
 		DeleteStatus: "active",
 	}
 	var existingApp model.Application
-	if err := h.dbFor(ctx).First(&existingApp, "project_id = ? and identifier = ?", project.ID, applicationIdentifier).Error; err == nil {
+	if err := h.host.DBFor(ctx).First(&existingApp, "project_id = ? and identifier = ?", project.ID, applicationIdentifier).Error; err == nil {
 		application = existingApp
 		application.Name = applicationName
 		application.Icon = h.host.TemplateApplicationIcon(template)
@@ -264,7 +264,7 @@ func (h *Handlers) systemComponentApplicationPlan(ctx *gin.Context, user model.U
 		CreatedBy:                    user.ID,
 	}
 	var existingTarget model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&existingTarget, "project_id = ? and application_id = ? and (stage = ? or name = ?) and deleted_at is null", project.ID, application.ID, systemStage, defaultTargetName).Error; err == nil {
+	if err := h.host.DBFor(ctx).First(&existingTarget, "project_id = ? and application_id = ? and (stage = ? or name = ?) and deleted_at is null", project.ID, application.ID, systemStage, defaultTargetName).Error; err == nil {
 		target = existingTarget
 		target.ProjectID = project.ID
 		target.ApplicationID = application.ID
@@ -371,7 +371,7 @@ func (h *Handlers) systemComponentApplicationPlan(ctx *gin.Context, user model.U
 }
 
 func (h *Handlers) persistSystemComponentApplicationPlan(plan systemComponentApplicationPlan, ctx context.Context) error {
-	return h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Save(&plan.Application).Error; err != nil {
 			return err
 		}
@@ -451,7 +451,7 @@ func (h *Handlers) systemComponentForBearerToken(token string, componentID strin
 		return model.SystemComponentInstallation{}, false
 	}
 	var installation model.SystemComponentInstallation
-	err := h.dbWithContext(ctx).First(&installation, "component_id = ? and report_token_hash = ?", componentID, hashToken(token)).Error
+	err := h.host.DBWithContext(ctx).First(&installation, "component_id = ? and report_token_hash = ?", componentID, hashToken(token)).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.SystemComponentInstallation{}, false
 	}

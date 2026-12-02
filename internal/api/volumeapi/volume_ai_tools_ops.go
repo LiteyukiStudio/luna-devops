@@ -419,7 +419,7 @@ func (h *Handler) userPrivilegedForVolumeTransfers(tc *aitool.ToolContext, user 
 		return true, nil
 	}
 	sub, rec := newVolumeSubGin(tc)
-	allowed, available := h.projectMemberActionAllowed(sub, projectID, user.ID, authz.ActionVolumeExport)
+	allowed, available := h.host.ProjectMemberActionAllowed(sub, projectID, user.ID, authz.ActionVolumeExport)
 	if !available {
 		return false, abortedVolumeToolError(rec, "project.authorization_unavailable", "project authorization is temporarily unavailable")
 	}
@@ -649,7 +649,7 @@ func (h *Handler) previewCreateVolumeAI(tc *aitool.ToolContext, in aiCreateVolum
 	}
 	if prep.domainPreview.OwnershipMode == model.ProjectVolumeOwnershipManaged {
 		sub, rec := newVolumeSubGin(tc)
-		if !h.ensureBillingAllowsManagedVolumeChange(sub, prep.project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(sub, prep.project.ID) {
 			return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked managed volume creation")
 		}
 	}
@@ -698,7 +698,7 @@ func (h *Handler) execCreateVolumeAI(tc *aitool.ToolContext, in aiCreateVolumeIn
 	}
 	if prep.domainPreview.OwnershipMode == model.ProjectVolumeOwnershipManaged {
 		sub, rec := newVolumeSubGin(tc)
-		if !h.ensureBillingAllowsManagedVolumeChange(sub, prep.project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(sub, prep.project.ID) {
 			return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked managed volume creation")
 		}
 	}
@@ -711,10 +711,10 @@ func (h *Handler) execCreateVolumeAI(tc *aitool.ToolContext, in aiCreateVolumeIn
 
 	result, createErr := h.volumes.CreateProjectVolume(tc.Context(), domainInput)
 	if createErr != nil {
-		h.auditWithContext(prep.user.ID, projectVolumeCreateAuditAction(domainInput), prep.project.ID, false, volumeAuditErrorCode(createErr), tc.Context())
+		h.host.AuditWithContext(prep.user.ID, projectVolumeCreateAuditAction(domainInput), prep.project.ID, false, volumeAuditErrorCode(createErr), tc.Context())
 		return nil, volumeDomainToToolError(createErr)
 	}
-	h.auditWithContext(prep.user.ID, projectVolumeCreateAuditAction(domainInput), result.Volume.ID, true, domainInput.SourceKind, tc.Context())
+	h.host.AuditWithContext(prep.user.ID, projectVolumeCreateAuditAction(domainInput), result.Volume.ID, true, domainInput.SourceKind, tc.Context())
 
 	out, mErr := structToMap(projectVolumeResponseFor(result.Volume))
 	if mErr != nil {
@@ -754,7 +754,7 @@ func (h *Handler) previewUpdateVolumeAI(tc *aitool.ToolContext, in aiUpdateVolum
 	}
 	if in.Capacity != nil {
 		sub, rec := newVolumeSubGin(tc)
-		if !h.ensureBillingAllowsManagedVolumeChange(sub, project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(sub, project.ID) {
 			return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked volume expansion")
 		}
 		normCap, capBytes, valid := parseVolumeCapacity(*in.Capacity)
@@ -821,7 +821,7 @@ func (h *Handler) execUpdateVolumeAI(tc *aitool.ToolContext, in aiUpdateVolumeIn
 	}
 	if in.Capacity != nil {
 		sub, rec := newVolumeSubGin(tc)
-		if !h.ensureBillingAllowsManagedVolumeChange(sub, project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(sub, project.ID) {
 			return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked volume expansion")
 		}
 		normCap, capBytes, valid := parseVolumeCapacity(*in.Capacity)
@@ -834,10 +834,10 @@ func (h *Handler) execUpdateVolumeAI(tc *aitool.ToolContext, in aiUpdateVolumeIn
 
 	item, uErr := h.volumes.UpdateProjectVolume(tc.Context(), project.ID, lock.VolumeID, lock.ExpectedRevision, domainInput)
 	if uErr != nil {
-		h.auditWithContext(user.ID, "project_volume.update", lock.VolumeID, false, volumeAuditErrorCode(uErr), tc.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.update", lock.VolumeID, false, volumeAuditErrorCode(uErr), tc.Context())
 		return nil, volumeDomainToToolError(uErr)
 	}
-	h.auditWithContext(user.ID, "project_volume.update", item.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "project_volume.update", item.ID, true, "", tc.Context())
 	out, mErr := structToMap(projectVolumeResponseFor(item))
 	if mErr != nil {
 		return nil, mErr
@@ -862,7 +862,7 @@ func (h *Handler) validateRetryVolumeForAI(
 	}
 	if !authz.IsPlatformAdmin(user.Role) {
 		sub, rec := newVolumeSubGin(tc)
-		allowed, available := h.projectMemberActionAllowed(sub, project.ID, user.ID, retryAction)
+		allowed, available := h.host.ProjectMemberActionAllowed(sub, project.ID, user.ID, retryAction)
 		if !available {
 			return 0, abortedVolumeToolError(rec, "project.authorization_unavailable", "project authorization is temporarily unavailable")
 		}
@@ -871,7 +871,7 @@ func (h *Handler) validateRetryVolumeForAI(
 		}
 	}
 	sub, rec := newVolumeSubGin(tc)
-	if token, bearer := h.currentAccessTokenFromContext(sub); bearer && !h.accessTokenAllows(token.Scope, string(retryAction)) {
+	if token, bearer := h.host.CurrentAccessTokenFromContext(sub); bearer && !h.host.AccessTokenAllows(token.Scope, string(retryAction)) {
 		return 0, aitool.Forbidden("auth.token.scope_insufficient", fmt.Sprintf("%s scope is required", retryAction))
 	}
 	if expectedRev != nil && *expectedRev != current.Revision {
@@ -879,7 +879,7 @@ func (h *Handler) validateRetryVolumeForAI(
 	}
 	if current.OwnershipMode == model.ProjectVolumeOwnershipManaged &&
 		(current.PendingOperation == volume.OperationProvision || current.PendingOperation == volume.OperationExpand) {
-		if !h.ensureBillingAllowsManagedVolumeChange(sub, project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(sub, project.ID) {
 			return 0, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked volume retry")
 		}
 	}
@@ -935,7 +935,7 @@ func (h *Handler) execRetryVolumeOperationAI(tc *aitool.ToolContext, in aiRetryV
 	}
 	current, err := h.volumes.GetProjectVolume(tc.Context(), project.ID, lock.VolumeID)
 	if err != nil {
-		h.auditWithContext(user.ID, "project_volume.retry", lock.VolumeID, false, volumeAuditErrorCode(err), tc.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.retry", lock.VolumeID, false, volumeAuditErrorCode(err), tc.Context())
 		return nil, volumeDomainToToolError(err)
 	}
 	if _, err := h.validateRetryVolumeForAI(tc, project, user, current, &lock.ExpectedRevision); err != nil {
@@ -943,10 +943,10 @@ func (h *Handler) execRetryVolumeOperationAI(tc *aitool.ToolContext, in aiRetryV
 	}
 	item, rErr := h.volumes.RetryProjectVolumeOperation(tc.Context(), project.ID, lock.VolumeID, user.ID, lock.ExpectedRevision)
 	if rErr != nil {
-		h.auditWithContext(user.ID, "project_volume.retry", current.ID, false, volumeAuditErrorCode(rErr), tc.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.retry", current.ID, false, volumeAuditErrorCode(rErr), tc.Context())
 		return nil, volumeDomainToToolError(rErr)
 	}
-	h.auditWithContext(user.ID, "project_volume.retry", item.ID, true, item.PendingOperation, tc.Context())
+	h.host.AuditWithContext(user.ID, "project_volume.retry", item.ID, true, item.PendingOperation, tc.Context())
 	out, mErr := structToMap(projectVolumeResponseFor(item))
 	if mErr != nil {
 		return nil, mErr
@@ -1055,14 +1055,14 @@ func (h *Handler) execDeleteVolumeAI(tc *aitool.ToolContext, in aiDeleteVolumeIn
 		DataAction:       lock.DataAction,
 	})
 	if delErr != nil {
-		h.auditWithContext(user.ID, "project_volume.delete", lock.VolumeID, false, volumeAuditErrorCode(delErr), tc.Context())
+		h.host.AuditWithContext(user.ID, "project_volume.delete", lock.VolumeID, false, volumeAuditErrorCode(delErr), tc.Context())
 		return nil, volumeDomainToToolError(delErr)
 	}
 	auditAction := "project_volume.delete"
 	if detached {
 		auditAction = "project_volume.detach"
 	}
-	h.auditWithContext(user.ID, auditAction, item.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, auditAction, item.ID, true, "", tc.Context())
 
 	out, mErr := structToMap(projectVolumeResponseFor(item))
 	if mErr != nil {
@@ -1112,7 +1112,7 @@ func (h *Handler) previewCreateVolumeExportAI(tc *aitool.ToolContext, in aiCreat
 		return nil, err
 	}
 	sub, rec := newVolumeSubGin(tc)
-	if !h.ensureBillingAllowsDeployChange(sub, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(sub, project.ID) {
 		return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked volume export")
 	}
 	if !h.volumeTransferEnabled || h.volumeContent == nil {
@@ -1147,7 +1147,7 @@ func (h *Handler) execCreateVolumeExportAI(tc *aitool.ToolContext, in aiCreateVo
 		return nil, err
 	}
 	sub, rec := newVolumeSubGin(tc)
-	if !h.ensureBillingAllowsDeployChange(sub, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(sub, project.ID) {
 		return nil, abortedVolumeToolError(rec, "billing.insufficient_balance", "billing check blocked volume export")
 	}
 	if !h.volumeTransferEnabled || h.volumeContent == nil {
@@ -1170,10 +1170,10 @@ func (h *Handler) execCreateVolumeExportAI(tc *aitool.ToolContext, in aiCreateVo
 		Consistency: consistency,
 	}, idemKey)
 	if expErr != nil {
-		h.auditWithContext(user.ID, "volume_transfer.export_start", vol.ID, false, volumeAuditErrorCode(expErr), tc.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.export_start", vol.ID, false, volumeAuditErrorCode(expErr), tc.Context())
 		return nil, volumeDomainToToolError(expErr)
 	}
-	h.auditWithContext(user.ID, "volume_transfer.export_start", transfer.ID, true, transfer.Format, tc.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.export_start", transfer.ID, true, transfer.Format, tc.Context())
 
 	resp := volumeTransferResponseFor(transfer, true, h.volumeTransferMaxBytes)
 	out, mErr := structToMap(resp)
@@ -1191,7 +1191,7 @@ func (h *Handler) authorizeCancelTransferAI(tc *aitool.ToolContext, user model.U
 	}
 	if !authz.IsPlatformAdmin(user.Role) {
 		sub, rec := newVolumeSubGin(tc)
-		allowed, available := h.projectMemberActionAllowed(sub, project.ID, user.ID, authz.ActionVolumeExport)
+		allowed, available := h.host.ProjectMemberActionAllowed(sub, project.ID, user.ID, authz.ActionVolumeExport)
 		if !available {
 			return abortedVolumeToolError(rec, "project.authorization_unavailable", "project authorization is temporarily unavailable")
 		}
@@ -1200,7 +1200,7 @@ func (h *Handler) authorizeCancelTransferAI(tc *aitool.ToolContext, user model.U
 		}
 	}
 	sub, _ := newVolumeSubGin(tc)
-	if token, bearer := h.currentAccessTokenFromContext(sub); bearer && !h.accessTokenAllows(token.Scope, string(authz.ActionVolumeDelete)) {
+	if token, bearer := h.host.CurrentAccessTokenFromContext(sub); bearer && !h.host.AccessTokenAllows(token.Scope, string(authz.ActionVolumeDelete)) {
 		return aitool.Forbidden("auth.token.scope_insufficient", "volume:delete scope is required to cancel another user's transfer")
 	}
 	return nil
@@ -1267,10 +1267,10 @@ func (h *Handler) execCancelVolumeTransferAI(tc *aitool.ToolContext, in aiCancel
 		var cErr error
 		cancelled, cErr = h.volumes.TransitionVolumeTransfer(tc.Context(), project.ID, transfer.ID, model.VolumeTransferStateCancelled, "", "")
 		if cErr != nil {
-			h.auditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, false, volumeAuditErrorCode(cErr), tc.Context())
+			h.host.AuditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, false, volumeAuditErrorCode(cErr), tc.Context())
 			return nil, volumeDomainToToolError(cErr)
 		}
-		h.auditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, true, transfer.Direction, tc.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, true, transfer.Direction, tc.Context())
 	}
 	resp := volumeTransferResponseFor(cancelled, true, h.volumeTransferMaxBytes)
 	out, mErr := structToMap(resp)

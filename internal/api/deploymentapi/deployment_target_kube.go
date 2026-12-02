@@ -11,7 +11,7 @@ import (
 )
 
 func (h *Handlers) kubernetesClientForDeploymentTarget(ctx *gin.Context, project model.Project, target model.DeploymentTarget, errorMessage string) (*kubeprovider.Client, string, bool) {
-	managerCluster, ok := h.runtimeClusterForDeploymentTarget(ctx, target)
+	managerCluster, ok := h.host.RuntimeClusterForDeploymentTarget(ctx, target)
 	if !ok {
 		return nil, "", false
 	}
@@ -32,7 +32,7 @@ func (h *Handlers) kubernetesClientForDeploymentTarget(ctx *gin.Context, project
 // observation dependency without writing an HTTP response. Callers can return
 // a stable unavailable observation instead of failing the whole resource API.
 func (h *Handlers) kubernetesClientForDeploymentTargetObservation(project model.Project, target model.DeploymentTarget, ctx context.Context) (*kubeprovider.Client, string, string) {
-	cluster, err := h.runtimeClusterForDeploymentTargetValue(target, ctx)
+	cluster, err := h.host.RuntimeClusterForDeploymentTargetValue(target, ctx)
 	if err != nil {
 		return nil, "", "runtime_cluster_not_found"
 	}

@@ -29,7 +29,7 @@ func (h *Handler) CreateBillingOwnerTransferRequest(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	request, err := (projectservice.BillingOwnerTransferService{DB: h.dbFor(ctx)}).Request(
+	request, err := (projectservice.BillingOwnerTransferService{DB: h.host.DBFor(ctx)}).Request(
 		ctx.Request.Context(), user.ID, project.ID, input.RecipientUserID,
 	)
 	if err != nil {
@@ -41,13 +41,13 @@ func (h *Handler) CreateBillingOwnerTransferRequest(ctx *gin.Context) {
 }
 
 func (h *Handler) decideInboxAction(ctx context.Context, user model.User, requestID, decision string, expectedVersion int64) error {
-	request, err := inbox.NewService(h.dbWithContext(ctx)).GetActionRequest(ctx, user.ID, requestID)
+	request, err := inbox.NewService(h.host.DBWithContext(ctx)).GetActionRequest(ctx, user.ID, requestID)
 	if err != nil {
 		return err
 	}
 	switch strings.TrimSpace(request.Type) {
 	case projectservice.BillingOwnerTransferRequestType:
-		_, err = (projectservice.BillingOwnerTransferService{DB: h.dbWithContext(ctx)}).Decide(ctx, user.ID, request.ID, decision, expectedVersion)
+		_, err = (projectservice.BillingOwnerTransferService{DB: h.host.DBWithContext(ctx)}).Decide(ctx, user.ID, request.ID, decision, expectedVersion)
 		return err
 	default:
 		return errors.New("unsupported inbox action request type")

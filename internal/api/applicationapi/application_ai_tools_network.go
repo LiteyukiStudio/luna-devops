@@ -949,11 +949,11 @@ func (h *Handler) registerNetworkTopologyAndBindingAITools(reg *aitool.Registry)
 				if bindingID != "" {
 					auditResource = bindingID
 				}
-				h.auditWithContext(user.ID, auditAction, auditResource, false, dependencyAuditMessage(err), tc.Context())
+				h.host.AuditWithContext(user.ID, auditAction, auditResource, false, dependencyAuditMessage(err), tc.Context())
 				return nil, mapDependencyErr(err)
 			}
 
-			h.auditWithContext(user.ID, auditAction, binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
+			h.host.AuditWithContext(user.ID, auditAction, binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
 			h.emitServiceBindingEvent(tc.Context(), user, project, binding, eventStatus, notification.SeverityInfo)
 			h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), project.ID)
 
@@ -1061,10 +1061,10 @@ func (h *Handler) registerNetworkTopologyAndBindingAITools(reg *aitool.Registry)
 
 			binding, err := h.dependencyService(tc.Context()).DeleteServiceBinding(tc.Context(), project.ID, bindingID)
 			if err != nil {
-				h.auditWithContext(user.ID, "service_binding.delete", bindingID, false, dependencyAuditMessage(err), tc.Context())
+				h.host.AuditWithContext(user.ID, "service_binding.delete", bindingID, false, dependencyAuditMessage(err), tc.Context())
 				return nil, mapDependencyErr(err)
 			}
-			h.auditWithContext(user.ID, "service_binding.delete", binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
+			h.host.AuditWithContext(user.ID, "service_binding.delete", binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
 			h.emitServiceBindingEvent(tc.Context(), user, project, binding, "deleted", notification.SeverityInfo)
 			h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), project.ID)
 
@@ -1190,10 +1190,10 @@ func (h *Handler) registerNetworkTopologyAndBindingAITools(reg *aitool.Registry)
 				}
 				edge, createErr := svc.CreateTopologyEdge(tc.Context(), project.ID, user.ID, edgeInput)
 				if createErr != nil {
-					h.auditWithContext(user.ID, "project_topology_edge.create", project.ID, false, dependencyAuditMessage(createErr), tc.Context())
+					h.host.AuditWithContext(user.ID, "project_topology_edge.create", project.ID, false, dependencyAuditMessage(createErr), tc.Context())
 					return model.ProjectTopologyEdge{}, mapDependencyErr(createErr)
 				}
-				h.auditWithContext(user.ID, "project_topology_edge.create", edge.ID, true, edge.RelationType, tc.Context())
+				h.host.AuditWithContext(user.ID, "project_topology_edge.create", edge.ID, true, edge.RelationType, tc.Context())
 				return edge, nil
 			}
 
@@ -1299,10 +1299,10 @@ func (h *Handler) registerNetworkTopologyAndBindingAITools(reg *aitool.Registry)
 			}
 			edge, updateErr := svc.UpdateTopologyEdge(tc.Context(), project.ID, edgeID, edgeInput)
 			if updateErr != nil {
-				h.auditWithContext(user.ID, "project_topology_edge.update", edgeID, false, dependencyAuditMessage(updateErr), tc.Context())
+				h.host.AuditWithContext(user.ID, "project_topology_edge.update", edgeID, false, dependencyAuditMessage(updateErr), tc.Context())
 				return model.ProjectTopologyEdge{}, mapDependencyErr(updateErr)
 			}
-			h.auditWithContext(user.ID, "project_topology_edge.update", edge.ID, true, edge.RelationType, tc.Context())
+			h.host.AuditWithContext(user.ID, "project_topology_edge.update", edge.ID, true, edge.RelationType, tc.Context())
 			return edge, nil
 		},
 	})
@@ -1385,10 +1385,10 @@ func (h *Handler) registerNetworkTopologyAndBindingAITools(reg *aitool.Registry)
 
 			edge, err := h.dependencyService(tc.Context()).DeleteTopologyEdge(tc.Context(), project.ID, edgeID)
 			if err != nil {
-				h.auditWithContext(user.ID, "project_topology_edge.delete", edgeID, false, dependencyAuditMessage(err), tc.Context())
+				h.host.AuditWithContext(user.ID, "project_topology_edge.delete", edgeID, false, dependencyAuditMessage(err), tc.Context())
 				return nil, mapDependencyErr(err)
 			}
-			h.auditWithContext(user.ID, "project_topology_edge.delete", edge.ID, true, edge.RelationType, tc.Context())
+			h.host.AuditWithContext(user.ID, "project_topology_edge.delete", edge.ID, true, edge.RelationType, tc.Context())
 
 			return map[string]any{
 				"id":        edge.ID,

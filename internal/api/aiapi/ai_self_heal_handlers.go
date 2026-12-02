@@ -406,7 +406,7 @@ func (h *Handler) PreviewInboxSelfHealAction(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "inbox.request_id_required", "requestId is required")
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	reqRow, err := inbox.NewService(db).GetActionRequest(ctx.Request.Context(), user.ID, requestID)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusNotFound, "inbox.not_found", "inbox action request was not found")
@@ -613,7 +613,7 @@ func (h *Handler) DecideRuntimeSelfHealInboxAction(
 		if res.RowsAffected == 0 {
 			return nil, inbox.ErrActionRequestStale
 		}
-		h.auditWithContext(user.ID, "inbox.self_heal.reject", reqRow.ProjectID, true, reqRow.ID, ctx)
+		h.host.AuditWithContext(user.ID, "inbox.self_heal.reject", reqRow.ProjectID, true, reqRow.ID, ctx)
 		return []string{user.ID}, nil
 	}
 	if decision != "accept" {
@@ -885,7 +885,7 @@ func (h *Handler) DecideRuntimeSelfHealInboxAction(
 		verifiedLockedPayload,
 	)
 	_, execErr := tool.Execute(execTC, effectiveArgs)
-	h.auditWithContext(
+	h.host.AuditWithContext(
 		user.ID,
 		"inbox.self_heal.execute."+tool.Catalog.OperationID,
 		project.ID,
@@ -976,7 +976,7 @@ func (h *Handler) ExecuteAutoHealInternal(ctx *gin.Context) {
 		return
 	}
 
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	var liveCfg model.ProjectAIAutomationConfig
 	if err := db.First(&liveCfg, "project_id = ?", projectID).Error; err != nil || !liveCfg.RuntimeDiagnosisEnabled {
 		writeErrorCode(ctx, http.StatusForbidden, "ai.self_heal_not_permitted", "project runtime AI self-healing is disabled")
@@ -1238,7 +1238,7 @@ func (h *Handler) ExecuteAutoHealInternal(ctx *gin.Context) {
 		verifiedPayload,
 	)
 	out, execErr := tool.Execute(execTC, effectiveArgs)
-	h.auditWithContext(
+	h.host.AuditWithContext(
 		user.ID,
 		"ai.self_heal.auto_execute."+tool.Catalog.OperationID,
 		projectID,

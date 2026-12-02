@@ -13,14 +13,14 @@ type buildTemplatePreviewInput struct {
 }
 
 func (h *Handlers) ListBuildTemplates(ctx *gin.Context) {
-	if _, ok := h.currentUser(ctx); !ok {
+	if _, ok := h.host.CurrentUser(ctx); !ok {
 		return
 	}
 	ctx.JSON(http.StatusOK, buildtemplate.List())
 }
 
 func (h *Handlers) PreviewBuildTemplate(ctx *gin.Context) {
-	if _, ok := h.currentUser(ctx); !ok {
+	if _, ok := h.host.CurrentUser(ctx); !ok {
 		return
 	}
 	var input buildTemplatePreviewInput

@@ -11,7 +11,6 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
-	projectservice "github.com/LiteyukiStudio/devops/internal/project"
 	gitprovider "github.com/LiteyukiStudio/devops/internal/provider/git"
 	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/LiteyukiStudio/devops/internal/security"
@@ -82,72 +81,6 @@ func New(host Host) *Handler {
 	}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB { return h.host.DBFor(ctx) }
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentUser(ctx)
-}
-func (h *Handler) requirePlatformAdmin(ctx *gin.Context) bool {
-	return h.host.RequirePlatformAdmin(ctx)
-}
-func (h *Handler) resolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool) {
-	return h.host.ResolveListVisibility(ctx, user)
-}
-func (h *Handler) applyScopedResourceListVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool) {
-	return h.host.ApplyScopedResourceListVisibility(ctx, query, resourceType, user, projectID, visibility)
-}
-func (h *Handler) applyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB {
-	return h.host.ApplyScopedResourceVisibilityForProject(query, resourceType, user, projectID, ctx)
-}
-func (h *Handler) findProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool) {
-	return h.host.FindProjectForCurrentUserByID(ctx, projectID)
-}
-func (h *Handler) authorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProjectByID(ctx, projectID, action)
-}
-func (h *Handler) authorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProjectRef(ctx, projectRef, action)
-}
-func (h *Handler) normalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, scope, ownerRef string, projectIDs []string, globalError string) (string, string, []string, bool) {
-	return h.host.NormalizeScopedOwnerWithProjects(ctx, user, scope, ownerRef, projectIDs, globalError)
-}
-func (h *Handler) normalizeCredentialScopeWithinParent(ctx *gin.Context, user model.User, scope string, projectIDs []string, parentScope string, parentProjectIDs []string, globalError string) (string, string, []string, bool) {
-	return h.host.NormalizeCredentialScopeWithinParent(ctx, user, scope, projectIDs, parentScope, parentProjectIDs, globalError)
-}
-func (h *Handler) canManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, resourceType, resourceID, errorMessage string) bool {
-	return h.host.CanManageScopedResourceByID(ctx, user, scope, ownerRef, resourceType, resourceID, errorMessage)
-}
-func (h *Handler) canInspectScopedResourceConfigByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) (bool, error) {
-	return h.host.CanInspectScopedResourceConfigByID(user, scope, ownerRef, resourceType, resourceID, ctx)
-}
-func (h *Handler) canUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool {
-	return h.host.CanUseScopedResourceByID(user, scope, ownerRef, resourceType, resourceID, ctx)
-}
-func (h *Handler) replaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, defaultProjectIDs []string) error {
-	return h.host.ReplaceScopedResourceProjectBindings(tx, resourceType, resourceID, projectIDs, defaultProjectIDs)
-}
-func (h *Handler) scopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string {
-	return h.host.ScopedResourceProjectIDs(resourceType, resourceID, ctx)
-}
-func (h *Handler) scopedResourceProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string {
-	return h.host.ScopedResourceProjectIDMap(resourceType, resourceIDs, ctx)
-}
-func (h *Handler) authorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProject(ctx, action)
-}
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-func (h *Handler) debugLog(format string, args ...any) { h.host.DebugLog(format, args...) }
-func (h *Handler) egressPolicyForUser(user model.User, ctx context.Context) security.EgressPolicy {
-	return h.host.EgressPolicyForUser(user, ctx)
-}
-func (h *Handler) egressContextForUser(ctx context.Context, user model.User, timeout time.Duration) context.Context {
-	return h.host.EgressContextForUser(ctx, user, timeout)
-}
-
 // egressUserForProvider elevates private-network egress for GitProvider records
 // because all GitProvider records (regardless of global/project/user scope) can
 // only be created and edited by Platform Administrators. Redirect and same-origin
@@ -159,7 +92,7 @@ func egressUserForProvider(user model.User, provider model.GitProvider) model.Us
 	return user
 }
 func (h *Handler) egressPolicyForProvider(user model.User, provider model.GitProvider, ctx context.Context) security.EgressPolicy {
-	return h.egressPolicyForUser(egressUserForProvider(user, provider), ctx)
+	return h.host.EgressPolicyForUser(egressUserForProvider(user, provider), ctx)
 }
 func (h *Handler) egressContextForProvider(ctx context.Context, user model.User, provider model.GitProvider, timeout time.Duration) context.Context {
 	policy := h.egressPolicyForProvider(user, provider, ctx)
@@ -192,12 +125,6 @@ func (h *Handler) canManageScopedResourceWithProjects(ctx context.Context, user 
 	default:
 		return false, nil
 	}
-}
-func (h *Handler) prepareBuildRunRequest(user model.User, run *model.BuildRun, ctx context.Context) error {
-	return h.host.PrepareBuildRunRequest(user, run, ctx)
-}
-func (h *Handler) queueBuildRun(ctx context.Context, user model.User, run model.BuildRun) (model.BuildRun, error) {
-	return h.host.QueueBuildRun(ctx, user, run)
 }
 
 type paginationParams = transportapi.PaginationParams

@@ -22,7 +22,7 @@ func (h *Handlers) requireRuntimeTerminalAuthorization(ctx *gin.Context, user mo
 	binding, ok := h.currentInteractiveAuthorizationBinding(ctx, user)
 	if !ok {
 		if requestUsesBearerToken(ctx) {
-			h.auditWithContext(user.ID, "runtime_terminal.session_required", "runtime_terminal", false, "bearer tokens cannot authorize a terminal", ctx.Request.Context())
+			h.host.AuditWithContext(user.ID, "runtime_terminal.session_required", "runtime_terminal", false, "bearer tokens cannot authorize a terminal", ctx.Request.Context())
 			writeErrorCode(ctx, http.StatusForbidden, "runtime.terminal_session_required", "访问令牌不能用于交互式终端，请使用浏览器会话登录")
 		} else {
 			writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.session.expired")
@@ -53,7 +53,7 @@ func (h *Handlers) currentInteractiveAuthorizationBinding(ctx *gin.Context, user
 	if !ok {
 		return runtimeTerminalAuthorizationBinding{}, false
 	}
-	session, sessionOK := h.currentSessionFromCookie(ctx)
+	session, sessionOK := h.host.CurrentSessionFromCookie(ctx)
 	if !sessionOK || session.UserID != user.ID || session.ID != subject {
 		return runtimeTerminalAuthorizationBinding{}, false
 	}
@@ -68,7 +68,7 @@ func (h *Handlers) currentInteractiveSubject(ctx *gin.Context, user model.User) 
 	if requestUsesBearerToken(ctx) {
 		return "", false
 	}
-	session, ok := h.currentSessionFromCookie(ctx)
+	session, ok := h.host.CurrentSessionFromCookie(ctx)
 	if !ok || session.UserID != user.ID {
 		return "", false
 	}
@@ -92,7 +92,7 @@ type releaseRuntimeTerminalAuthorizationReference struct {
 }
 
 func (h *Handlers) releaseRuntimeTerminalAuthorizationAllowed(ctx context.Context, user model.User, reference releaseRuntimeTerminalAuthorizationReference) bool {
-	db := h.dbWithContext(ctx).WithContext(ctx)
+	db := h.host.DBWithContext(ctx).WithContext(ctx)
 	var release model.Release
 	if err := db.First(&release, "id = ? and project_id = ? and application_id = ? and deployment_target_id = ?", reference.ReleaseID, reference.ProjectID, reference.ApplicationID, reference.DeploymentTargetID).Error; err != nil {
 		return false
@@ -119,7 +119,7 @@ type deploymentTargetRuntimeTerminalAuthorizationReference struct {
 }
 
 func (h *Handlers) deploymentTargetRuntimeTerminalAuthorizationAllowed(ctx context.Context, user model.User, reference deploymentTargetRuntimeTerminalAuthorizationReference) bool {
-	return h.deploymentTargetRuntimeTerminalAuthorizationAllowedWithDB(ctx, h.dbWithContext(ctx).WithContext(ctx), user, reference)
+	return h.deploymentTargetRuntimeTerminalAuthorizationAllowedWithDB(ctx, h.host.DBWithContext(ctx).WithContext(ctx), user, reference)
 }
 
 func (h *Handlers) deploymentTargetRuntimeTerminalAuthorizationAllowedWithDB(ctx context.Context, db *gorm.DB, user model.User, reference deploymentTargetRuntimeTerminalAuthorizationReference) bool {
@@ -127,7 +127,7 @@ func (h *Handlers) deploymentTargetRuntimeTerminalAuthorizationAllowedWithDB(ctx
 	if err := db.First(&project, "id = ?", reference.ProjectID).Error; err != nil || !resourceCanMutateDuringDelete(project.DeleteStatus) {
 		return false
 	}
-	if _, err := h.projectAuthorizer(ctx).AuthorizeProject(ctx, authz.ProjectSubject{
+	if _, err := h.host.ProjectAuthorizer(ctx).AuthorizeProject(ctx, authz.ProjectSubject{
 		UserID: user.ID, PlatformRole: user.Role,
 	}, reference.ProjectID, authz.ActionDeploymentExec); err != nil {
 		return false
@@ -177,7 +177,7 @@ func (h *Handlers) runtimeClusterPodTerminalAuthorizationAllowed(ctx context.Con
 		return false
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbWithContext(ctx)).First(&cluster, "id = ?", reference.ClusterID).Error; err != nil || cluster.KubeconfigRef != reference.ClusterKubeconfig {
+	if err := runtimecluster.ActiveScope(h.host.DBWithContext(ctx)).First(&cluster, "id = ?", reference.ClusterID).Error; err != nil || cluster.KubeconfigRef != reference.ClusterKubeconfig {
 		return false
 	}
 	resourceCtx, cancel := context.WithTimeout(ctx, runtimeTerminalResourceCheckTimeout)
@@ -204,7 +204,7 @@ func (h *Handlers) runtimeClusterPodWebConsoleAllowed(ctx context.Context, snaps
 	if projectID == "" {
 		return targetID == ""
 	}
-	db := h.dbWithContext(ctx).WithContext(ctx)
+	db := h.host.DBWithContext(ctx).WithContext(ctx)
 	var project model.Project
 	if err := db.First(&project, "id = ?", projectID).Error; err != nil || !resourceCanMutateDuringDelete(project.DeleteStatus) || !project.WebConsoleEnabled {
 		return false

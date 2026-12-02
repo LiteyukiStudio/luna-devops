@@ -137,7 +137,7 @@ func (h *Handler) attachAIModelSnapshot(ctx *gin.Context, userID string, body []
 		writeErrorCode(ctx, http.StatusBadRequest, "ai.model_required", "AI model is required")
 		return nil, false
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	if db == nil {
 		return body, true
 	}
@@ -180,7 +180,7 @@ func (h *Handler) aiActorFromSession(ctx *gin.Context) (aiagent.ActorContext, st
 		return aiagent.ActorContext{}, "", false
 	}
 	var user model.User
-	if h.dbFor(ctx) == nil || h.dbFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error != nil {
+	if h.host.DBFor(ctx) == nil || h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error != nil {
 		writeErrorCode(ctx, http.StatusUnauthorized, "auth.session.expired", "the browser session is invalid")
 		return aiagent.ActorContext{}, "", false
 	}
@@ -194,7 +194,7 @@ func (h *Handler) aiAccessAllowed(role string) bool {
 	if !h.host.ConfigAvailable() {
 		return false
 	}
-	mode := strings.TrimSpace(h.configValues([]string{aiAccessModeConfigKey})[aiAccessModeConfigKey])
+	mode := strings.TrimSpace(h.host.ConfigValues([]string{aiAccessModeConfigKey})[aiAccessModeConfigKey])
 	switch mode {
 	case "all_authenticated":
 		return authz.IsPlatformRole(role)
@@ -257,7 +257,7 @@ func (h *Handler) aiAssistantEnabled() bool {
 	if !h.host.AIDeploymentEnabled() || !h.host.ConfigAvailable() {
 		return false
 	}
-	return strings.EqualFold(strings.TrimSpace(h.configValues([]string{aiAssistantEnabledConfigKey})[aiAssistantEnabledConfigKey]), "true")
+	return strings.EqualFold(strings.TrimSpace(h.host.ConfigValues([]string{aiAssistantEnabledConfigKey})[aiAssistantEnabledConfigKey]), "true")
 }
 
 func (h *Handler) copyAIResponse(ctx *gin.Context, response *aiagent.Response, fallbackStatus int, errorCode string) {
@@ -453,7 +453,7 @@ func validateEnabledAIModel(h *Handler, ctx *gin.Context, modelID string) bool {
 		writeErrorCode(ctx, http.StatusBadRequest, "ai.model_required", "AI model is required")
 		return false
 	}
-	if db := h.dbFor(ctx); db != nil {
+	if db := h.host.DBFor(ctx); db != nil {
 		var selected model.AIModel
 		if db.Where("id = ? AND enabled = ?", modelID, true).First(&selected).Error != nil {
 			writeErrorCode(ctx, http.StatusConflict, "ai.model_not_available", "selected AI model is unavailable")

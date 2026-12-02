@@ -16,18 +16,18 @@ func (h *Handlers) enqueueAutoDeploymentsForBuildRun(ctx context.Context, run mo
 		return
 	}
 	var application model.Application
-	if err := h.dbWithContext(ctx).First(&application, "id = ? and project_id = ?", run.ApplicationID, run.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&application, "id = ? and project_id = ?", run.ApplicationID, run.ProjectID).Error; err != nil {
 		return
 	}
 	if !applicationCanMutate(application) {
 		return
 	}
 	var project model.Project
-	if err := h.dbWithContext(ctx).Select("id", "delete_status").First(&project, "id = ?", run.ProjectID).Error; err != nil || !model.DeleteStatusActive(project.DeleteStatus) {
+	if err := h.host.DBWithContext(ctx).Select("id", "delete_status").First(&project, "id = ?", run.ProjectID).Error; err != nil || !model.DeleteStatusActive(project.DeleteStatus) {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbWithContext(ctx).First(
+	if err := h.host.DBWithContext(ctx).First(
 		&target,
 		"id = ? and project_id = ? and application_id = ? and enabled = ? and auto_deploy = ? and require_approval = ? and delete_status in ?",
 		run.DeploymentTargetID,
@@ -48,13 +48,13 @@ func (h *Handlers) enqueueAutoDeploymentsForBuildRun(ctx context.Context, run mo
 		return
 	}
 	if !h.enqueueDeployRun(ctx, release) {
-		_ = markReleaseDispatchFailed(h.dbWithContext(ctx), release)
+		_ = markReleaseDispatchFailed(h.host.DBWithContext(ctx), release)
 	}
 }
 
 func (h *Handlers) createAutoDeployRelease(ctx context.Context, run model.BuildRun, target model.DeploymentTarget) (model.Release, bool) {
 	release := model.Release{}
-	err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existing model.Release
 		err := tx.First(&existing, "project_id = ? and application_id = ? and deployment_target_id = ? and build_run_id = ?", run.ProjectID, run.ApplicationID, target.ID, run.ID).Error
 		if err == nil {

@@ -139,7 +139,7 @@ func (h *Handler) authorizeAIVolumeProject(tc *aitool.ToolContext, projectRef st
 		return model.User{}, model.Project{}, aitool.BadRequest("project.required", "project is required")
 	}
 	sub, rec := newVolumeSubGin(tc)
-	user, project, ok := h.authorizeProjectRef(sub, projectRef, action)
+	user, project, ok := h.host.AuthorizeProjectRef(sub, projectRef, action)
 	if !ok {
 		return model.User{}, model.Project{}, abortedVolumeToolError(rec, "project.forbidden", "project authorization failed")
 	}
@@ -154,12 +154,12 @@ func (h *Handler) resolveClusterForProjectVolumeAI(tc *aitool.ToolContext, user 
 	if clusterRef == "" {
 		return model.RuntimeCluster{}, aitool.BadRequest(volume.CodeInvalidInput, "cluster is required")
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	if db != nil {
 		var byID model.RuntimeCluster
 		if err := runtimecluster.ActiveScope(db).First(&byID, "id = ?", clusterRef).Error; err == nil {
 			sub, rec := newVolumeSubGin(tc)
-			cluster, usable := h.runtimeClusterForProjectUse(sub, user, projectID, byID.ID)
+			cluster, usable := h.host.RuntimeClusterForProjectUse(sub, user, projectID, byID.ID)
 			if !usable {
 				return model.RuntimeCluster{}, abortedVolumeToolError(rec, "runtime_cluster.forbidden", "runtime cluster is not usable for this project")
 			}
@@ -168,7 +168,7 @@ func (h *Handler) resolveClusterForProjectVolumeAI(tc *aitool.ToolContext, user 
 			return model.RuntimeCluster{}, aitool.NewError(http.StatusInternalServerError, "database.query_failed", err.Error())
 		}
 
-		query := h.applyScopedResourceVisibilityForProject(
+		query := h.host.ApplyScopedResourceVisibilityForProject(
 			runtimecluster.ActiveScope(db).Model(&model.RuntimeCluster{}),
 			scopedResourceRuntimeCluster,
 			user,
@@ -191,7 +191,7 @@ func (h *Handler) resolveClusterForProjectVolumeAI(tc *aitool.ToolContext, user 
 			return model.RuntimeCluster{}, err
 		}
 		sub, rec := newVolumeSubGin(tc)
-		cluster, usable := h.runtimeClusterForProjectUse(sub, user, projectID, matched.ID)
+		cluster, usable := h.host.RuntimeClusterForProjectUse(sub, user, projectID, matched.ID)
 		if !usable {
 			return model.RuntimeCluster{}, abortedVolumeToolError(rec, "runtime_cluster.forbidden", "runtime cluster is not usable for this project")
 		}
@@ -199,7 +199,7 @@ func (h *Handler) resolveClusterForProjectVolumeAI(tc *aitool.ToolContext, user 
 	}
 
 	sub, rec := newVolumeSubGin(tc)
-	cluster, usable := h.runtimeClusterForProjectUse(sub, user, projectID, clusterRef)
+	cluster, usable := h.host.RuntimeClusterForProjectUse(sub, user, projectID, clusterRef)
 	if !usable {
 		return model.RuntimeCluster{}, abortedVolumeToolError(rec, "runtime_cluster.forbidden", "runtime cluster is not usable for this project")
 	}
@@ -221,7 +221,7 @@ func (h *Handler) resolveProjectVolumeForAI(tc *aitool.ToolContext, projectID, v
 	}
 
 	var candidates []model.ProjectVolume
-	if db := h.dbWithContext(tc.Context()); db != nil {
+	if db := h.host.DBWithContext(tc.Context()); db != nil {
 		if err := db.Where("project_id = ?", projectID).Order("created_at asc").Find(&candidates).Error; err != nil {
 			return model.ProjectVolume{}, aitool.NewError(http.StatusInternalServerError, "database.query_failed", err.Error())
 		}

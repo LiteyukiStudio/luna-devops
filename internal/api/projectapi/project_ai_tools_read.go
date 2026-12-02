@@ -209,7 +209,7 @@ func (h *Handler) aiWorkspaceListProjects(tc *aitool.ToolContext, in workspaceLi
 		}
 		visibility = resolvedVis
 		if platformAdmin {
-			if _, sysErr := h.ensurePlatformSystemProject(user, tc.Context()); sysErr != nil {
+			if _, sysErr := h.host.EnsurePlatformSystemProject(user, tc.Context()); sysErr != nil {
 				return nil, aitool.NewError(http.StatusInternalServerError, "project.system_project_failed", sysErr.Error())
 			}
 		}

@@ -13,11 +13,11 @@ import (
 )
 
 func (h *Handler) ListContainerImages(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
@@ -26,15 +26,15 @@ func (h *Handler) ListContainerImages(ctx *gin.Context) {
 		"createdAt": "created_at", "repository": "repository", "tag": "tag", "sourceType": "source_type",
 		"scanStatus": "scan_status", "sourceCommit": "source_commit",
 	}, "createdAt")
-	query := h.dbFor(ctx)
+	query := h.host.DBFor(ctx)
 	if projectID := strings.TrimSpace(ctx.Query("projectId")); projectID != "" {
-		if _, ok := h.findProjectForCurrentUserByID(ctx, projectID); !ok {
+		if _, ok := h.host.FindProjectForCurrentUserByID(ctx, projectID); !ok {
 			return
 		}
 		query = query.Where("project_id = ?", projectID)
 	} else if visibility == projectservice.ListVisibilityAll {
 		query = query.Where("created_by = ? or project_id <> ''", user.ID)
-	} else if projectIDs := h.projectIDsForUser(ctx.Request.Context(), user.ID); len(projectIDs) > 0 {
+	} else if projectIDs := h.host.ProjectIDsForUser(ctx.Request.Context(), user.ID); len(projectIDs) > 0 {
 		query = query.Where("((project_id = '' and created_by = ?) or project_id in ?)", user.ID, projectIDs)
 	} else {
 		query = query.Where("project_id = '' and created_by = ?", user.ID)
@@ -66,7 +66,7 @@ func containerImagePageQuery(query *gorm.DB, pagination paginationParams) *gorm.
 }
 
 func (h *Handler) CreateContainerImage(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -81,10 +81,10 @@ func (h *Handler) CreateContainerImage(ctx *gin.Context) {
 	}
 	projectID := strings.TrimSpace(input.ProjectID)
 	if projectID != "" {
-		if _, _, ok := h.authorizeProjectByID(ctx, projectID, authz.ActionImageWrite); !ok {
+		if _, _, ok := h.host.AuthorizeProjectByID(ctx, projectID, authz.ActionImageWrite); !ok {
 			return
 		}
-		if !h.registryUsableInProject(h.dbFor(ctx), user, registry, projectID, ctx.Request.Context()) {
+		if !h.registryUsableInProject(h.host.DBFor(ctx), user, registry, projectID, ctx.Request.Context()) {
 			writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该镜像站")
 			return
 		}
@@ -113,7 +113,7 @@ func (h *Handler) CreateContainerImage(ctx *gin.Context) {
 	}
 	image.ImageRef = imageReference(registry, image.Repository, image.Tag, image.Digest)
 
-	if err := h.dbFor(ctx).Create(&image).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&image).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}

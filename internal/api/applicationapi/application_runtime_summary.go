@@ -67,7 +67,7 @@ func (h *Handlers) applicationListItemsWithRuntime(ctx context.Context, project 
 		applicationIDs = append(applicationIDs, application.ID)
 	}
 	var targets []model.DeploymentTarget
-	if err := h.dbWithContext(ctx).
+	if err := h.host.DBWithContext(ctx).
 		Where("project_id = ? and application_id in ? and delete_status <> ?", project.ID, applicationIDs, "deleted").
 		Find(&targets).Error; err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func (h *Handlers) applicationPrimaryAccessURLs(ctx context.Context, project mod
 		return result, nil
 	}
 	var routes []model.GatewayRoute
-	if err := h.dbWithContext(ctx).
+	if err := h.host.DBWithContext(ctx).
 		Where("project_id = ? and application_id in ? and enabled = ? and delete_status = ?", project.ID, applicationIDs, true, "active").
 		Find(&routes).Error; err != nil {
 		return nil, fmt.Errorf("list application gateway routes: %w", err)
@@ -176,7 +176,7 @@ func (h *Handlers) deploymentTargetCurrentReleases(ctx context.Context, project 
 		targetIDs = append(targetIDs, target.ID)
 	}
 	var releases []model.Release
-	if err := h.dbWithContext(ctx).Model(&model.Release{}).
+	if err := h.host.DBWithContext(ctx).Model(&model.Release{}).
 		Select("distinct on (deployment_target_id) *").
 		Where("project_id = ? and deployment_target_id in ? and status = ? and finished_at is not null", project.ID, targetIDs, releaseStatusSucceeded).
 		Order("deployment_target_id, finished_at desc, id desc").

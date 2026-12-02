@@ -348,7 +348,7 @@ func (h *Handler) buildDeliveryTargetDetailOutput(
 	}
 
 	// Gate deployment-scoped BuildEnvironmentConfig strictly behind ActionSecretViewValue.
-	canInspectBuildEnv, _ := h.projectRoleActionAllowed(ctx, user, project.ID, authz.ActionSecretViewValue)
+	canInspectBuildEnv, _ := h.host.ProjectRoleActionAllowed(ctx, user, project.ID, authz.ActionSecretViewValue)
 	var (
 		buildVars       map[string]string
 		buildSecretKeys []string
@@ -356,7 +356,7 @@ func (h *Handler) buildDeliveryTargetDetailOutput(
 	if canInspectBuildEnv {
 		buildVars = map[string]string{}
 		buildSecretKeys = []string{}
-		if bec, becErr := h.findBuildEnvironmentConfig(db, model.BuildEnvironmentScopeDeployment, observed.ID); becErr == nil {
+		if bec, becErr := h.host.FindBuildEnvironmentConfig(db, model.BuildEnvironmentScopeDeployment, observed.ID); becErr == nil {
 			if decoded := buildenv.Decode(bec.Variables); len(decoded) > 0 {
 				buildVars = decoded
 			}

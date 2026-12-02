@@ -107,7 +107,7 @@ func prepareRuntimeSecretMutation(input runtimeSecretMutationInput) (preparedRun
 
 func (h *Handlers) mutateRuntimeSecrets(ctx context.Context, user model.User, prepared preparedRuntimeSecretMutation, owner runtimeSecretMutationOwner) (runtimeSecretMutationResponse, error) {
 	var response runtimeSecretMutationResponse
-	err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
 		response, _, err = h.mutateRuntimeSecretsTx(ctx, tx, user, prepared, owner)
 		return err

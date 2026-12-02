@@ -99,12 +99,12 @@ type deploymentTargetDiagnosticRouteItem struct {
 // for one deployment target without exposing secrets or environment values.
 func (h *Handlers) GetDeploymentTargetDiagnostics(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
 	reqCtx := ctx.Request.Context()
-	allowedGateway, err := h.projectRoleActionAllowed(reqCtx, user, project.ID, authz.ActionGatewayRead)
+	allowedGateway, err := h.host.ProjectRoleActionAllowed(reqCtx, user, project.ID, authz.ActionGatewayRead)
 	if err != nil {
 		writeProjectAuthorizationError(ctx, err)
 		return
@@ -114,12 +114,12 @@ func (h *Handlers) GetDeploymentTargetDiagnostics(ctx *gin.Context) {
 		return
 	}
 
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
@@ -128,7 +128,7 @@ func (h *Handlers) GetDeploymentTargetDiagnostics(ctx *gin.Context) {
 	podsSnapshot, eventsSnapshot := h.observeDeploymentTargetPodsAndEvents(reqCtx, project, target)
 
 	var releases []model.Release
-	if err := h.dbFor(ctx).
+	if err := h.host.DBFor(ctx).
 		Where("project_id = ? and application_id = ? and deployment_target_id = ?", project.ID, app.ID, target.ID).
 		Order("created_at desc, id desc").
 		Limit(deploymentTargetDiagnosticsMaxReleases).
@@ -153,7 +153,7 @@ func (h *Handlers) GetDeploymentTargetDiagnostics(ctx *gin.Context) {
 	}
 
 	var routes []model.GatewayRoute
-	if err := h.dbFor(ctx).
+	if err := h.host.DBFor(ctx).
 		Where(
 			"project_id = ? and application_id = ? and deployment_target_id = ? and delete_status not in ?",
 			project.ID,

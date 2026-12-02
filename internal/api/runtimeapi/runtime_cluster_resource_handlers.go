@@ -19,7 +19,7 @@ import (
 
 func (h *Handlers) ListRuntimeClusterResources(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -28,11 +28,11 @@ func (h *Handlers) ListRuntimeClusterResources(ctx *gin.Context) {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
+	if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
 		writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.forbidden", "无权查看该集群资源")
 		return
 	}
@@ -83,16 +83,16 @@ func (h *Handlers) ListRuntimeClusterResources(ctx *gin.Context) {
 
 func (h *Handlers) GetRuntimeClusterResourceYAML(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
+	if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
 		writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.forbidden", "无权查看该集群资源")
 		return
 	}
@@ -132,16 +132,16 @@ func (h *Handlers) GetRuntimeClusterResourceYAML(ctx *gin.Context) {
 
 func (h *Handlers) ListRuntimeClusterResourceEvents(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
+	if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
 		writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.forbidden", "无权查看该集群资源")
 		return
 	}
@@ -209,7 +209,7 @@ func (h *Handlers) StreamRuntimeClusterPodTerminal(ctx *gin.Context) {
 		ok            bool
 	)
 	if ticket == "" {
-		user, ok = h.currentUser(ctx)
+		user, ok = h.host.CurrentUser(ctx)
 		if !ok {
 			return
 		}
@@ -224,7 +224,7 @@ func (h *Handlers) StreamRuntimeClusterPodTerminal(ctx *gin.Context) {
 			writeErrorCode(ctx, http.StatusUnauthorized, "runtime_terminal.ticket_invalid", "terminal ticket is invalid, expired, or already consumed")
 			return
 		}
-		if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", ticketValue.UserID, false).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", ticketValue.UserID, false).Error; err != nil {
 			writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 			return
 		}
@@ -257,7 +257,7 @@ func (h *Handlers) StreamRuntimeClusterPodTerminal(ctx *gin.Context) {
 	upgrader := transportapi.RuntimeTerminalUpgrader(h.host.AllowedOrigin)
 	conn, err := upgrader.Upgrade(ctx.Writer, ctx.Request, nil)
 	if err != nil {
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, err.Error(), ctx.Request.Context())
 		return
 	}
 	defer conn.Close()
@@ -279,7 +279,7 @@ func (h *Handlers) StreamRuntimeClusterPodTerminal(ctx *gin.Context) {
 	})
 	if !authorizationActive {
 		_ = terminalSocket.CloseAuthorizationRevoked()
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, "authorization expired or was revoked", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, "authorization expired or was revoked", ctx.Request.Context())
 		return
 	}
 
@@ -296,27 +296,27 @@ func (h *Handlers) StreamRuntimeClusterPodTerminal(ctx *gin.Context) {
 	end := transportapi.FinishRuntimeTerminal(terminalSocket, result.ExitCode, streamErr, sessionCtx.Err(), authorizationRevoked.Load(), inputDone)
 	switch end {
 	case transportapi.RuntimeTerminalEndAuthorizationLost:
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "authorization expired or was revoked", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "authorization expired or was revoked", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndAuthorizationExpiry:
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "authorization deadline reached", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "authorization deadline reached", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndInternalError:
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, streamErr.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, streamErr.Error(), ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndProtocolError:
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "terminal protocol error", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "terminal protocol error", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndClientDisconnected:
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "terminal client disconnected", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, false, "terminal client disconnected", ctx.Request.Context())
 		return
 	}
-	h.auditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, true, strings.TrimSpace(ctx.Query("container")), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal", resourceID, true, strings.TrimSpace(ctx.Query("container")), ctx.Request.Context())
 }
 
 func (h *Handlers) AuthorizeRuntimeClusterPodTerminal(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -339,7 +339,7 @@ func (h *Handlers) AuthorizeRuntimeClusterPodTerminal(ctx *gin.Context) {
 		runtimeClusterPodTerminalReference(cluster, snapshot),
 	)
 	if err != nil {
-		h.auditWithContext(user.ID, "runtime_cluster.pod_terminal_authorize", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.pod_terminal_authorize", cluster.ID+":"+snapshot.Namespace+"/"+snapshot.Name, false, err.Error(), ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "runtime_terminal.ticket_unavailable", "terminal authorization is temporarily unavailable")
 		return
 	}
@@ -354,7 +354,7 @@ func (h *Handlers) runtimeClusterPodTerminalTarget(ctx *gin.Context, user model.
 		return model.RuntimeCluster{}, nil, kubeprovider.ResourceSnapshot{}, false
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return model.RuntimeCluster{}, nil, kubeprovider.ResourceSnapshot{}, false
 	}

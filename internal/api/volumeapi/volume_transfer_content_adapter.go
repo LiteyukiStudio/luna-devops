@@ -192,7 +192,7 @@ func (adapter *volumeTransferContentAdapter) actor(ctx context.Context, user mod
 	if adapter == nil || adapter.handlers == nil {
 		return volumetransferapi.Actor{}, authz.ErrProjectAuthorizationUnavailable
 	}
-	canManage, err := adapter.handlers.projectRoleActionAllowed(ctx, user, projectID, authz.ActionVolumeExport)
+	canManage, err := adapter.handlers.host.ProjectRoleActionAllowed(ctx, user, projectID, authz.ActionVolumeExport)
 	if err != nil {
 		return volumetransferapi.Actor{}, err
 	}
@@ -204,9 +204,9 @@ func coreDownloadBinding(binding volumeDownloadBinding) volumetransferapi.Downlo
 }
 
 func (h *Handlers) volumeTransferDownloadBinding(ctx *gin.Context, user model.User) (volumeDownloadBinding, bool) {
-	binding, ok := h.currentInteractiveAuthorizationBinding(ctx, user)
+	binding, ok := h.host.CurrentInteractiveAuthorizationBinding(ctx, user)
 	if !ok {
-		if h.requestUsesBearerToken(ctx) {
+		if h.host.RequestUsesBearerToken(ctx) {
 			writeErrorCode(ctx, http.StatusForbidden, "volume.download_session_required", "a browser session is required for volume downloads")
 		} else {
 			writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.session.expired")

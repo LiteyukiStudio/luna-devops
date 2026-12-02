@@ -114,7 +114,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 			model.RepositoryBinding
 			ProviderType string `gorm:"column:provider_type"`
 		}
-		base := h.dbWithContext(ctx).Table("repository_bindings").
+		base := h.host.DBWithContext(ctx).Table("repository_bindings").
 			Joins("join git_providers on git_providers.id = repository_bindings.git_provider_id and git_providers.deleted_at is null").
 			Where("repository_bindings.project_id = ? and repository_bindings.application_id = ? and repository_bindings.deleted_at is null", project.ID, app.ID)
 		if query.ID != "" {
@@ -138,7 +138,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 
 	case deploymentBundleReferenceRuntimeCluster:
 		var items []model.RuntimeCluster
-		base := h.applyScopedResourceVisibilityForProject(runtimecluster.ActiveScope(h.dbWithContext(ctx)).Model(&model.RuntimeCluster{}), scopedResourceRuntimeCluster, user, project.ID, ctx)
+		base := h.host.ApplyScopedResourceVisibilityForProject(runtimecluster.ActiveScope(h.host.DBWithContext(ctx)).Model(&model.RuntimeCluster{}), scopedResourceRuntimeCluster, user, project.ID, ctx)
 		if query.ID != "" {
 			base = base.Where("runtime_clusters.id = ?", query.ID)
 		}
@@ -158,7 +158,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 
 	case deploymentBundleReferenceArtifactRegistry:
 		var items []model.ArtifactRegistry
-		base := h.applyScopedResourceVisibilityForProject(h.dbWithContext(ctx).Model(&model.ArtifactRegistry{}), scopedResourceArtifactRegistry, user, project.ID, ctx)
+		base := h.host.ApplyScopedResourceVisibilityForProject(h.host.DBWithContext(ctx).Model(&model.ArtifactRegistry{}), scopedResourceArtifactRegistry, user, project.ID, ctx)
 		if query.ID != "" {
 			base = base.Where("artifact_registries.id = ?", query.ID)
 		}
@@ -173,13 +173,13 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 			return deploymentBundleReferenceCandidatePage{}, nil, err
 		}
 		for _, item := range items {
-			_, hasPushCredential := h.registryPushCredentialForProject(user, item, project.ID, ctx)
+			_, hasPushCredential := h.host.RegistryPushCredentialForProject(user, item, project.ID, ctx)
 			appendCandidate(item.ID, item.Name, item.Provider, deploymentBundleReferenceDescriptor{Name: item.Name, Type: item.Provider, Namespace: item.Namespace}, hasPushCredential)
 		}
 
 	case deploymentBundleReferenceBuildVariableSet:
 		var items []model.BuildVariableSet
-		base := h.applyScopedResourceVisibilityForProject(h.dbWithContext(ctx).Model(&model.BuildVariableSet{}), scopedResourceBuildVariableSet, user, project.ID, ctx).Where("enabled = ?", true)
+		base := h.host.ApplyScopedResourceVisibilityForProject(h.host.DBWithContext(ctx).Model(&model.BuildVariableSet{}), scopedResourceBuildVariableSet, user, project.ID, ctx).Where("enabled = ?", true)
 		if query.ID != "" {
 			base = base.Where("build_variable_sets.id = ?", query.ID)
 		}
@@ -199,7 +199,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 
 	case deploymentBundleReferenceRuntimeConfigSet:
 		var items []model.ProjectRuntimeConfigSet
-		base := h.dbWithContext(ctx).Model(&model.ProjectRuntimeConfigSet{}).Where("project_id = ? and enabled = ? and delete_status = ?", project.ID, true, "active")
+		base := h.host.DBWithContext(ctx).Model(&model.ProjectRuntimeConfigSet{}).Where("project_id = ? and enabled = ? and delete_status = ?", project.ID, true, "active")
 		if query.ID != "" {
 			base = base.Where("project_runtime_config_sets.id = ?", query.ID)
 		}
@@ -219,7 +219,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 
 	case deploymentBundleReferenceHookConfig:
 		var items []model.ProjectHookConfig
-		base := h.dbWithContext(ctx).Model(&model.ProjectHookConfig{}).Where("project_id = ?", project.ID)
+		base := h.host.DBWithContext(ctx).Model(&model.ProjectHookConfig{}).Where("project_id = ?", project.ID)
 		if query.ID != "" {
 			base = base.Where("project_hook_configs.id = ?", query.ID)
 		}
@@ -242,7 +242,7 @@ func (h *Handlers) deploymentBundleCandidates(ctx context.Context, user model.Us
 			model.ProjectVolume
 			ClusterName string `gorm:"column:cluster_name"`
 		}
-		base := h.dbWithContext(ctx).Table("project_volumes").
+		base := h.host.DBWithContext(ctx).Table("project_volumes").
 			Joins("join runtime_clusters on runtime_clusters.id = project_volumes.cluster_id and runtime_clusters.deleted_at is null and runtime_clusters.delete_status = ?", "active").
 			Where("project_volumes.project_id = ? and project_volumes.deleted_at is null", project.ID)
 		if query.ID != "" {

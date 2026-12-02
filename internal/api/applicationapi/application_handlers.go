@@ -47,13 +47,13 @@ type applicationDeletionPreview struct {
 }
 
 func (h *Handlers) ListApplications(ctx *gin.Context) {
-	_, project, ok := h.authorizeProject(ctx, authz.ActionApplicationRead)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationRead)
 	if !ok {
 		return
 	}
 
 	var applications []model.Application
-	query := h.dbFor(ctx).Model(&model.Application{}).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Model(&model.Application{}).Where("project_id = ?", ctx.Param("projectId"))
 	query = applyExactApplicationIdentifierFilter(ctx, query)
 	query = applySearch(ctx, query, "name", "identifier")
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"name": "name", "identifier": "identifier", "createdAt": "created_at"}, "createdAt")
@@ -91,7 +91,7 @@ func applyExactApplicationIdentifierFilter(ctx *gin.Context, query *gorm.DB) *go
 }
 
 func (h *Handlers) CreateApplication(ctx *gin.Context) {
-	_, _, ok := h.authorizeProject(ctx, authz.ActionApplicationCreate)
+	_, _, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationCreate)
 	if !ok {
 		return
 	}
@@ -117,7 +117,7 @@ func (h *Handlers) CreateApplication(ctx *gin.Context) {
 		DeleteStatus: "active",
 	}
 
-	if err := createApplicationRecord(h.dbFor(ctx), &app); errors.Is(err, errApplicationIdentifierExists) {
+	if err := createApplicationRecord(h.host.DBFor(ctx), &app); errors.Is(err, errApplicationIdentifierExists) {
 		writeApplicationIdentifierConflict(ctx, "active")
 		return
 	} else if err != nil {
@@ -128,7 +128,7 @@ func (h *Handlers) CreateApplication(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetApplication(ctx *gin.Context) {
-	_, project, ok := h.authorizeProject(ctx, authz.ActionApplicationRead)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationRead)
 	if !ok {
 		return
 	}
@@ -151,7 +151,7 @@ func (h *Handlers) GetApplication(ctx *gin.Context) {
 }
 
 func (h *Handlers) UpdateApplication(ctx *gin.Context) {
-	_, _, ok := h.authorizeProject(ctx, authz.ActionApplicationUpdate)
+	_, _, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationUpdate)
 	if !ok {
 		return
 	}
@@ -177,7 +177,7 @@ func (h *Handlers) UpdateApplication(ctx *gin.Context) {
 	app.Name = input.Name
 	app.Icon = normalizeApplicationIcon(input.Icon)
 
-	if err := h.dbFor(ctx).Save(&app).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&app).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -185,7 +185,7 @@ func (h *Handlers) UpdateApplication(ctx *gin.Context) {
 }
 
 func (h *Handlers) DeleteApplication(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionApplicationDelete)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationDelete)
 	if !ok {
 		return
 	}
@@ -199,13 +199,13 @@ func (h *Handlers) DeleteApplication(ctx *gin.Context) {
 		return
 	}
 	var targets []model.DeploymentTarget
-	if err := h.dbFor(ctx).Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Find(&targets).Error; err != nil {
+	if err := h.host.DBFor(ctx).Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Find(&targets).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
 	startedAt := time.Now()
 	volumeChanges := make(map[string]deploymentVolumeMountChanges, len(targets))
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		// 排他锁与创建服务关系时对目标应用加的共享锁互斥：入站关系检查和进入 deleting 是同一个原子判断。
 		var locked model.Application
 		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
@@ -251,7 +251,7 @@ func (h *Handlers) DeleteApplication(ctx *gin.Context) {
 		return
 	case err != nil:
 		for _, target := range targets {
-			h.auditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, volumeChanges[target.ID], err)
+			h.host.AuditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, volumeChanges[target.ID], err)
 		}
 		if volume.ErrorCode(err) != "" {
 			h.host.WriteVolumeError(ctx, err)
@@ -261,11 +261,11 @@ func (h *Handlers) DeleteApplication(ctx *gin.Context) {
 		return
 	}
 	for _, target := range targets {
-		h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, volumeChanges[target.ID])
+		h.host.AuditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, volumeChanges[target.ID])
 	}
 	if !h.enqueueApplicationDelete(ctx.Request.Context(), app, user.ID, false) {
 		finishedAt := time.Now()
-		_ = h.dbFor(ctx).Model(&model.Application{}).Where("id = ?", app.ID).Updates(map[string]any{
+		_ = h.host.DBFor(ctx).Model(&model.Application{}).Where("id = ?", app.ID).Updates(map[string]any{
 			"delete_status":      "delete_failed",
 			"delete_code":        applicationDeleteEnqueueFailedCode,
 			"delete_message":     "application delete task enqueue failed",
@@ -274,12 +274,12 @@ func (h *Handlers) DeleteApplication(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, applicationDeleteEnqueueFailedCode, "application delete task enqueue failed")
 		return
 	}
-	h.auditWithContext(user.ID, "application.delete.request", app.ID, true, "volume_mounts_unbound", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "application.delete.request", app.ID, true, "volume_mounts_unbound", ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, app)
 }
 
 func (h *Handlers) PreviewApplicationDeletion(ctx *gin.Context) {
-	_, project, ok := h.authorizeProject(ctx, authz.ActionApplicationDelete)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationDelete)
 	if !ok {
 		return
 	}
@@ -297,10 +297,10 @@ func (h *Handlers) PreviewApplicationDeletion(ctx *gin.Context) {
 
 func (h *Handlers) buildApplicationDeletionPreview(requestCtx context.Context, project model.Project, app model.Application) (applicationDeletionPreview, error) {
 	var targets []model.DeploymentTarget
-	if err := h.dbWithContext(requestCtx).Where("project_id = ? and application_id = ?", project.ID, app.ID).Find(&targets).Error; err != nil {
+	if err := h.host.DBWithContext(requestCtx).Where("project_id = ? and application_id = ?", project.ID, app.ID).Find(&targets).Error; err != nil {
 		return applicationDeletionPreview{}, err
 	}
-	mountsByTarget, err := h.deploymentTargetVolumeMountsByTarget(requestCtx, targets)
+	mountsByTarget, err := h.host.DeploymentTargetVolumeMountsByTarget(requestCtx, targets)
 	if err != nil {
 		return applicationDeletionPreview{}, err
 	}
@@ -315,7 +315,7 @@ func (h *Handlers) buildApplicationDeletionPreview(requestCtx context.Context, p
 	volumesByID := make(map[string]model.ProjectVolume, len(volumeIDs))
 	if len(volumeIDs) > 0 {
 		var volumes []model.ProjectVolume
-		if err := h.dbWithContext(requestCtx).Where("project_id = ? and id in ?", project.ID, volumeIDs).Find(&volumes).Error; err != nil {
+		if err := h.host.DBWithContext(requestCtx).Where("project_id = ? and id in ?", project.ID, volumeIDs).Find(&volumes).Error; err != nil {
 			return applicationDeletionPreview{}, err
 		}
 		for _, projectVolume := range volumes {
@@ -351,7 +351,7 @@ func (h *Handlers) enqueueApplicationDelete(ctx context.Context, app model.Appli
 
 func (h *Handlers) findApplication(ctx *gin.Context) (model.Application, bool) {
 	var app model.Application
-	err := h.dbFor(ctx).First(
+	err := h.host.DBFor(ctx).First(
 		&app,
 		"id = ? and project_id = ?",
 		ctx.Param("applicationId"),
@@ -374,7 +374,7 @@ func (h *Handlers) ensureApplicationIdentifierAvailable(ctx *gin.Context, projec
 		writeErrorCode(ctx, http.StatusBadRequest, "application.identifier_invalid", "应用标识不能为空")
 		return false
 	}
-	query := h.dbFor(ctx).Select("id", "delete_status").Where("project_id = ? and identifier = ?", projectID, identifier)
+	query := h.host.DBFor(ctx).Select("id", "delete_status").Where("project_id = ? and identifier = ?", projectID, identifier)
 	if strings.TrimSpace(excludeApplicationID) != "" {
 		query = query.Where("id <> ?", excludeApplicationID)
 	}

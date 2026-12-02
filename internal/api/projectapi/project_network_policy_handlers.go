@@ -71,7 +71,7 @@ func (h *Handler) GetProjectNetworkPolicy(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	exceptions, err := projectEgressExceptions(h.dbFor(ctx), project.ID)
+	exceptions, err := projectEgressExceptions(h.host.DBFor(ctx), project.ID)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "egress exception lookup failed")
 		return
@@ -113,7 +113,7 @@ func (h *Handler) UpdateProjectNetworkPolicy(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "project.network_egress_allowlist_invalid", err.Error())
 		return
 	}
-	if err := h.dbFor(ctx).Model(&project).Updates(map[string]any{
+	if err := h.host.DBFor(ctx).Model(&project).Updates(map[string]any{
 		"network_ingress_mode":     input.IngressMode,
 		"network_egress_mode":      input.EgressMode,
 		"network_egress_allowlist": allowlist,
@@ -126,10 +126,10 @@ func (h *Handler) UpdateProjectNetworkPolicy(ctx *gin.Context) {
 		entries = strings.Count(allowlist, "\n") + 1
 	}
 	// 审计只记录模式与条目数，不记录具体网段。
-	h.auditWithContext(user.ID, "project.network_policy.update", project.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_policy.update", project.ID, true,
 		fmt.Sprintf("ingress=%s egress=%s allowlistEntries=%d", input.IngressMode, input.EgressMode, entries), ctx.Request.Context())
 	h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), project.ID)
-	exceptions, err := projectEgressExceptions(h.dbFor(ctx), project.ID)
+	exceptions, err := projectEgressExceptions(h.host.DBFor(ctx), project.ID)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "egress exception lookup failed")
 		return

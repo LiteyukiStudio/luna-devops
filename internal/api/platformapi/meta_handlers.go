@@ -29,7 +29,7 @@ func (h *Handler) GetAPIMeta(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, apiMetaResponse{
 		APIVersion:    apiVersion,
-		ServerVersion: h.config().AppVersion,
+		ServerVersion: h.host.Config().AppVersion,
 		OpenAPIDigest: openAPIDigest(),
 		Features: apiMetaFeatures{
 			AccessToken:        true,

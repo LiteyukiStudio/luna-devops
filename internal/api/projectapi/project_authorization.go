@@ -16,7 +16,7 @@ import (
 // authenticates the subject, loads the project and delegates the policy
 // decision to internal/authz before business work begins.
 func (h *Handler) authorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return model.User{}, model.Project{}, false
 	}
@@ -48,12 +48,12 @@ func (h *Handler) authorizeProjectByID(ctx *gin.Context, projectID string, actio
 // authorizeProjectRef resolves a project by primary key ID or unique identifier
 // (`deleted_at IS NULL`) and delegates RBAC enforcement to authorizeProjectByID.
 func (h *Handler) authorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return model.User{}, model.Project{}, false
 	}
 	var project model.Project
-	err := h.dbFor(ctx).
+	err := h.host.DBFor(ctx).
 		Where("(id = ? OR identifier = ?) AND deleted_at IS NULL", projectRef, projectRef).
 		Order(gorm.Expr("CASE WHEN id = ? THEN 0 ELSE 1 END", projectRef)).
 		First(&project).Error
@@ -112,7 +112,7 @@ func (h *Handler) projectMemberActionAllowed(ctx *gin.Context, projectID, userID
 }
 
 func (h *Handler) projectAuthorizer(ctx context.Context) authz.ProjectAuthorizer {
-	return authz.NewProjectAuthorizer(repository.NewProjectRepository(h.dbWithContext(ctx)))
+	return authz.NewProjectAuthorizer(repository.NewProjectRepository(h.host.DBWithContext(ctx)))
 }
 
 func writeProjectAuthorizationError(ctx *gin.Context, err error) {

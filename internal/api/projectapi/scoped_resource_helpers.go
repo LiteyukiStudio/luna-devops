@@ -182,7 +182,7 @@ func (h *Handler) applyScopedResourceVisibility(ctx *gin.Context, query *gorm.DB
 	if projectID == "" && !includeAllProjects {
 		projectIDs = h.projectIDsForUser(ctx.Request.Context(), user.ID)
 	}
-	return applyScopedResourceVisibilityQuery(query, h.dbFor(ctx), resourceType, user.ID, projectID, projectIDs, includeAllProjects, false), true
+	return applyScopedResourceVisibilityQuery(query, h.host.DBFor(ctx), resourceType, user.ID, projectID, projectIDs, includeAllProjects, false), true
 }
 
 // applyScopedResourceListVisibility applies discovery visibility without
@@ -201,7 +201,7 @@ func (h *Handler) applyScopedResourceListVisibility(ctx *gin.Context, query *gor
 	if projectID == "" && !includeAllProjects {
 		projectIDs = h.projectIDsForUser(ctx.Request.Context(), user.ID)
 	}
-	return applyScopedResourceVisibilityQuery(query, h.dbFor(ctx), resourceType, user.ID, projectID, projectIDs, includeAllProjects, includeAllProjects), true
+	return applyScopedResourceVisibilityQuery(query, h.host.DBFor(ctx), resourceType, user.ID, projectID, projectIDs, includeAllProjects, includeAllProjects), true
 }
 
 func (h *Handler) applyScopedResourceVisibilityForUser(query *gorm.DB, resourceType string, user model.User, ctx context.Context) *gorm.DB {
@@ -210,11 +210,11 @@ func (h *Handler) applyScopedResourceVisibilityForUser(query *gorm.DB, resourceT
 	if !includeAllProjects {
 		projectIDs = h.projectIDsForUser(ctx, user.ID)
 	}
-	return applyScopedResourceVisibilityQuery(query, h.dbWithContext(ctx), resourceType, user.ID, "", projectIDs, includeAllProjects, false)
+	return applyScopedResourceVisibilityQuery(query, h.host.DBWithContext(ctx), resourceType, user.ID, "", projectIDs, includeAllProjects, false)
 }
 
 func (h *Handler) applyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB {
-	return applyScopedResourceVisibilityQuery(query, h.dbWithContext(ctx), resourceType, user.ID, projectID, nil, false, false)
+	return applyScopedResourceVisibilityQuery(query, h.host.DBWithContext(ctx), resourceType, user.ID, projectID, nil, false, false)
 }
 
 func applyScopedResourceVisibilityQuery(query *gorm.DB, bindingDB *gorm.DB, resourceType, userID, projectID string, projectIDs []string, includeAllProjects, includeUnboundProjectScope bool) *gorm.DB {
@@ -277,7 +277,7 @@ func (h *Handler) scopedResourceProjectIDs(resourceType, resourceID string, ctx 
 
 func (h *Handler) scopedResourceProjectIDsResult(resourceType, resourceID string, ctx context.Context) ([]string, error) {
 	var bindings []model.ScopedResourceProjectBinding
-	if err := h.dbWithContext(ctx).Where("resource_type = ? and resource_id = ?", resourceType, resourceID).Order("project_id asc").Find(&bindings).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Where("resource_type = ? and resource_id = ?", resourceType, resourceID).Order("project_id asc").Find(&bindings).Error; err != nil {
 		return nil, err
 	}
 	result := make([]string, 0, len(bindings))
@@ -294,7 +294,7 @@ func (h *Handler) scopedResourceProjectIDMap(resourceType string, resourceIDs []
 		return result
 	}
 	var bindings []model.ScopedResourceProjectBinding
-	if err := h.dbWithContext(ctx).Where("resource_type = ? and resource_id in ?", resourceType, resourceIDs).Order("project_id asc").Find(&bindings).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Where("resource_type = ? and resource_id in ?", resourceType, resourceIDs).Order("project_id asc").Find(&bindings).Error; err != nil {
 		return result
 	}
 	for _, binding := range bindings {
@@ -310,7 +310,7 @@ func (h *Handler) scopedResourceDefaultProjectIDMap(resourceType string, resourc
 		return result
 	}
 	var bindings []model.ScopedResourceProjectBinding
-	if err := h.dbWithContext(ctx).Where("resource_type = ? and resource_id in ? and is_default = ?", resourceType, resourceIDs, true).Order("project_id asc").Find(&bindings).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Where("resource_type = ? and resource_id in ? and is_default = ?", resourceType, resourceIDs, true).Order("project_id asc").Find(&bindings).Error; err != nil {
 		return result
 	}
 	for _, binding := range bindings {
@@ -327,14 +327,14 @@ func (h *Handler) canManageAllScopedProjects(ctx *gin.Context, user model.User, 
 	for _, projectID := range projectIDs {
 		if authz.IsPlatformAdmin(user.Role) {
 			var project model.Project
-			if err := h.dbFor(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+			if err := h.host.DBFor(ctx).First(&project, "id = ?", projectID).Error; err != nil {
 				writeError(ctx, http.StatusNotFound, "project not found")
 				return false
 			}
 			continue
 		}
 		var project model.Project
-		if err := h.dbFor(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&project, "id = ?", projectID).Error; err != nil {
 			writeError(ctx, http.StatusNotFound, "project not found")
 			return false
 		}

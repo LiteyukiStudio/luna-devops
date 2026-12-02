@@ -32,7 +32,7 @@ func (h *Handlers) runtimeConfigRefsFromInput(ctx *gin.Context, projectID string
 	}
 	var sets []model.ProjectRuntimeConfigSet
 	if len(setIDs) > 0 {
-		if err := h.dbFor(ctx).Where("project_id = ? and id in ?", projectID, setIDs).Find(&sets).Error; err != nil {
+		if err := h.host.DBFor(ctx).Where("project_id = ? and id in ?", projectID, setIDs).Find(&sets).Error; err != nil {
 			writeErrorCode(ctx, http.StatusInternalServerError, "deployment.runtime_config_unavailable", "runtime configuration is unavailable")
 			return nil, false
 		}
@@ -87,20 +87,20 @@ func (h *Handlers) applyRegistryCredentialImageTemplate(ctx *gin.Context, user m
 		return repository, tag, true
 	}
 	var project model.Project
-	if err := h.dbFor(ctx).First(&project, "id = ?", app.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&project, "id = ?", app.ProjectID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "项目空间不存在")
 		return repository, tag, false
 	}
 	var registry model.ArtifactRegistry
-	if err := h.dbFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "目标镜像站不存在")
 		return repository, tag, false
 	}
-	if !deploymentRegistryUsableInProject(h.dbFor(ctx), user, registry, app.ProjectID) {
+	if !deploymentRegistryUsableInProject(h.host.DBFor(ctx), user, registry, app.ProjectID) {
 		writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该目标镜像站")
 		return repository, tag, false
 	}
-	credential, ok := h.registryPushCredentialForProject(user, registry, app.ProjectID, ctx.Request.Context())
+	credential, ok := h.host.RegistryPushCredentialForProject(user, registry, app.ProjectID, ctx.Request.Context())
 	if !ok {
 		return repository, tag, true
 	}
@@ -120,11 +120,11 @@ func (h *Handlers) ensureTargetImageRepositoryAvailable(ctx *gin.Context, projec
 		return true
 	}
 	var registry model.ArtifactRegistry
-	if err := h.dbFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "目标镜像站不存在")
 		return false
 	}
-	claimed, err := repository.ImageRepositoryClaimedByOtherProject(ctx.Request.Context(), h.dbFor(ctx), projectID, registry, targetRepository)
+	claimed, err := repository.ImageRepositoryClaimedByOtherProject(ctx.Request.Context(), h.host.DBFor(ctx), projectID, registry, targetRepository)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "目标镜像仓库占用检查失败")
 		return false
@@ -140,7 +140,7 @@ func (h *Handlers) ensureTargetImageRepositoryAvailable(ctx *gin.Context, projec
 // 已有访问入口会全部失效。需要先删除访问入口。
 func (h *Handlers) ensureTargetHasNoGatewayRoutes(ctx *gin.Context, targetID string) bool {
 	var count int64
-	if err := h.dbFor(ctx).Model(&model.GatewayRoute{}).Where("deployment_target_id = ? and delete_status = ?", targetID, "active").Count(&count).Error; err != nil {
+	if err := h.host.DBFor(ctx).Model(&model.GatewayRoute{}).Where("deployment_target_id = ? and delete_status = ?", targetID, "active").Count(&count).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, "gateway route lookup failed")
 		return false
 	}

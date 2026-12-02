@@ -33,7 +33,7 @@ func (h *Handler) EnsureBillingAllowsManagedVolumeChange(ctx *gin.Context, proje
 }
 
 func (h *Handler) ensureProjectBalanceNonNegative(ctx *gin.Context, projectID string) bool {
-	code, err := projectBalanceDenialCode(h.dbFor(ctx), projectID)
+	code, err := projectBalanceDenialCode(h.host.DBFor(ctx), projectID)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return false
@@ -57,7 +57,7 @@ func (h *Handler) NewBuildDenialCode(ctx context.Context, projectID string) (str
 	if !h.configBool("billing.blockNewBuildsWhenInsufficient") {
 		return "", nil
 	}
-	return projectBalanceDenialCode(h.dbWithContext(ctx), projectID)
+	return projectBalanceDenialCode(h.host.DBWithContext(ctx), projectID)
 }
 
 const (
@@ -88,5 +88,5 @@ func projectBalanceDenialCode(db *gorm.DB, projectID string) (string, error) {
 }
 
 func (h *Handler) configBool(key string) bool {
-	return strings.EqualFold(strings.TrimSpace(h.configValues([]string{key})[key]), "true")
+	return strings.EqualFold(strings.TrimSpace(h.host.ConfigValues([]string{key})[key]), "true")
 }

@@ -16,7 +16,7 @@ import (
 
 func (h *Handlers) ListAuthProviders(ctx *gin.Context) {
 	var providers []model.AuthProvider
-	query := h.dbFor(ctx).Order("is_default desc, created_at desc")
+	query := h.host.DBFor(ctx).Order("is_default desc, created_at desc")
 	if ctx.Query("includeDisabled") == "true" {
 		if !h.requirePlatformAdmin(ctx) {
 			return
@@ -35,7 +35,7 @@ func (h *Handlers) GetOIDCCallbackURL(ctx *gin.Context) {
 	if !h.requirePlatformAdmin(ctx) {
 		return
 	}
-	publicBaseURL := h.externalBaseURL(ctx)
+	publicBaseURL := h.host.ExternalBaseURL(ctx)
 	callbackURL := ""
 	if publicBaseURL != "" {
 		callbackURL = oidcCallbackURL(publicBaseURL)
@@ -64,7 +64,7 @@ func (h *Handlers) CreateAuthProvider(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if provider.IsDefault {
 			if err := tx.Model(&model.AuthProvider{}).Where("is_default = ?", true).Update("is_default", false).Error; err != nil {
 				return err
@@ -81,7 +81,7 @@ func (h *Handlers) CreateAuthProvider(ctx *gin.Context) {
 
 func (h *Handlers) UpdateAuthProvider(ctx *gin.Context) {
 	var provider model.AuthProvider
-	if err := h.dbFor(ctx).First(&provider, "id = ?", ctx.Param("providerId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&provider, "id = ?", ctx.Param("providerId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "auth provider not found")
 		return
 	}
@@ -113,7 +113,7 @@ func (h *Handlers) UpdateAuthProvider(ctx *gin.Context) {
 	provider.UsernameClaim = next.UsernameClaim
 	provider.IsDefault = next.IsDefault
 
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if provider.IsDefault {
 			if err := tx.Model(&model.AuthProvider{}).
 				Where("id <> ? and is_default = ?", provider.ID, true).
@@ -137,7 +137,7 @@ func (h *Handlers) ListMyExternalIdentities(ctx *gin.Context) {
 	}
 
 	identities := make([]externalIdentityResponse, 0)
-	if err := h.dbFor(ctx).Table("external_identities").
+	if err := h.host.DBFor(ctx).Table("external_identities").
 		Select("external_identities.id, external_identities.user_id, external_identities.provider_id, auth_providers.name as provider_name, external_identities.subject, external_identities.email, external_identities.email_verified, external_identities.username, external_identities.last_login_at, external_identities.created_at").
 		Joins("join auth_providers on auth_providers.id = external_identities.provider_id").
 		Where("external_identities.user_id = ?", user.ID).
@@ -157,19 +157,19 @@ func (h *Handlers) UnbindMyExternalIdentity(ctx *gin.Context) {
 	}
 
 	var identity model.ExternalIdentity
-	if err := h.dbFor(ctx).First(&identity, "id = ? and user_id = ?", ctx.Param("identityId"), user.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&identity, "id = ? and user_id = ?", ctx.Param("identityId"), user.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "external identity not found")
 		return
 	}
 
 	var identityCount int64
-	_ = h.dbFor(ctx).Model(&model.ExternalIdentity{}).Where("user_id = ?", user.ID).Count(&identityCount).Error
+	_ = h.host.DBFor(ctx).Model(&model.ExternalIdentity{}).Where("user_id = ?", user.ID).Count(&identityCount).Error
 	if identityCount <= 1 && strings.TrimSpace(user.Password) == "" {
 		writeError(ctx, http.StatusBadRequest, "请先设置本地密码或绑定另一个第三方登录")
 		return
 	}
 
-	if err := h.dbFor(ctx).Delete(&identity).Error; err != nil {
+	if err := h.host.DBFor(ctx).Delete(&identity).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -184,7 +184,7 @@ func (h *Handlers) bindExternalIdentityToUser(user model.User, provider model.Au
 	}
 
 	var existing model.ExternalIdentity
-	if err := h.dbWithContext(ctx).First(&existing, "provider_id = ? and subject = ?", provider.ID, subject).Error; err == nil {
+	if err := h.host.DBWithContext(ctx).First(&existing, "provider_id = ? and subject = ?", provider.ID, subject).Error; err == nil {
 		if existing.UserID == user.ID {
 			return existing, nil
 		}
@@ -202,7 +202,7 @@ func (h *Handlers) bindExternalIdentityToUser(user model.User, provider model.Au
 		EmailVerified: claims.EmailVerified,
 		Username:      strings.TrimSpace(claims.Username),
 	}
-	if err := h.dbWithContext(ctx).Create(&identity).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Create(&identity).Error; err != nil {
 		return model.ExternalIdentity{}, err
 	}
 	return identity, nil

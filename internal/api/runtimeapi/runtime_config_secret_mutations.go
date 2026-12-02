@@ -17,16 +17,16 @@ type projectRuntimeConfigSetRuntimeSecretsSummary struct {
 
 func (h *Handlers) GetProjectRuntimeConfigSetRuntimeSecretsSummary(ctx *gin.Context) {
 	setRuntimeSecretNoStoreHeaders(ctx)
-	_, project, ok := h.authorizeProject(ctx, authz.ActionSecretReadSummary)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionSecretReadSummary)
 	if !ok {
 		return
 	}
 	var set model.ProjectRuntimeConfigSet
-	if err := h.dbFor(ctx).First(&set, "id = ? and project_id = ?", ctx.Param("setId"), project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&set, "id = ? and project_id = ?", ctx.Param("setId"), project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "运行配置集不存在")
 		return
 	}
-	if !h.ensureRuntimeConfigSetCanMutate(ctx, set) {
+	if !h.host.EnsureRuntimeConfigSetCanMutate(ctx, set) {
 		return
 	}
 
@@ -41,16 +41,16 @@ func projectRuntimeConfigSetRuntimeSecretsSummaryFor(set model.ProjectRuntimeCon
 
 func (h *Handlers) UpdateProjectRuntimeConfigSetRuntimeSecrets(ctx *gin.Context) {
 	setRuntimeSecretNoStoreHeaders(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionSecretUpdate)
-	if !ok || !h.ensureProjectCanMutate(ctx, project) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionSecretUpdate)
+	if !ok || !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	var set model.ProjectRuntimeConfigSet
-	if err := h.dbFor(ctx).First(&set, "id = ? and project_id = ?", ctx.Param("setId"), project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&set, "id = ? and project_id = ?", ctx.Param("setId"), project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "运行配置集不存在")
 		return
 	}
-	if !h.ensureRuntimeConfigSetCanMutate(ctx, set) {
+	if !h.host.EnsureRuntimeConfigSetCanMutate(ctx, set) {
 		return
 	}
 	var input runtimeSecretMutationRequest

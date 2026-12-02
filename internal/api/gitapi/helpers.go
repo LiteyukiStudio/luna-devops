@@ -181,20 +181,20 @@ func positiveInt(value string, fallbackValue int) int {
 
 func (h *Handlers) findEnabledGitProvider(ctx *gin.Context, providerID string) (model.GitProvider, bool) {
 	var provider model.GitProvider
-	if err := h.dbFor(ctx).First(&provider, "id = ? and enabled = ?", strings.TrimSpace(providerID), true).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&provider, "id = ? and enabled = ?", strings.TrimSpace(providerID), true).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "git provider not found")
 		return provider, false
 	}
 	if !h.canUseGitProvider(ctx, provider) {
 		return provider, false
 	}
-	provider.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, ctx.Request.Context())
+	provider.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, ctx.Request.Context())
 	return provider, true
 }
 
 func (h *Handlers) findGitAccountForUser(ctx *gin.Context, userID, accountID string) (model.GitAccount, bool) {
 	var account model.GitAccount
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return account, false
 	}
@@ -202,7 +202,7 @@ func (h *Handlers) findGitAccountForUser(ctx *gin.Context, userID, accountID str
 		writeError(ctx, http.StatusForbidden, "无权访问该 Git 账号")
 		return account, false
 	}
-	if err := h.dbFor(ctx).First(&account, "id = ?", strings.TrimSpace(accountID)).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&account, "id = ?", strings.TrimSpace(accountID)).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "git account not found")
 		return account, false
 	}
@@ -221,11 +221,11 @@ func (h *Handlers) findGitAccountForUser(ctx *gin.Context, userID, accountID str
 }
 
 func (h *Handlers) canUseGitProvider(ctx *gin.Context, provider model.GitProvider) bool {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return false
 	}
-	if h.canUseScopedResourceByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, requestContext(ctx)) {
+	if h.host.CanUseScopedResourceByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, requestContext(ctx)) {
 		return true
 	}
 	writeError(ctx, http.StatusForbidden, "无权访问该 Git Provider")
@@ -233,11 +233,11 @@ func (h *Handlers) canUseGitProvider(ctx *gin.Context, provider model.GitProvide
 }
 
 func (h *Handlers) canManageGitProvider(ctx *gin.Context, user model.User, provider model.GitProvider) bool {
-	return h.canManageScopedResourceByID(ctx, user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, "无权维护该 Git Provider")
+	return h.host.CanManageScopedResourceByID(ctx, user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, "无权维护该 Git Provider")
 }
 
 func (h *Handlers) canUseGitAccount(ctx *gin.Context, user model.User, account model.GitAccount) bool {
-	if h.canUseScopedResourceByID(user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, requestContext(ctx)) {
+	if h.host.CanUseScopedResourceByID(user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, requestContext(ctx)) {
 		return true
 	}
 	writeError(ctx, http.StatusForbidden, "无权访问该 Git 凭据")
@@ -245,12 +245,12 @@ func (h *Handlers) canUseGitAccount(ctx *gin.Context, user model.User, account m
 }
 
 func (h *Handlers) canManageGitAccount(ctx *gin.Context, user model.User, account model.GitAccount) bool {
-	return h.canManageScopedResourceByID(ctx, user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, "无权维护该 Git 凭据")
+	return h.host.CanManageScopedResourceByID(ctx, user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, "无权维护该 Git 凭据")
 }
 
 func (h *Handlers) findApplicationByID(ctx *gin.Context, applicationID string) (model.Application, bool) {
 	var app model.Application
-	err := h.dbFor(ctx).First(&app, "id = ? and project_id = ?", strings.TrimSpace(applicationID), ctx.Param("projectId")).Error
+	err := h.host.DBFor(ctx).First(&app, "id = ? and project_id = ?", strings.TrimSpace(applicationID), ctx.Param("projectId")).Error
 	if err != nil {
 		writeError(ctx, http.StatusNotFound, "application not found")
 		return app, false
@@ -431,7 +431,7 @@ func (h *Handlers) providerIsSingleFor(ctx *gin.Context, providerID, providerTyp
 	if providerType != "github" {
 		return true
 	}
-	query := h.dbFor(ctx).Model(&model.GitProvider{}).Where("type = ?", providerType)
+	query := h.host.DBFor(ctx).Model(&model.GitProvider{}).Where("type = ?", providerType)
 	if providerID != "" {
 		query = query.Where("id <> ?", providerID)
 	}
@@ -466,10 +466,10 @@ func (h *Handlers) gitProviderResponsesForUser(user model.User, providers []mode
 	responses := make([]gin.H, 0, len(providers))
 	for _, provider := range providers {
 		if normalizeGitScope(provider.Scope) == "project" {
-			provider.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, ctx)
+			provider.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, ctx)
 		}
 		response := gitProviderResponse(provider)
-		canInspect, err := h.canInspectScopedResourceConfigByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, ctx)
+		canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, ctx)
 		if err != nil {
 			return nil, err
 		}

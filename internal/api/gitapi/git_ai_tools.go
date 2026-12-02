@@ -146,7 +146,7 @@ func (h *Handler) aiResolveOptionalProject(tc *aitool.ToolContext, rawProject *s
 	if ref == "" {
 		return "", nil
 	}
-	if _, project, ok := h.authorizeProjectRef(tc.Gin, ref, action); ok {
+	if _, project, ok := h.host.AuthorizeProjectRef(tc.Gin, ref, action); ok {
 		return project.ID, nil
 	}
 	return "", tc.AbortedError("project.forbidden", "project is not accessible")
@@ -179,7 +179,7 @@ func (h *Handler) aiListGitSources(tc *aitool.ToolContext, in gitListSourcesInpu
 			query = query.Where("enabled = ?", true)
 		}
 		var visible bool
-		query, visible = h.applyScopedResourceListVisibility(tc.Gin, query, scopedResourceGitProvider, tc.User, effectiveProjectID, visibility)
+		query, visible = h.host.ApplyScopedResourceListVisibility(tc.Gin, query, scopedResourceGitProvider, tc.User, effectiveProjectID, visibility)
 		if !visible {
 			return nil, tc.AbortedError("git.provider_forbidden", "cannot list git providers")
 		}
@@ -206,7 +206,7 @@ func (h *Handler) aiListGitSources(tc *aitool.ToolContext, in gitListSourcesInpu
 		tc.SetNoStore()
 		query := tc.DB.Model(&model.GitAccount{})
 		var visible bool
-		query, visible = h.applyScopedResourceListVisibility(tc.Gin, query, scopedResourceGitAccount, tc.User, effectiveProjectID, visibility)
+		query, visible = h.host.ApplyScopedResourceListVisibility(tc.Gin, query, scopedResourceGitAccount, tc.User, effectiveProjectID, visibility)
 		if !visible {
 			return nil, tc.AbortedError("git.account_forbidden", "cannot list git accounts")
 		}
@@ -345,7 +345,7 @@ func (h *Handler) aiInspectRepositoryCode(tc *aitool.ToolContext, in gitInspectR
 		if projRef == "" {
 			return nil, aitool.BadRequest("project.required", "project is required when inspecting via repositoryBinding")
 		}
-		_, project, ok := h.authorizeProjectRef(tc.Gin, projRef, authz.ActionGitRead)
+		_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, projRef, authz.ActionGitRead)
 		if !ok {
 			return nil, tc.AbortedError("project.forbidden", "project is not accessible")
 		}
@@ -541,7 +541,7 @@ func (h *Handler) aiInspectRepositoryCode(tc *aitool.ToolContext, in gitInspectR
 func (h *Handler) aiListRepositoryBindings(tc *aitool.ToolContext, in gitListRepositoryBindingsInput) (map[string]any, error) {
 	h.syncGinUser(tc)
 	tc.SetNoStore()
-	user, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionGitRead)
+	user, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionGitRead)
 	if !ok {
 		return nil, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -660,7 +660,7 @@ func (h *Handler) aiListGitProvidersAdmin(tc *aitool.ToolContext, in adminListGi
 
 	items := make([]map[string]any, 0, len(providers))
 	for _, p := range providers {
-		p.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, p.ID, tc.Context())
+		p.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, p.ID, tc.Context())
 		var accountCount int64
 		_ = tc.DB.Model(&model.GitAccount{}).Where("provider_id = ?", p.ID).Count(&accountCount).Error
 		var bindingCount int64
@@ -688,7 +688,7 @@ func (h *Handler) syncGinUser(tc *aitool.ToolContext) {
 
 func (h *Handler) gitProviderUsableInProject(db *gorm.DB, user model.User, provider model.GitProvider, projectID string, ctx context.Context) bool {
 	if projectID == "" {
-		return h.canUseScopedResourceByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, ctx)
+		return h.host.CanUseScopedResourceByID(user, provider.Scope, provider.OwnerRef, scopedResourceGitProvider, provider.ID, ctx)
 	}
 	switch normalizeGitScope(provider.Scope) {
 	case "global":
@@ -708,7 +708,7 @@ func (h *Handler) gitProviderUsableInProject(db *gorm.DB, user model.User, provi
 
 func (h *Handler) gitAccountUsableInProject(db *gorm.DB, user model.User, account model.GitAccount, projectID string, ctx context.Context) bool {
 	if projectID == "" {
-		return h.canUseScopedResourceByID(user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, ctx)
+		return h.host.CanUseScopedResourceByID(user, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, ctx)
 	}
 	switch normalizeGitScope(account.Scope) {
 	case "global":
@@ -748,7 +748,7 @@ func (h *Handler) aiResolveEnabledGitProvider(tc *aitool.ToolContext, ref string
 	if err != nil {
 		return model.GitProvider{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, resolved.ID, tc.Context())
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, resolved.ID, tc.Context())
 	return resolved, nil
 }
 
@@ -796,8 +796,8 @@ func (h *Handler) aiResolveUsableGitAccountAndProvider(tc *aitool.ToolContext, a
 	if !h.gitProviderUsableInProject(tc.DB, tc.User, provider, projectID, tc.Context()) {
 		return model.GitAccount{}, model.GitProvider{}, aitool.Forbidden("git.provider_forbidden", "git provider is not accessible in this project scope")
 	}
-	account.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitAccount, account.ID, tc.Context())
-	provider.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, tc.Context())
+	account.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitAccount, account.ID, tc.Context())
+	provider.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, tc.Context())
 	return account, provider, nil
 }
 

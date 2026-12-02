@@ -20,7 +20,7 @@ import (
 
 func (h *Handlers) GetReleaseRuntimeLogs(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead); !ok {
 		return
 	}
 	release, ok := h.findRelease(ctx)
@@ -36,16 +36,16 @@ func (h *Handlers) GetReleaseRuntimeLogs(ctx *gin.Context) {
 
 func (h *Handlers) GetDeploymentTargetRuntimeLogs(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	_, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return
 	}
@@ -118,11 +118,11 @@ func parseBoolQuery(raw string) bool {
 }
 
 func (h *Handlers) ExecReleaseRuntimeCommand(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentExec)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentExec)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	release, ok := h.findRelease(ctx)
@@ -150,7 +150,7 @@ func (h *Handlers) ExecReleaseRuntimeCommand(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.ensureDeploymentTargetCanMutate(ctx, target) {
+	if !h.host.EnsureDeploymentTargetCanMutate(ctx, target) {
 		return
 	}
 	requestCtx, cancel := context.WithTimeout(ctx.Request.Context(), 30*time.Second)
@@ -166,16 +166,16 @@ func (h *Handlers) ExecReleaseRuntimeCommand(ctx *gin.Context) {
 		Command: command,
 	})
 	if errors.Is(err, kubeprovider.ErrRuntimePodNotFound) {
-		h.auditWithContext(user.ID, "release_runtime.exec", release.ID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "release_runtime.exec", release.ID, false, err.Error(), ctx.Request.Context())
 		writeRuntimePodNotFound(ctx)
 		return
 	}
 	if err != nil {
-		h.auditWithContext(user.ID, "release_runtime.exec", release.ID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "release_runtime.exec", release.ID, false, err.Error(), ctx.Request.Context())
 		writeError(ctx, http.StatusBadGateway, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "release_runtime.exec", release.ID, result.ExitCode == 0, runtimeExecAuditMessage(command, result), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "release_runtime.exec", release.ID, result.ExitCode == 0, runtimeExecAuditMessage(command, result), ctx.Request.Context())
 	ctx.JSON(http.StatusOK, result)
 }
 
@@ -220,13 +220,13 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 		ok            bool
 	)
 	if ticket == "" {
-		user, project, ok = h.authorizeProject(ctx, authz.ActionDeploymentExec)
+		user, project, ok = h.host.AuthorizeProject(ctx, authz.ActionDeploymentExec)
 		if !ok {
 			return
 		}
 	} else {
 		var err error
-		ticketValue, ok, err = h.consumeRuntimeTerminalTicket(ctx.Request.Context(), ticket)
+		ticketValue, ok, err = h.host.ConsumeRuntimeTerminalTicket(ctx.Request.Context(), ticket)
 		if err != nil {
 			writeErrorCode(ctx, http.StatusServiceUnavailable, "runtime_terminal.ticket_unavailable", "terminal authorization is temporarily unavailable")
 			return
@@ -235,7 +235,7 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 			writeErrorCode(ctx, http.StatusUnauthorized, "runtime_terminal.ticket_invalid", "terminal ticket is invalid, expired, or already consumed")
 			return
 		}
-		if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", ticketValue.UserID, false).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", ticketValue.UserID, false).Error; err != nil {
 			writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 			return
 		}
@@ -245,11 +245,11 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 		}
 		authorization = ticketValue.Authorization
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	if ticket == "" {
-		authorization, ok = h.requireRuntimeTerminalAuthorization(ctx, user)
+		authorization, ok = h.host.RequireRuntimeTerminalAuthorization(ctx, user)
 		if !ok {
 			return
 		}
@@ -270,7 +270,7 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 	upgrader := transportapi.RuntimeTerminalUpgrader(h.host.AllowedOrigin)
 	conn, err := upgrader.Upgrade(ctx.Writer, ctx.Request, nil)
 	if err != nil {
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, err.Error(), ctx.Request.Context())
 		return
 	}
 	defer conn.Close()
@@ -292,7 +292,7 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 	})
 	if !authorizationActive {
 		_ = terminalSocket.CloseAuthorizationRevoked()
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization expired or was revoked", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization expired or was revoked", ctx.Request.Context())
 		return
 	}
 
@@ -312,22 +312,22 @@ func (h *Handlers) streamRuntimeTerminal(ctx *gin.Context, allowLegacyQueryTicke
 	end := transportapi.FinishRuntimeTerminal(terminalSocket, result.ExitCode, streamErr, sessionCtx.Err(), authorizationRevoked.Load(), inputDone)
 	switch end {
 	case transportapi.RuntimeTerminalEndAuthorizationLost:
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization expired or was revoked", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization expired or was revoked", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndAuthorizationExpiry:
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization deadline reached", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "authorization deadline reached", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndInternalError:
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, streamErr.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, streamErr.Error(), ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndProtocolError:
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "terminal protocol error", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "terminal protocol error", ctx.Request.Context())
 		return
 	case transportapi.RuntimeTerminalEndClientDisconnected:
-		h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "terminal client disconnected", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, false, "terminal client disconnected", ctx.Request.Context())
 		return
 	}
-	h.auditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, true, runtimeTerminalAuditTarget(endpoint.pod, ctx.Query("container")), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, endpoint.auditAction, endpoint.auditResourceID, true, runtimeTerminalAuditTarget(endpoint.pod, ctx.Query("container")), ctx.Request.Context())
 }
 
 // runtimeTerminalAuditTarget 记录用户指定的 Pod 与容器；为空表示由平台自动选择。
@@ -349,11 +349,11 @@ func writeRuntimePodNotFound(ctx *gin.Context) {
 
 func (h *Handlers) authorizeRuntimeTerminal(ctx *gin.Context, resolve runtimeTerminalEndpointResolver) {
 	markRuntimeTerminalAuthorizationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentExec)
-	if !ok || !h.ensureProjectCanMutate(ctx, project) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentExec)
+	if !ok || !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	authorization, ok := h.requireRuntimeTerminalAuthorization(ctx, user)
+	authorization, ok := h.host.RequireRuntimeTerminalAuthorization(ctx, user)
 	if !ok {
 		return
 	}
@@ -361,14 +361,14 @@ func (h *Handlers) authorizeRuntimeTerminal(ctx *gin.Context, resolve runtimeTer
 	if !ok {
 		return
 	}
-	ticket, expiresAt, err := h.issueRuntimeTerminalTicket(
+	ticket, expiresAt, err := h.host.IssueRuntimeTerminalTicket(
 		ctx.Request.Context(),
 		authorization,
 		endpoint.resourceKind,
 		endpoint.reference,
 	)
 	if err != nil {
-		h.auditWithContext(user.ID, endpoint.auditAuthorizeAction, endpoint.auditResourceID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, endpoint.auditAuthorizeAction, endpoint.auditResourceID, false, err.Error(), ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "runtime_terminal.ticket_unavailable", "terminal authorization is temporarily unavailable")
 		return
 	}
@@ -380,11 +380,11 @@ func markRuntimeTerminalAuthorizationResponse(ctx *gin.Context) {
 }
 
 func (h *Handlers) runtimeTerminalProjectForUser(ctx *gin.Context, user model.User) (model.Project, bool) {
-	project, ok := h.findProject(ctx)
+	project, ok := h.host.FindProject(ctx)
 	if !ok {
 		return model.Project{}, false
 	}
-	allowed, err := h.projectRoleActionAllowed(ctx.Request.Context(), user, project.ID, authz.ActionDeploymentExec)
+	allowed, err := h.host.ProjectRoleActionAllowed(ctx.Request.Context(), user, project.ID, authz.ActionDeploymentExec)
 	if err != nil {
 		writeProjectAuthorizationError(ctx, err)
 		return model.Project{}, false
@@ -402,7 +402,7 @@ func (h *Handlers) releaseRuntimeTerminalEndpoint(ctx *gin.Context, project mode
 		return runtimeTerminalEndpoint{}, false
 	}
 	var application model.Application
-	if err := h.dbFor(ctx).First(&application, "id = ? and project_id = ?", release.ApplicationID, project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&application, "id = ? and project_id = ?", release.ApplicationID, project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "application not found")
 		return runtimeTerminalEndpoint{}, false
 	}
@@ -411,7 +411,7 @@ func (h *Handlers) releaseRuntimeTerminalEndpoint(ctx *gin.Context, project mode
 		return runtimeTerminalEndpoint{}, false
 	}
 	target, ok := h.releaseRuntimeTarget(ctx, release)
-	if !ok || !ensureRuntimeWebConsoleEnabled(ctx, project, target) || !h.ensureDeploymentTargetCanMutate(ctx, target) {
+	if !ok || !ensureRuntimeWebConsoleEnabled(ctx, project, target) || !h.host.EnsureDeploymentTargetCanMutate(ctx, target) {
 		return runtimeTerminalEndpoint{}, false
 	}
 	client, namespace, cluster, ok := h.runtimeClientForDeploymentTarget(ctx, project, target)
@@ -441,14 +441,14 @@ func (h *Handlers) releaseRuntimeTerminalEndpoint(ctx *gin.Context, project mode
 		auditAuthorizeAction: "release_runtime.terminal_authorize",
 		auditResourceID:      release.ID,
 		authorizationAllowed: func(checkCtx context.Context, currentUser model.User) bool {
-			return h.releaseRuntimeTerminalAuthorizationAllowed(checkCtx, currentUser, reference)
+			return h.host.ReleaseRuntimeTerminalAuthorizationAllowed(checkCtx, currentUser, reference)
 		},
 	}, true
 }
 
 func (h *Handlers) releaseRuntimeClient(ctx *gin.Context, release model.Release) (*kubeprovider.Client, string, model.DeploymentTarget, bool) {
 	var project model.Project
-	if err := h.dbFor(ctx).First(&project, "id = ?", release.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&project, "id = ?", release.ProjectID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "project not found")
 		return nil, "", model.DeploymentTarget{}, false
 	}
@@ -462,7 +462,7 @@ func (h *Handlers) releaseRuntimeClient(ctx *gin.Context, release model.Release)
 
 func (h *Handlers) releaseRuntimeTarget(ctx *gin.Context, release model.Release) (model.DeploymentTarget, bool) {
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", release.DeploymentTargetID, release.ProjectID, release.ApplicationID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", release.DeploymentTargetID, release.ProjectID, release.ApplicationID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return model.DeploymentTarget{}, false
 	}
@@ -486,7 +486,7 @@ func normalizeWebConsoleOverride(value *bool) *bool {
 }
 
 func (h *Handlers) runtimeClientForDeploymentTarget(ctx *gin.Context, project model.Project, target model.DeploymentTarget) (*kubeprovider.Client, string, model.RuntimeCluster, bool) {
-	cluster, ok := h.runtimeClusterForDeploymentTarget(ctx, target)
+	cluster, ok := h.host.RuntimeClusterForDeploymentTarget(ctx, target)
 	if !ok {
 		return nil, "", model.RuntimeCluster{}, false
 	}

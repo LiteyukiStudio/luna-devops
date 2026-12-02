@@ -718,7 +718,7 @@ func (h *Handler) aiPreviewAdminConfigurePlatformMail(tc *aitool.ToolContext, in
 
 	var impact []string
 	if in.SendTestTo != nil && strings.TrimSpace(*in.SendTestTo) != "" {
-		recipient, rErr := h.normalizedRegistrationEmail(*in.SendTestTo)
+		recipient, rErr := h.host.NormalizeRegistrationEmail(*in.SendTestTo)
 		if rErr != nil {
 			return nil, aitool.BadRequest("mail.recipient_invalid", rErr.Error())
 		}
@@ -766,18 +766,18 @@ func (h *Handler) aiExecuteAdminConfigurePlatformMail(tc *aitool.ToolContext, in
 			if clearPass {
 				next.PasswordRef = ""
 				if oldRef != "" {
-					if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, secretResource); dErr != nil {
+					if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, secretResource); dErr != nil {
 						return dErr
 					}
 				}
 			} else if newPassword != "" {
-				newRef, sErr := h.secrets().StoreContextWithDB(tc.Context(), tx, newPassword, user.ID, secretResource)
+				newRef, sErr := h.host.Secrets().StoreContextWithDB(tc.Context(), tx, newPassword, user.ID, secretResource)
 				if sErr != nil {
 					return sErr
 				}
 				next.PasswordRef = newRef
 				if oldRef != "" && oldRef != newRef {
-					if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, secretResource); dErr != nil {
+					if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, secretResource); dErr != nil {
 						return dErr
 					}
 				}
@@ -789,7 +789,7 @@ func (h *Handler) aiExecuteAdminConfigurePlatformMail(tc *aitool.ToolContext, in
 		if txErr != nil {
 			return nil, aitool.NewError(http.StatusInternalServerError, "mail.settings_update_failed", txErr.Error())
 		}
-		h.auditWithContext(user.ID, "mail.settings.update", saved.ID, true, "mail settings updated", tc.Context())
+		h.host.AuditWithContext(user.ID, "mail.settings.update", saved.ID, true, "mail settings updated", tc.Context())
 	}
 
 	resp := PlatformMailSettingsResponseFor(saved)
@@ -806,7 +806,7 @@ func (h *Handler) aiExecuteAdminConfigurePlatformMail(tc *aitool.ToolContext, in
 	}
 
 	if in.SendTestTo != nil && strings.TrimSpace(*in.SendTestTo) != "" {
-		recipient, rErr := h.normalizedRegistrationEmail(*in.SendTestTo)
+		recipient, rErr := h.host.NormalizeRegistrationEmail(*in.SendTestTo)
 		if rErr != nil {
 			return nil, aitool.BadRequest("mail.recipient_invalid", rErr.Error())
 		}
@@ -817,11 +817,11 @@ func (h *Handler) aiExecuteAdminConfigurePlatformMail(tc *aitool.ToolContext, in
 				Body:    "This test email confirms that the Luna DevOps platform mail service is configured correctly.",
 			}
 		}
-		if _, sendErr := platformmail.Send(tc.Context(), db, h.secrets(), recipient, msg); sendErr != nil {
-			h.auditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, false, sendErr.Error(), tc.Context())
+		if _, sendErr := platformmail.Send(tc.Context(), db, h.host.Secrets(), recipient, msg); sendErr != nil {
+			h.host.AuditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, false, sendErr.Error(), tc.Context())
 			return nil, aitool.NewError(http.StatusBadGateway, "mail.test_failed", sendErr.Error())
 		}
-		h.auditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, true, "", tc.Context())
 		out["testSent"] = true
 		out["testRecipient"] = recipient
 	}
@@ -912,7 +912,7 @@ func (h *Handler) aiExecuteAdminSaveGlobalNotificationChannel(tc *aitool.ToolCon
 		if err := mapChannelSaveTxError(txErr, "global notification channel was not found", ""); err != nil {
 			return notificationChannelResponse{}, err
 		}
-		h.auditWithContext(user.ID, "notification.channel.create", draft.ID, true, "global", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.create", draft.ID, true, "global", tc.Context())
 		resp := notificationChannelResponseForWithPrivacy(draft, true)
 		resp.CanManage = true
 		return resp, nil
@@ -924,12 +924,12 @@ func (h *Handler) aiExecuteAdminSaveGlobalNotificationChannel(tc *aitool.ToolCon
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRow, "id = ? AND owner_user_id = '' AND scope = 'global'", existing.ID).Error; err != nil {
 			return err
 		}
-		secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
+		secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.host.Secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
 		if sErr != nil {
 			return sErr
 		}
 		applyUpdatedChannelFields(&lockedRow, draft, secretRefs, toClear)
-		if vErr := validateNotificationChannel(tc.Context(), lockedRow, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); vErr != nil {
+		if vErr := validateNotificationChannel(tc.Context(), lockedRow, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.host.Secrets()}); vErr != nil {
 			return errChannelValidation{err: vErr}
 		}
 		if compatErr := ensureChannelUpdateCompatibleWithRules(tx, lockedRow, "global", nil); compatErr != nil {
@@ -945,7 +945,7 @@ func (h *Handler) aiExecuteAdminSaveGlobalNotificationChannel(tc *aitool.ToolCon
 		return notificationChannelResponse{}, err
 	}
 
-	h.auditWithContext(user.ID, "notification.channel.update", saved.ID, true, "global", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.update", saved.ID, true, "global", tc.Context())
 	resp := notificationChannelResponseForWithPrivacy(saved, true)
 	resp.CanManage = true
 	return resp, nil
@@ -1124,12 +1124,12 @@ func (h *Handler) aiExecuteAdminSaveNotificationTemplate(tc *aitool.ToolContext,
 		}); err != nil {
 			return model.NotificationTemplate{}, aitool.NewError(http.StatusInternalServerError, "notification.template_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.template.create", draft.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.template.create", draft.ID, true, "", tc.Context())
 	} else {
 		if err := db.Save(&draft).Error; err != nil {
 			return model.NotificationTemplate{}, aitool.NewError(http.StatusInternalServerError, "notification.template_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.template.update", draft.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.template.update", draft.ID, true, "", tc.Context())
 	}
 	return draft, nil
 }
@@ -1315,12 +1315,12 @@ func (h *Handler) aiExecuteAdminSaveGlobalNotificationRule(tc *aitool.ToolContex
 		if err := createNotificationRule(db, &draft); err != nil {
 			return model.NotificationRule{}, aitool.NewError(http.StatusInternalServerError, "notification.rule_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.rule.create", draft.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.rule.create", draft.ID, true, "", tc.Context())
 	} else {
 		if err := db.Save(&draft).Error; err != nil {
 			return model.NotificationRule{}, aitool.NewError(http.StatusInternalServerError, "notification.rule_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.rule.update", draft.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.rule.update", draft.ID, true, "", tc.Context())
 	}
 	return draft, nil
 }
@@ -1430,7 +1430,7 @@ func (h *Handler) aiExecuteAdminTestOrRetryGlobalNotification(tc *aitool.ToolCon
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
-		if !h.allowPersonalNotificationTest(tc.Gin, user.ID) {
+		if !h.host.AllowPersonalNotificationTest(tc.Gin, user.ID) {
 			return nil, tc.AbortedError("notification.test_rate_limited", "notification test rate limit exceeded")
 		}
 		adapter, aErr := notification.DefaultRegistry().Adapter(channel.AdapterKind)
@@ -1441,11 +1441,11 @@ func (h *Handler) aiExecuteAdminTestOrRetryGlobalNotification(tc *aitool.ToolCon
 		if recipient != "" {
 			testCtx = notification.WithTestRecipient(testCtx, recipient)
 		}
-		if tErr := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.secrets()); tErr != nil {
-			h.auditWithContext(user.ID, "notification.channel.test", channel.ID, false, tErr.Error(), tc.Context())
+		if tErr := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.host.Secrets()); tErr != nil {
+			h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, false, tErr.Error(), tc.Context())
 			return nil, aitool.NewError(http.StatusBadGateway, "notification.channel_test_failed", tErr.Error())
 		}
-		h.auditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", tc.Context())
 		return map[string]any{
 			"mode":      "test",
 			"channelId": channel.ID,
@@ -1472,7 +1472,7 @@ func (h *Handler) aiExecuteAdminTestOrRetryGlobalNotification(tc *aitool.ToolCon
 	}
 	items := []model.NotificationDelivery{retried}
 	h.enrichNotificationDeliveries(items, true, tc.Context())
-	h.auditWithContext(user.ID, "notification.delivery.retry", retried.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.delivery.retry", retried.ID, true, "", tc.Context())
 
 	return map[string]any{
 		"mode":       "retry",
@@ -1598,12 +1598,12 @@ func (h *Handler) aiExecuteAdminDeletePlatformNotificationResource(tc *aitool.To
 					continue
 				}
 				resource := "notification_channel:" + lockedRow.ID + ":" + key
-				if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); dErr != nil {
+				if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); dErr != nil {
 					return dErr
 				}
 				if presetID := strings.TrimSpace(lockedRow.PresetID); presetID != "" {
 					legacy := "notification_channel:preset:" + presetID + ":" + key
-					if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, legacy); dErr != nil {
+					if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, legacy); dErr != nil {
 						return dErr
 					}
 				}
@@ -1625,7 +1625,7 @@ func (h *Handler) aiExecuteAdminDeletePlatformNotificationResource(tc *aitool.To
 		case txErr != nil:
 			return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_delete_failed", txErr.Error())
 		}
-		h.auditWithContext(user.ID, "notification.channel.delete", ch.ID, true, "global", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.delete", ch.ID, true, "global", tc.Context())
 		return map[string]any{
 			"id":           ch.ID,
 			"resourceType": "channel",
@@ -1657,7 +1657,7 @@ func (h *Handler) aiExecuteAdminDeletePlatformNotificationResource(tc *aitool.To
 		if txErr != nil {
 			return nil, aitool.NewError(http.StatusInternalServerError, "notification.template_delete_failed", txErr.Error())
 		}
-		h.auditWithContext(user.ID, "notification.template.delete", tpl.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.template.delete", tpl.ID, true, "", tc.Context())
 		return map[string]any{
 			"id":           tpl.ID,
 			"resourceType": "template",
@@ -1677,7 +1677,7 @@ func (h *Handler) aiExecuteAdminDeletePlatformNotificationResource(tc *aitool.To
 		if res.RowsAffected == 0 {
 			return nil, aitool.NotFound("notification.rule_not_found", "global notification rule was not found")
 		}
-		h.auditWithContext(user.ID, "notification.rule.delete", rule.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.rule.delete", rule.ID, true, "", tc.Context())
 		return map[string]any{
 			"id":           rule.ID,
 			"resourceType": "rule",

@@ -112,7 +112,7 @@ type platformAppTemplateResponse struct {
 }
 
 func (h *Handlers) requirePlatformTemplateAdmin(ctx *gin.Context) (model.User, bool) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return model.User{}, false
 	}
@@ -235,7 +235,7 @@ func (h *Handlers) ListPlatformAppTemplates(ctx *gin.Context) {
 	if _, ok := h.requirePlatformTemplateAdmin(ctx); !ok {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	if db == nil {
 		ctx.JSON(http.StatusOK, []platformAppTemplateResponse{})
 		return
@@ -305,7 +305,7 @@ func (h *Handlers) CreatePlatformAppTemplate(ctx *gin.Context) {
 		return
 	}
 
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	var existingCount int64
 	if err := db.Model(&model.PlatformAppTemplate{}).Where("slug = ?", record.Slug).Count(&existingCount).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -319,7 +319,7 @@ func (h *Handlers) CreatePlatformAppTemplate(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "platform_app_template.create", record.ID, true, fmt.Sprintf("slug=%s enabled=%t", record.Slug, record.Enabled), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "platform_app_template.create", record.ID, true, fmt.Sprintf("slug=%s enabled=%t", record.Slug, record.Enabled), ctx.Request.Context())
 
 	resp, err := platformAppTemplateResponseFrom(record)
 	if err != nil {
@@ -350,7 +350,7 @@ func (h *Handlers) UpdatePlatformAppTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	existing, found, err := findPlatformTemplateRecord(db, ctx.Param("templateId"))
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -411,7 +411,7 @@ func (h *Handlers) UpdatePlatformAppTemplate(ctx *gin.Context) {
 			auditAction = "platform_app_template.disable"
 		}
 	}
-	h.auditWithContext(user.ID, auditAction, updated.ID, true, fmt.Sprintf("slug=%s enabled=%t", updated.Slug, updated.Enabled), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, auditAction, updated.ID, true, fmt.Sprintf("slug=%s enabled=%t", updated.Slug, updated.Enabled), ctx.Request.Context())
 
 	resp, err := platformAppTemplateResponseFrom(updated)
 	if err != nil {
@@ -426,7 +426,7 @@ func (h *Handlers) DeletePlatformAppTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	existing, found, err := findPlatformTemplateRecord(db, ctx.Param("templateId"))
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -440,7 +440,7 @@ func (h *Handlers) DeletePlatformAppTemplate(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "platform_app_template.delete", existing.ID, true, fmt.Sprintf("slug=%s", existing.Slug), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "platform_app_template.delete", existing.ID, true, fmt.Sprintf("slug=%s", existing.Slug), ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -450,7 +450,7 @@ func (h *Handlers) ExportPlatformAppTemplate(ctx *gin.Context) {
 		return
 	}
 	key := strings.TrimSpace(ctx.Param("templateId"))
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	if db != nil {
 		if record, found, err := findPlatformTemplateRecord(db, key); err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -461,7 +461,7 @@ func (h *Handlers) ExportPlatformAppTemplate(ctx *gin.Context) {
 				writeError(ctx, http.StatusInternalServerError, err.Error())
 				return
 			}
-			h.auditWithContext(user.ID, "platform_app_template.export", record.ID, true, fmt.Sprintf("slug=%s source=platform", record.Slug), ctx.Request.Context())
+			h.host.AuditWithContext(user.ID, "platform_app_template.export", record.ID, true, fmt.Sprintf("slug=%s source=platform", record.Slug), ctx.Request.Context())
 			ctx.JSON(http.StatusOK, appstore.BundleFromTemplate(tpl, record.Enabled))
 			return
 		}
@@ -476,7 +476,7 @@ func (h *Handlers) ExportPlatformAppTemplate(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusNotFound, "app_template.not_found", "应用模板不存在")
 		return
 	}
-	h.auditWithContext(user.ID, "platform_app_template.export", builtin.ID, true, fmt.Sprintf("slug=%s source=builtin", builtin.Slug), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "platform_app_template.export", builtin.ID, true, fmt.Sprintf("slug=%s source=builtin", builtin.Slug), ctx.Request.Context())
 	ctx.JSON(http.StatusOK, appstore.BundleFromTemplate(builtin, true))
 }
 
@@ -509,7 +509,7 @@ func (h *Handlers) ImportPlatformAppTemplate(ctx *gin.Context) {
 		return
 	}
 
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	existing, found, err := findPlatformTemplateRecord(db, candidateSlug)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -546,7 +546,7 @@ func (h *Handlers) ImportPlatformAppTemplate(ctx *gin.Context) {
 		return
 	}
 
-	h.auditWithContext(user.ID, "platform_app_template.import", record.ID, true, fmt.Sprintf("slug=%s overwrite=%t enabled=%t", record.Slug, found && input.Overwrite, record.Enabled), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "platform_app_template.import", record.ID, true, fmt.Sprintf("slug=%s overwrite=%t enabled=%t", record.Slug, found && input.Overwrite, record.Enabled), ctx.Request.Context())
 	resp, err := platformAppTemplateResponseFrom(record)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())

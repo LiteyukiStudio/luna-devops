@@ -86,7 +86,7 @@ func (h *Handlers) buildDeploymentTargetImportPlan(ctx *gin.Context, user model.
 		preview.Warnings = append(preview.Warnings, "deployment.stage_invalid")
 	} else {
 		var count int64
-		if err := h.dbFor(ctx).Model(&model.DeploymentTarget{}).Where("application_id = ? and stage = ?", app.ID, stage).Count(&count).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.DeploymentTarget{}).Where("application_id = ? and stage = ?", app.ID, stage).Count(&count).Error; err != nil {
 			return deploymentTargetBundleImportPlan{}, err
 		}
 		if count > 0 {
@@ -259,7 +259,7 @@ func (h *Handlers) validateDeploymentBundleVolumeMappings(ctx context.Context, p
 			continue
 		}
 		var projectVolume model.ProjectVolume
-		if err := h.dbWithContext(ctx).First(&projectVolume, "id = ? and project_id = ?", dataVolume.ProjectVolumeID, project.ID).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).First(&projectVolume, "id = ? and project_id = ?", dataVolume.ProjectVolumeID, project.ID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				markDeploymentBundleVolumeResolution(preview, dataVolume.LogicalName, deploymentBundleReferenceForbidden, "deployment_bundle.reference_forbidden")
 				continue

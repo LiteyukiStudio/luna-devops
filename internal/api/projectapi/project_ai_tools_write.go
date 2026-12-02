@@ -337,7 +337,7 @@ func (h *Handler) aiWorkspaceCreateProject(tc *aitool.ToolContext, in workspaceC
 		return nil, aitool.NewError(http.StatusInternalServerError, "project.create_failed", createErr.Error())
 	}
 
-	h.auditWithContext(user.ID, "project.create", project.ID, true, project.Identifier, tc.Context())
+	h.host.AuditWithContext(user.ID, "project.create", project.ID, true, project.Identifier, tc.Context())
 	return h.projectResultMap(project, tc), nil
 }
 
@@ -440,7 +440,7 @@ func (h *Handler) aiExecuteWorkspaceUpdateProject(tc *aitool.ToolContext, in wor
 	if err := db.Save(&updated).Error; err != nil {
 		return nil, aitool.BadRequest("project.update_failed", err.Error())
 	}
-	h.auditWithContext(user.ID, "project.update", updated.ID, true, updated.Identifier, tc.Context())
+	h.host.AuditWithContext(user.ID, "project.update", updated.ID, true, updated.Identifier, tc.Context())
 	return h.projectResultMap(updated, tc), nil
 }
 
@@ -737,12 +737,12 @@ func (h *Handler) aiExecuteWorkspaceDeleteProject(tc *aitool.ToolContext, in wor
 		}
 		return nil, aitool.NewError(http.StatusInternalServerError, "project.delete_failed", err.Error())
 	}
-	if !h.enqueueResourceCleanup(tc.Context(), "project", project.ID, project.ID, user.ID) {
+	if !h.host.EnqueueResourceCleanup(tc.Context(), "project", project.ID, project.ID, user.ID) {
 		_ = markResourceDeleteFailed(db, &model.Project{}, project.ID, "failed to enqueue project cleanup task")
-		h.auditWithContext(user.ID, "project.delete", project.ID, false, "cleanup_enqueue_failed", tc.Context())
+		h.host.AuditWithContext(user.ID, "project.delete", project.ID, false, "cleanup_enqueue_failed", tc.Context())
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "project.cleanup_enqueue_failed", "failed to enqueue project resource cleanup task; please retry later")
 	}
-	h.auditWithContext(user.ID, "project.delete", project.ID, true, "cleanup_queued", tc.Context())
+	h.host.AuditWithContext(user.ID, "project.delete", project.ID, true, "cleanup_queued", tc.Context())
 
 	return map[string]any{
 		"id":           project.ID,
@@ -892,7 +892,7 @@ func (h *Handler) aiExecuteWorkspaceSaveMember(tc *aitool.ToolContext, in worksp
 		}); err != nil {
 			return projectMemberResponse{}, aitool.NewError(http.StatusInternalServerError, "inbox.operation_failed", "project member save failed")
 		}
-		h.auditWithContext(actor.ID, "project_member.create", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(db, member.ProjectID), tc.Context())
+		h.host.AuditWithContext(actor.ID, "project_member.create", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(db, member.ProjectID), tc.Context())
 		defaultInboxBroker.Notify(targetUser.ID, "")
 		return projectMemberResponse{
 			ID:        member.ID,
@@ -918,7 +918,7 @@ func (h *Handler) aiExecuteWorkspaceSaveMember(tc *aitool.ToolContext, in worksp
 		}); err != nil {
 			return projectMemberResponse{}, aitool.NewError(http.StatusInternalServerError, "inbox.operation_failed", "project member update failed")
 		}
-		h.auditWithContext(actor.ID, "project_member.update", existing.ID, true, existing.Role+" "+runtimecluster.EgressExceptionAuditMarker(db, existing.ProjectID), tc.Context())
+		h.host.AuditWithContext(actor.ID, "project_member.update", existing.ID, true, existing.Role+" "+runtimecluster.EgressExceptionAuditMarker(db, existing.ProjectID), tc.Context())
 		defaultInboxBroker.Notify(existing.UserID, "")
 	}
 
@@ -1054,7 +1054,7 @@ func (h *Handler) aiExecuteWorkspaceRemoveMember(tc *aitool.ToolContext, in work
 		return nil, aitool.NewError(http.StatusInternalServerError, "inbox.operation_failed", "project member removal failed")
 	}
 
-	h.auditWithContext(actor.ID, "project_member.delete", member.ID, true, member.Role, tc.Context())
+	h.host.AuditWithContext(actor.ID, "project_member.delete", member.ID, true, member.Role, tc.Context())
 	defaultInboxBroker.Notify(member.UserID, "")
 
 	return map[string]any{

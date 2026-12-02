@@ -752,7 +752,7 @@ func (h *Handler) executeAdminListUsersAndAuth(tc *aitool.ToolContext, in adminL
 			return nil, aitool.NewError(http.StatusInternalServerError, "database.query_failed", prErr.Error())
 		}
 
-		publicBaseURL := h.externalBaseURL(tc.Gin)
+		publicBaseURL := h.host.ExternalBaseURL(tc.Gin)
 		cbURL := ""
 		if publicBaseURL != "" {
 			cbURL = oidcCallbackURL(publicBaseURL)

@@ -54,12 +54,12 @@ type personalNotificationChannelUpdateInput struct {
 }
 
 func (h *Handler) GetMyNotificationPreferences(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	preference := notification.DefaultUserNotificationPreference(user.ID)
-	if err := h.dbFor(ctx).First(&preference, "user_id = ?", user.ID).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := h.host.DBFor(ctx).First(&preference, "user_id = ?", user.ID).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -67,7 +67,7 @@ func (h *Handler) GetMyNotificationPreferences(ctx *gin.Context) {
 }
 
 func (h *Handler) UpdateMyNotificationPreferences(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -92,7 +92,7 @@ func (h *Handler) UpdateMyNotificationPreferences(ctx *gin.Context) {
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := h.dbFor(ctx).Model(&model.UserNotificationPreference{}).Clauses(clause.OnConflict{
+	if err := h.host.DBFor(ctx).Model(&model.UserNotificationPreference{}).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"email_enabled", "event_types_json", "updated_at"}),
 	}).Create(map[string]any{
@@ -105,12 +105,12 @@ func (h *Handler) UpdateMyNotificationPreferences(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.preference.update", user.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.preference.update", user.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, myNotificationPreferenceResponse(preference))
 }
 
 func (h *Handler) ListMyNotificationPresets(ctx *gin.Context) {
-	if _, ok := h.currentUser(ctx); !ok {
+	if _, ok := h.host.CurrentUser(ctx); !ok {
 		return
 	}
 	ctx.JSON(http.StatusOK, notification.PersonalWebhookPresets())
@@ -118,12 +118,12 @@ func (h *Handler) ListMyNotificationPresets(ctx *gin.Context) {
 
 func (h *Handler) ListMyNotificationChannels(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
-	query := personalNotificationChannels(h.dbFor(ctx).Model(&model.NotificationChannel{}), user.ID)
+	query := personalNotificationChannels(h.host.DBFor(ctx).Model(&model.NotificationChannel{}), user.ID)
 	if search := strings.TrimSpace(ctx.Query("search")); search != "" {
 		query = query.Where("name ILIKE ?", "%"+search+"%")
 	}
@@ -149,7 +149,7 @@ func (h *Handler) ListMyNotificationChannels(ctx *gin.Context) {
 }
 
 func (h *Handler) CreateMyNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -185,11 +185,11 @@ func (h *Handler) CreateMyNotificationChannel(ctx *gin.Context) {
 	if input.Enabled != nil {
 		channel.Enabled = *input.Enabled
 	}
-	if err := validateNotificationChannel(ctx.Request.Context(), channel, h.secrets()); err != nil {
+	if err := validateNotificationChannel(ctx.Request.Context(), channel, h.host.Secrets()); err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		lockKey := "personal_notification_channels:" + strings.TrimSpace(user.ID)
 		if err := tx.Exec("select pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
 			return err
@@ -203,7 +203,7 @@ func (h *Handler) CreateMyNotificationChannel(ctx *gin.Context) {
 		}
 		secretRefs := make(map[string]string, len(secrets))
 		for key, value := range secrets {
-			ref, err := h.secrets().StoreContextWithDB(
+			ref, err := h.host.Secrets().StoreContextWithDB(
 				ctx.Request.Context(),
 				tx,
 				value,
@@ -226,12 +226,12 @@ func (h *Handler) CreateMyNotificationChannel(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.personal_channel.create", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.create", channel.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, notificationChannelResponseFor(channel))
 }
 
 func (h *Handler) UpdateMyNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -244,7 +244,7 @@ func (h *Handler) UpdateMyNotificationChannel(ctx *gin.Context) {
 	}
 	var channel model.NotificationChannel
 	secretErrorCode := ""
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		query := personalNotificationChannels(tx, user.ID).Clauses(clause.Locking{Strength: "UPDATE"})
 		if err := query.First(&channel, "id = ?", strings.TrimSpace(ctx.Param("channelId"))).Error; err != nil {
 			return err
@@ -262,19 +262,19 @@ func (h *Handler) UpdateMyNotificationChannel(ctx *gin.Context) {
 		if input.Enabled != nil {
 			channel.Enabled = *input.Enabled
 		}
-		if err := validateNotificationChannel(ctx.Request.Context(), channel, h.secrets()); err != nil {
+		if err := validateNotificationChannel(ctx.Request.Context(), channel, h.host.Secrets()); err != nil {
 			return err
 		}
 		secretRefs := decodeStringMap(channel.SecretRefsJSON)
 		for key, value := range secrets {
 			resource := "notification_channel:" + channel.ID + ":" + key
-			newRef, err := h.secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
+			newRef, err := h.host.Secrets().StoreContextWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
 			if err != nil {
 				return err
 			}
 			oldRef := secretRefs[key]
 			secretRefs[key] = newRef
-			if err := h.secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, oldRef, resource); err != nil {
+			if err := h.host.Secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, oldRef, resource); err != nil {
 				return err
 			}
 		}
@@ -293,24 +293,24 @@ func (h *Handler) UpdateMyNotificationChannel(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.personal_channel.update", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.update", channel.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, notificationChannelResponseFor(channel))
 }
 
 func (h *Handler) DeleteMyNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var channel model.NotificationChannel
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		query := personalNotificationChannels(tx, user.ID).Clauses(clause.Locking{Strength: "UPDATE"})
 		if err := query.First(&channel, "id = ?", strings.TrimSpace(ctx.Param("channelId"))).Error; err != nil {
 			return err
 		}
 		for key, ref := range decodeStringMap(channel.SecretRefsJSON) {
 			resource := "notification_channel:" + channel.ID + ":" + key
-			if err := h.secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, ref, resource); err != nil {
+			if err := h.host.Secrets().DeleteRefContextWithDB(ctx.Request.Context(), tx, ref, resource); err != nil {
 				return err
 			}
 		}
@@ -324,22 +324,22 @@ func (h *Handler) DeleteMyNotificationChannel(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.personal_channel.delete", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.delete", channel.ID, true, "", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) TestMyNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var channel model.NotificationChannel
-	if err := personalNotificationChannels(h.dbFor(ctx), user.ID).
+	if err := personalNotificationChannels(h.host.DBFor(ctx), user.ID).
 		First(&channel, "id = ?", strings.TrimSpace(ctx.Param("channelId"))).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification channel not found")
 		return
 	}
-	if !h.allowPersonalNotificationTest(ctx, user.ID) {
+	if !h.host.AllowPersonalNotificationTest(ctx, user.ID) {
 		return
 	}
 	adapter, err := notification.DefaultRegistry().Adapter(channel.AdapterKind)
@@ -348,28 +348,28 @@ func (h *Handler) TestMyNotificationChannel(ctx *gin.Context) {
 		return
 	}
 	testCtx := notification.WithEgressPolicy(ctx.Request.Context(), notification.EgressPolicyForScope("user"))
-	if err := adapter.Test(testCtx, []byte(channel.ConfigJSON), []byte(channel.SecretRefsJSON), h.secrets()); err != nil {
+	if err := adapter.Test(testCtx, []byte(channel.ConfigJSON), []byte(channel.SecretRefsJSON), h.host.Secrets()); err != nil {
 		h.WritePersonalNotificationTestFailure(ctx, user.ID, channel.ID, err)
 		return
 	}
-	h.auditWithContext(user.ID, "notification.personal_channel.test", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.test", channel.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
 func (h *Handler) WritePersonalNotificationTestFailure(ctx *gin.Context, userID, channelID string, err error) {
 	const code = "notification.channel_test_failed"
-	h.auditWithContext(userID, "notification.personal_channel.test", channelID, false, code, ctx.Request.Context())
+	h.host.AuditWithContext(userID, "notification.personal_channel.test", channelID, false, code, ctx.Request.Context())
 	writeErrorCode(ctx, http.StatusBadGateway, code, err.Error())
 }
 
 func (h *Handler) ListMyNotificationDeliveries(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
-	query := personalNotificationDeliveries(h.dbFor(ctx).Model(&model.NotificationDelivery{}), user.ID)
+	query := personalNotificationDeliveries(h.host.DBFor(ctx).Model(&model.NotificationDelivery{}), user.ID)
 	if status := strings.TrimSpace(ctx.Query("status")); status != "" {
 		query = query.Where("status = ?", status)
 	}
@@ -404,17 +404,17 @@ func (h *Handler) ListMyNotificationDeliveries(ctx *gin.Context) {
 }
 
 func (h *Handler) RetryMyNotificationDelivery(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	deliveryID := strings.TrimSpace(ctx.Param("deliveryId"))
 	var existing model.NotificationDelivery
-	if err := personalNotificationDeliveries(h.dbFor(ctx), user.ID).First(&existing, "id = ?", deliveryID).Error; err != nil {
+	if err := personalNotificationDeliveries(h.host.DBFor(ctx), user.ID).First(&existing, "id = ?", deliveryID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification delivery not found")
 		return
 	}
-	svc := notification.Service{DB: h.dbFor(ctx), Enqueuer: h.host.DeliveryEnqueuer()}
+	svc := notification.Service{DB: h.host.DBFor(ctx), Enqueuer: h.host.DeliveryEnqueuer()}
 	retried, err := svc.RetryDelivery(ctx.Request.Context(), existing.ID)
 	if errors.Is(err, notification.ErrDeliveryActive) {
 		writeErrorCode(ctx, http.StatusConflict, "notification.delivery_active", err.Error())
@@ -426,7 +426,7 @@ func (h *Handler) RetryMyNotificationDelivery(ctx *gin.Context) {
 	}
 	items := []model.NotificationDelivery{retried}
 	h.enrichPersonalNotificationDeliveries(items, user, ctx.Request.Context())
-	h.auditWithContext(user.ID, "notification.personal_delivery.retry", retried.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_delivery.retry", retried.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, items[0])
 }
 

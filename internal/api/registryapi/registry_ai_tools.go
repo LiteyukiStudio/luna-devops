@@ -96,7 +96,7 @@ func (h *Handler) aiResolveOptionalProject(tc *aitool.ToolContext, rawProject *s
 	if ref == "" {
 		return nil, nil
 	}
-	if _, project, ok := h.authorizeProjectRef(tc.Gin, ref, action); ok {
+	if _, project, ok := h.host.AuthorizeProjectRef(tc.Gin, ref, action); ok {
 		return &project, nil
 	}
 	return nil, tc.AbortedError("project.forbidden", "project is not accessible")
@@ -120,7 +120,7 @@ func (h *Handler) aiListRegistries(tc *aitool.ToolContext, in registryListInput)
 
 	query := tc.DB.Model(&model.ArtifactRegistry{})
 	var visible bool
-	query, visible = h.applyScopedResourceListVisibility(tc.Gin, query, scopedResourceArtifactRegistry, tc.User, effectiveProjectID, visibility)
+	query, visible = h.host.ApplyScopedResourceListVisibility(tc.Gin, query, scopedResourceArtifactRegistry, tc.User, effectiveProjectID, visibility)
 	if !visible {
 		return nil, tc.AbortedError("registry.forbidden", "cannot list artifact registries")
 	}
@@ -172,10 +172,10 @@ func (h *Handler) aiListRegistries(tc *aitool.ToolContext, in registryListInput)
 		if includeCreds {
 			credQuery := tc.DB.Model(&model.RegistryCredential{}).Where("registry_id = ?", base.ID)
 			if effectiveProjectID != "" {
-				credQuery = h.applyScopedResourceVisibilityForProject(credQuery, scopedResourceRegistryCredential, tc.User, effectiveProjectID, tc.Context())
+				credQuery = h.host.ApplyScopedResourceVisibilityForProject(credQuery, scopedResourceRegistryCredential, tc.User, effectiveProjectID, tc.Context())
 			} else {
 				var ok bool
-				credQuery, ok = h.applyScopedResourceListVisibility(tc.Gin, credQuery, scopedResourceRegistryCredential, tc.User, "", visibility)
+				credQuery, ok = h.host.ApplyScopedResourceListVisibility(tc.Gin, credQuery, scopedResourceRegistryCredential, tc.User, "", visibility)
 				if !ok {
 					return nil, tc.AbortedError("registry.credential_forbidden", "cannot list registry credentials")
 				}
@@ -253,7 +253,7 @@ func (h *Handler) aiListRegistries(tc *aitool.ToolContext, in registryListInput)
 			return nil, testErr
 		}
 		pingRes := h.pingRegistryForProject(tc.Context(), tc.User, targetReg, effectiveProjectID)
-		canInspect, inspectErr := h.canInspectScopedResourceConfigByID(tc.User, targetReg.Scope, targetReg.OwnerRef, scopedResourceArtifactRegistry, targetReg.ID, tc.Context())
+		canInspect, inspectErr := h.host.CanInspectScopedResourceConfigByID(tc.User, targetReg.Scope, targetReg.OwnerRef, scopedResourceArtifactRegistry, targetReg.ID, tc.Context())
 		if inspectErr != nil || !canInspect {
 			pingRes.Endpoint = ""
 		}
@@ -289,7 +289,7 @@ func (h *Handler) aiSearchRegistryImages(tc *aitool.ToolContext, in registrySear
 			query = query.Where("project_id = ?", effectiveProjectID)
 		} else if authz.IsPlatformAdmin(tc.User.Role) {
 			query = query.Where("created_by = ? OR project_id <> ''", tc.User.ID)
-		} else if projectIDs := h.projectIDsForUser(tc.Context(), tc.User.ID); len(projectIDs) > 0 {
+		} else if projectIDs := h.host.ProjectIDsForUser(tc.Context(), tc.User.ID); len(projectIDs) > 0 {
 			query = query.Where("((project_id = '' AND created_by = ?) OR project_id IN ?)", tc.User.ID, projectIDs)
 		} else {
 			query = query.Where("project_id = '' AND created_by = ?", tc.User.ID)
@@ -496,7 +496,7 @@ func (h *Handler) registryCredentialInputForProject(ctx context.Context, user mo
 		return h.registryCredentialInput(ctx, user, registry)
 	}
 	visibleCreds := func() *gorm.DB {
-		return h.applyScopedResourceVisibilityForProject(h.dbWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, projectID, ctx)
+		return h.host.ApplyScopedResourceVisibilityForProject(h.host.DBWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, projectID, ctx)
 	}
 	var cred model.RegistryCredential
 	found := false
@@ -515,16 +515,16 @@ func (h *Handler) registryCredentialInputForProject(ctx context.Context, user mo
 	if !found {
 		return registryprovider.Credential{}
 	}
-	sec := h.resolveSecret(ctx, cred.TokenRef)
+	sec := h.host.ResolveSecret(ctx, cred.TokenRef)
 	if sec == "" {
-		sec = h.resolveSecret(ctx, cred.PasswordRef)
+		sec = h.host.ResolveSecret(ctx, cred.PasswordRef)
 	}
 	return registryprovider.Credential{Username: cred.Username, Secret: sec}
 }
 
 func (h *Handler) registryUsableInProject(db *gorm.DB, user model.User, registry model.ArtifactRegistry, projectID string, ctx context.Context) bool {
 	if projectID == "" {
-		return h.canUseScopedResourceByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx)
+		return h.host.CanUseScopedResourceByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx)
 	}
 	switch strings.ToLower(strings.TrimSpace(registry.Scope)) {
 	case "", "global":
@@ -564,8 +564,8 @@ func (h *Handler) aiResolveUsableRegistry(tc *aitool.ToolContext, ref string, pr
 	if err != nil {
 		return model.ArtifactRegistry{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceArtifactRegistry, resolved.ID, tc.Context())
-	resolved.DefaultProjectIDs = h.scopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{resolved.ID}, tc.Context())[resolved.ID]
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceArtifactRegistry, resolved.ID, tc.Context())
+	resolved.DefaultProjectIDs = h.host.ScopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{resolved.ID}, tc.Context())[resolved.ID]
 	return resolved, nil
 }
 
@@ -574,7 +574,7 @@ func (h *Handler) defaultVisibleRegistryForProject(ctx context.Context, user mod
 	if !ok {
 		return model.ArtifactRegistry{}, false
 	}
-	if !h.registryUsableInProject(h.dbWithContext(ctx), user, reg, projectID, ctx) {
+	if !h.registryUsableInProject(h.host.DBWithContext(ctx), user, reg, projectID, ctx) {
 		return model.ArtifactRegistry{}, false
 	}
 	return reg, true

@@ -33,7 +33,7 @@ type deploymentTargetScaleOutcome struct {
 }
 
 func (h *Handlers) scaleDeploymentTargetReplicas(ctx context.Context, project model.Project, current model.DeploymentTarget, desired int) (bool, error) {
-	cluster, err := h.runtimeClusterForDeploymentTargetValue(current, ctx)
+	cluster, err := h.host.RuntimeClusterForDeploymentTargetValue(current, ctx)
 	if err != nil {
 		return false, &deploymentTargetScaleError{cause: fmt.Errorf("resolve runtime cluster: %w", err)}
 	}

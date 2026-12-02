@@ -18,7 +18,7 @@ import (
 )
 
 func (h *Handler) ListProjects(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -28,7 +28,7 @@ func (h *Handler) ListProjects(ctx *gin.Context) {
 		return
 	}
 	if platformAdmin {
-		if _, err := h.ensurePlatformSystemProject(user, ctx.Request.Context()); err != nil {
+		if _, err := h.host.EnsurePlatformSystemProject(user, ctx.Request.Context()); err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -39,7 +39,7 @@ func (h *Handler) ListProjects(ctx *gin.Context) {
 		return
 	}
 
-	baseQuery := h.dbFor(ctx).
+	baseQuery := h.host.DBFor(ctx).
 		Table("projects").
 		Select("projects.*, project_members.dashboard_order, project_members.last_used_at, project_members.use_count").
 		Joins("left join project_members on project_members.project_id = projects.id and project_members.user_id = ? and project_members.role in ?", user.ID, readPolicy.AllowedRoles).
@@ -89,7 +89,7 @@ func projectPageQuery(query *gorm.DB, pagination paginationParams) *gorm.DB {
 }
 
 func (h *Handler) CreateProject(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -98,7 +98,7 @@ func (h *Handler) CreateProject(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	project, err := projectservice.NewService(h.dbFor(ctx)).Create(ctx.Request.Context(), user.ID, projectservice.CreateInput{
+	project, err := projectservice.NewService(h.host.DBFor(ctx)).Create(ctx.Request.Context(), user.ID, projectservice.CreateInput{
 		Identifier: input.Identifier, Name: input.Name, Description: input.Description,
 		MaxConcurrentBuilds: input.MaxConcurrentBuilds,
 		WebConsoleEnabled:   input.WebConsoleEnabled,
@@ -176,7 +176,7 @@ func (h *Handler) UpdateProject(ctx *gin.Context) {
 		project.WebConsoleEnabled = *input.WebConsoleEnabled
 	}
 
-	if err := h.dbFor(ctx).Save(&project).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&project).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -196,7 +196,7 @@ func (h *Handler) DeleteProject(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusForbidden, "project.system_protected", "平台系统项目空间不能删除")
 		return
 	}
-	if err := markResourceDeleting(h.dbFor(ctx), &model.Project{}, project.ID); err != nil {
+	if err := markResourceDeleting(h.host.DBFor(ctx), &model.Project{}, project.ID); err != nil {
 		if errors.Is(err, errResourceDeleteAlreadyStarted) {
 			writeErrorCode(ctx, http.StatusConflict, "project.delete_in_progress", "项目空间正在删除中，请等待资源清理完成")
 			return
@@ -204,18 +204,18 @@ func (h *Handler) DeleteProject(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !h.enqueueResourceCleanup(ctx.Request.Context(), "project", project.ID, project.ID, user.ID) {
-		_ = markResourceDeleteFailed(h.dbFor(ctx), &model.Project{}, project.ID, "资源清理任务投递失败，请稍后重试")
-		h.auditWithContext(user.ID, "project.delete", project.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
+	if !h.host.EnqueueResourceCleanup(ctx.Request.Context(), "project", project.ID, project.ID, user.ID) {
+		_ = markResourceDeleteFailed(h.host.DBFor(ctx), &model.Project{}, project.ID, "资源清理任务投递失败，请稍后重试")
+		h.host.AuditWithContext(user.ID, "project.delete", project.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
 		writeError(ctx, http.StatusServiceUnavailable, "资源清理任务投递失败，请稍后重试")
 		return
 	}
-	h.auditWithContext(user.ID, "project.delete", project.ID, true, "cleanup_queued", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project.delete", project.ID, true, "cleanup_queued", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) ListProjectPins(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -229,7 +229,7 @@ func (h *Handler) ListProjectPins(ctx *gin.Context) {
 		"pinnedAt": "project_pins.pinned_at", "lastUsedAt": "project_members.last_used_at",
 		"name": "projects.name", "useCount": "project_members.use_count",
 	}, "pinnedAt")
-	query := h.dbFor(ctx).Table("project_pins").
+	query := h.host.DBFor(ctx).Table("project_pins").
 		Joins("join projects on projects.id = project_pins.project_id and projects.deleted_at is null").
 		Joins("join project_members on project_members.project_id = projects.id and project_members.user_id = project_pins.user_id and project_members.role in ?", readPolicy.AllowedRoles).
 		Where("project_pins.user_id = ?", user.ID)
@@ -265,10 +265,10 @@ func (h *Handler) PinProject(ctx *gin.Context) {
 
 	now := time.Now()
 	var pin model.ProjectPin
-	err := h.dbFor(ctx).First(&pin, "user_id = ? and project_id = ?", user.ID, project.ID).Error
+	err := h.host.DBFor(ctx).First(&pin, "user_id = ? and project_id = ?", user.ID, project.ID).Error
 	if err == nil {
 		pin.PinnedAt = now
-		if err := h.dbFor(ctx).Save(&pin).Error; err != nil {
+		if err := h.host.DBFor(ctx).Save(&pin).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -286,7 +286,7 @@ func (h *Handler) PinProject(ctx *gin.Context) {
 		ProjectID: project.ID,
 		PinnedAt:  now,
 	}
-	if err := h.dbFor(ctx).Create(&pin).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&pin).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -299,7 +299,7 @@ func (h *Handler) UnpinProject(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.dbFor(ctx).Delete(&model.ProjectPin{}, "user_id = ? and project_id = ?", user.ID, project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).Delete(&model.ProjectPin{}, "user_id = ? and project_id = ?", user.ID, project.ID).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -307,7 +307,7 @@ func (h *Handler) UnpinProject(ctx *gin.Context) {
 }
 
 func (h *Handler) UpdateProjectOrder(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -336,7 +336,7 @@ func (h *Handler) UpdateProjectOrder(ctx *gin.Context) {
 		}
 	}
 
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.ProjectMember{}).
 			Where("user_id = ? and project_id not in ?", user.ID, projectIDs).
 			Update("dashboard_order", 0).Error; err != nil {
@@ -363,7 +363,7 @@ func (h *Handler) ListProjectMembers(ctx *gin.Context) {
 	}
 
 	var members []projectMemberResponse
-	query := h.dbFor(ctx).Table("project_members").
+	query := h.host.DBFor(ctx).Table("project_members").
 		Select("project_members.id, project_members.project_id, project_members.user_id, project_members.role, users.email, users.name").
 		Joins("join users on users.id = project_members.user_id").
 		Where("project_members.project_id = ?", ctx.Param("projectId"))
@@ -409,7 +409,7 @@ func (h *Handler) SearchProjectMemberCandidates(ctx *gin.Context) {
 
 	like := "%" + strings.ToLower(search) + "%"
 	users := make([]projectMemberCandidateResponse, 0)
-	err := h.dbFor(ctx).Table("users").
+	err := h.host.DBFor(ctx).Table("users").
 		Select("users.id, users.email, users.name, users.avatar_url").
 		Where("users.disabled = ?", false).
 		Where("(lower(users.email) like ? or lower(users.name) like ?)", like, like).
@@ -443,12 +443,12 @@ func (h *Handler) CreateProjectMember(ctx *gin.Context) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	switch {
 	case userID != "":
-		if err := h.dbFor(ctx).First(&targetUser, "id = ? and disabled = ?", userID, false).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&targetUser, "id = ? and disabled = ?", userID, false).Error; err != nil {
 			writeError(ctx, http.StatusNotFound, "user not found")
 			return
 		}
 	case email != "":
-		if err := h.dbFor(ctx).First(&targetUser, "email = ? and disabled = ?", email, false).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&targetUser, "email = ? and disabled = ?", email, false).Error; err != nil {
 			writeError(ctx, http.StatusNotFound, "user not found")
 			return
 		}
@@ -475,11 +475,11 @@ func (h *Handler) CreateProjectMember(ctx *gin.Context) {
 		UserID:    targetUser.ID,
 		Role:      role,
 	}
-	if err := h.dbFor(ctx).First(&model.ProjectMember{}, "project_id = ? and user_id = ?", member.ProjectID, member.UserID).Error; err == nil {
+	if err := h.host.DBFor(ctx).First(&model.ProjectMember{}, "project_id = ? and user_id = ?", member.ProjectID, member.UserID).Error; err == nil {
 		writeError(ctx, http.StatusConflict, "user is already a project member")
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&member).Error; err != nil {
 			return err
 		}
@@ -492,7 +492,7 @@ func (h *Handler) CreateProjectMember(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "inbox.operation_failed", "project member notification failed")
 		return
 	}
-	h.auditWithContext(actor.ID, "project_member.create", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(h.dbFor(ctx), member.ProjectID), ctx.Request.Context())
+	h.host.AuditWithContext(actor.ID, "project_member.create", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), member.ProjectID), ctx.Request.Context())
 	defaultInboxBroker.Notify(targetUser.ID, "")
 	ctx.JSON(http.StatusCreated, projectMemberResponse{
 		ID:        member.ID,
@@ -514,7 +514,7 @@ func (h *Handler) UpdateProjectMember(ctx *gin.Context) {
 	}
 
 	var member model.ProjectMember
-	if err := h.dbFor(ctx).First(&member, "id = ? and project_id = ?", ctx.Param("memberId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&member, "id = ? and project_id = ?", ctx.Param("memberId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "member not found")
 		return
 	}
@@ -542,7 +542,7 @@ func (h *Handler) UpdateProjectMember(ctx *gin.Context) {
 		return
 	}
 	member.Role = nextRole
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Save(&member).Error; err != nil {
 			return err
 		}
@@ -555,7 +555,7 @@ func (h *Handler) UpdateProjectMember(ctx *gin.Context) {
 		return
 	}
 	// 角色提升同样扩大可触达内网的范围，审计中标出项目持有的出站例外数量。
-	h.auditWithContext(user.ID, "project_member.update", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(h.dbFor(ctx), member.ProjectID), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_member.update", member.ID, true, member.Role+" "+runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), member.ProjectID), ctx.Request.Context())
 	defaultInboxBroker.Notify(member.UserID, "")
 	ctx.JSON(http.StatusOK, member)
 }
@@ -570,7 +570,7 @@ func (h *Handler) DeleteProjectMember(ctx *gin.Context) {
 	}
 
 	var member model.ProjectMember
-	if err := h.dbFor(ctx).First(&member, "id = ? and project_id = ?", ctx.Param("memberId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&member, "id = ? and project_id = ?", ctx.Param("memberId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "member not found")
 		return
 	}
@@ -592,7 +592,7 @@ func (h *Handler) DeleteProjectMember(ctx *gin.Context) {
 			return
 		}
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Delete(&member).Error; err != nil {
 			return err
 		}
@@ -605,14 +605,14 @@ func (h *Handler) DeleteProjectMember(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "inbox.operation_failed", "project member notification failed")
 		return
 	}
-	h.auditWithContext(user.ID, "project_member.delete", member.ID, true, member.Role, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "project_member.delete", member.ID, true, member.Role, ctx.Request.Context())
 	defaultInboxBroker.Notify(member.UserID, "")
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) findProject(ctx *gin.Context) (model.Project, bool) {
 	var project model.Project
-	err := h.dbFor(ctx).First(&project, "id = ?", ctx.Param("projectId")).Error
+	err := h.host.DBFor(ctx).First(&project, "id = ?", ctx.Param("projectId")).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusNotFound, "project not found")
 		return project, false
@@ -676,7 +676,7 @@ func (h *Handler) projectResponse(project model.Project, ctx context.Context) pr
 	}
 
 	var user model.User
-	if err := h.dbWithContext(ctx).Select("id", "email", "name", "avatar_url").First(&user, "id = ?", project.BillingOwnerUserID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Select("id", "email", "name", "avatar_url").First(&user, "id = ?", project.BillingOwnerUserID).Error; err != nil {
 		return response
 	}
 	response.BillingOwner = &projectBillingOwnerResponse{
@@ -730,7 +730,7 @@ func projectListOrderClause(sortBy string, sortOrder string) string {
 
 func (h *Handler) recordProjectUsage(userID string, projectID string, ctx context.Context) {
 	now := time.Now()
-	_ = h.dbWithContext(ctx).Model(&model.ProjectMember{}).
+	_ = h.host.DBWithContext(ctx).Model(&model.ProjectMember{}).
 		Where("user_id = ? and project_id = ?", userID, projectID).
 		Updates(map[string]any{
 			"last_used_at": now,
@@ -740,7 +740,7 @@ func (h *Handler) recordProjectUsage(userID string, projectID string, ctx contex
 
 func (h *Handler) projectDashboardOrder(userID string, projectID string, ctx context.Context) int {
 	var member model.ProjectMember
-	if err := h.dbWithContext(ctx).Select("dashboard_order").First(&member, "user_id = ? and project_id = ?", userID, projectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Select("dashboard_order").First(&member, "user_id = ? and project_id = ?", userID, projectID).Error; err != nil {
 		return 0
 	}
 	return member.DashboardOrder

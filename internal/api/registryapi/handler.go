@@ -56,118 +56,6 @@ func New(host Host) *Handler {
 	return &Handler{host: host}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB {
-	return h.host.DBFor(ctx)
-}
-
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-
-func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentUser(ctx)
-}
-
-func (h *Handler) resolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool) {
-	return h.host.ResolveListVisibility(ctx, user)
-}
-
-func (h *Handler) applyScopedResourceListVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool) {
-	return h.host.ApplyScopedResourceListVisibility(ctx, query, resourceType, user, projectID, visibility)
-}
-
-func (h *Handler) applyScopedResourceVisibilityForUser(query *gorm.DB, resourceType string, user model.User, ctx context.Context) *gorm.DB {
-	return h.host.ApplyScopedResourceVisibilityForUser(query, resourceType, user, ctx)
-}
-
-func (h *Handler) applyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB {
-	return h.host.ApplyScopedResourceVisibilityForProject(query, resourceType, user, projectID, ctx)
-}
-
-func (h *Handler) normalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, rawScope, rawOwnerRef string, rawProjectIDs []string, globalError string) (string, string, []string, bool) {
-	return h.host.NormalizeScopedOwnerWithProjects(ctx, user, rawScope, rawOwnerRef, rawProjectIDs, globalError)
-}
-
-func (h *Handler) normalizeCredentialScopeWithinParent(ctx *gin.Context, user model.User, rawScope string, rawProjectIDs []string, parentScope string, parentProjectIDs []string, globalError string) (string, string, []string, bool) {
-	return h.host.NormalizeCredentialScopeWithinParent(ctx, user, rawScope, rawProjectIDs, parentScope, parentProjectIDs, globalError)
-}
-
-func (h *Handler) canManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, resourceType, resourceID, errorMessage string) bool {
-	return h.host.CanManageScopedResourceByID(ctx, user, scope, ownerRef, resourceType, resourceID, errorMessage)
-}
-
-func (h *Handler) canInspectScopedResourceConfigByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) (bool, error) {
-	return h.host.CanInspectScopedResourceConfigByID(user, scope, ownerRef, resourceType, resourceID, ctx)
-}
-
-func (h *Handler) canUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool {
-	return h.host.CanUseScopedResourceByID(user, scope, ownerRef, resourceType, resourceID, ctx)
-}
-
-func (h *Handler) replaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, defaultProjectIDs []string) error {
-	return h.host.ReplaceScopedResourceProjectBindings(tx, resourceType, resourceID, projectIDs, defaultProjectIDs)
-}
-
-func (h *Handler) scopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string {
-	return h.host.ScopedResourceProjectIDs(resourceType, resourceID, ctx)
-}
-
-func (h *Handler) scopedResourceProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string {
-	return h.host.ScopedResourceProjectIDMap(resourceType, resourceIDs, ctx)
-}
-
-func (h *Handler) scopedResourceDefaultProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string {
-	return h.host.ScopedResourceDefaultProjectIDMap(resourceType, resourceIDs, ctx)
-}
-
-func (h *Handler) findProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool) {
-	return h.host.FindProjectForCurrentUserByID(ctx, projectID)
-}
-
-func (h *Handler) projectIDsForUser(ctx context.Context, userID string) []string {
-	return h.host.ProjectIDsForUser(ctx, userID)
-}
-
-func (h *Handler) authorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProjectByID(ctx, projectID, action)
-}
-
-func (h *Handler) authorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProjectRef(ctx, projectRef, action)
-}
-
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-
-func (h *Handler) writeProjectAuthorizationError(ctx *gin.Context, err error) {
-	h.host.WriteProjectAuthorizationError(ctx, err)
-}
-
-func (h *Handler) secretAvailable() bool {
-	return h.host.SecretAvailable()
-}
-
-func (h *Handler) storeSecret(ctx context.Context, value, userID, resource string) string {
-	return h.host.StoreSecret(ctx, value, userID, resource)
-}
-
-func (h *Handler) storeSecretWithDB(ctx context.Context, db *gorm.DB, value, userID, resource string) (string, error) {
-	return h.host.StoreSecretWithDB(ctx, db, value, userID, resource)
-}
-
-func (h *Handler) deleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, resource string) error {
-	return h.host.DeleteSecretRefWithDB(ctx, db, ref, resource)
-}
-
-func (h *Handler) resolveSecret(ctx context.Context, ref string) string {
-	return h.host.ResolveSecret(ctx, ref)
-}
-
-func (h *Handler) egressPolicyForUser(user model.User, ctx context.Context) security.EgressPolicy {
-	return h.host.EgressPolicyForUser(user, ctx)
-}
-
 func (h *Handler) canManageScopedResourceWithProjects(ctx context.Context, user model.User, scope, ownerRef string, projectIDs []string) (bool, error) {
 	switch normalizeRegistryScope(scope) {
 	case "global":
@@ -200,7 +88,7 @@ func (h *Handler) egressPolicyForRegistry(user model.User, registry model.Artifa
 	if normalizeRegistryScope(registry.Scope) == "global" {
 		user = model.User{ID: user.ID, Role: authz.PlatformRoleAdmin}
 	}
-	return h.egressPolicyForUser(user, ctx)
+	return h.host.EgressPolicyForUser(user, ctx)
 }
 
 type paginationParams = transportapi.PaginationParams

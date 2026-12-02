@@ -15,19 +15,19 @@ import (
 )
 
 func (h *Handlers) ListBuildVariableSets(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
 	projectID := strings.TrimSpace(ctx.Query("projectId"))
 
-	query := h.dbFor(ctx).Model(&model.BuildVariableSet{})
+	query := h.host.DBFor(ctx).Model(&model.BuildVariableSet{})
 	var visible bool
-	query, visible = h.applyScopedResourceListVisibility(ctx, query, scopedResourceBuildVariableSet, user, projectID, visibility)
+	query, visible = h.host.ApplyScopedResourceListVisibility(ctx, query, scopedResourceBuildVariableSet, user, projectID, visibility)
 	if !visible {
 		return
 	}
@@ -51,14 +51,14 @@ func (h *Handlers) ListBuildVariableSets(ctx *gin.Context) {
 	h.attachBuildVariableSetProjects(sets, ctx.Request.Context())
 	responses, err := h.buildVariableSetResponsesForUser(user, sets, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, paginatedResponse(responses, total, pagination))
 }
 
 func (h *Handlers) CreateBuildVariableSet(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -72,11 +72,11 @@ func (h *Handlers) CreateBuildVariableSet(ctx *gin.Context) {
 		return
 	}
 	set.CreatedBy = user.ID
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		secretRefs := make(map[string]string, len(secretInputs))
 		for key, value := range secretInputs {
-			if h.secretAvailable() {
-				ref, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, value, user.ID, "build_variable_set:"+set.ID+":"+key)
+			if h.host.SecretAvailable() {
+				ref, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, value, user.ID, "build_variable_set:"+set.ID+":"+key)
 				if storeErr != nil {
 					return storeErr
 				}
@@ -93,7 +93,7 @@ func (h *Handlers) CreateBuildVariableSet(ctx *gin.Context) {
 		if err := tx.Save(&set).Error; err != nil {
 			return err
 		}
-		return h.replaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, set.ID, sortedProjectIDs(set.ProjectIDs), nil)
+		return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, set.ID, sortedProjectIDs(set.ProjectIDs), nil)
 	})
 	if err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
@@ -101,23 +101,23 @@ func (h *Handlers) CreateBuildVariableSet(ctx *gin.Context) {
 	}
 	response, err := h.buildVariableSetResponseForUser(user, set, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusCreated, response)
 }
 
 func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var existing model.BuildVariableSet
-	if err := h.dbFor(ctx).First(&existing, "id = ?", ctx.Param("setId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ?", ctx.Param("setId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build variable set not found")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, existing.Scope, existing.OwnerRef, scopedResourceBuildVariableSet, existing.ID, "无权维护该变量和密钥") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, existing.Scope, existing.OwnerRef, scopedResourceBuildVariableSet, existing.ID, "无权维护该变量和密钥") {
 		return
 	}
 	var input buildVariableSetInput
@@ -129,7 +129,7 @@ func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
 		return
 	}
 	var updated model.BuildVariableSet
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.BuildVariableSet
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", existing.ID).Error; err != nil {
 			return err
@@ -143,9 +143,9 @@ func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
 				}
 				continue
 			}
-			if h.secretAvailable() {
+			if h.host.SecretAvailable() {
 				resource := "build_variable_set:" + locked.ID + ":" + key
-				newRef, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
+				newRef, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, value, user.ID, resource)
 				if storeErr != nil {
 					return storeErr
 				}
@@ -161,7 +161,7 @@ func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
 			if nextRefs[key] == oldRef {
 				continue
 			}
-			if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, oldRef, "build_variable_set:"+locked.ID+":"+key); err != nil {
+			if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, oldRef, "build_variable_set:"+locked.ID+":"+key); err != nil {
 				return err
 			}
 		}
@@ -180,7 +180,7 @@ func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
 			return err
 		}
 		projectIDs := sortedProjectIDs(locked.ProjectIDs)
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, locked.ID, projectIDs, nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, locked.ID, projectIDs, nil); err != nil {
 			return err
 		}
 		if err := pruneInaccessibleBuildVariableSetTargets(tx, locked, projectIDs); err != nil {
@@ -199,26 +199,26 @@ func (h *Handlers) UpdateBuildVariableSet(ctx *gin.Context) {
 	}
 	response, err := h.buildVariableSetResponseForUser(user, updated, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, response)
 }
 
 func (h *Handlers) DeleteBuildVariableSet(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var set model.BuildVariableSet
-	if err := h.dbFor(ctx).First(&set, "id = ?", ctx.Param("setId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&set, "id = ?", ctx.Param("setId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build variable set not found")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, "无权维护该变量和密钥") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, "无权维护该变量和密钥") {
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.BuildVariableSet
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", set.ID).Error; err != nil {
 			return err
@@ -239,7 +239,7 @@ func (h *Handlers) DeleteBuildVariableSet(ctx *gin.Context) {
 			if strings.TrimSpace(ref) == "" {
 				continue
 			}
-			if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, ref, "build_variable_set:"+locked.ID+":"+key); err != nil {
+			if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, ref, "build_variable_set:"+locked.ID+":"+key); err != nil {
 				return err
 			}
 		}
@@ -259,7 +259,7 @@ func (h *Handlers) DeleteBuildVariableSet(ctx *gin.Context) {
 }
 
 func (h *Handlers) buildVariableSetDraftFromInput(ctx *gin.Context, user model.User, input buildVariableSetInput, setID string, existingSecretRefs map[string]string) (model.BuildVariableSet, map[string]string, bool) {
-	scope, ownerRef, projectIDs, ok := h.normalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局变量和密钥")
+	scope, ownerRef, projectIDs, ok := h.host.NormalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局变量和密钥")
 	if !ok {
 		return model.BuildVariableSet{}, nil, false
 	}
@@ -326,7 +326,7 @@ func pruneInaccessibleBuildVariableSetTargets(tx *gorm.DB, set model.BuildVariab
 }
 
 func (h *Handlers) attachBuildVariableSetProjects(sets []model.BuildVariableSet, ctx context.Context) {
-	projectMap := h.scopedResourceProjectIDMap(scopedResourceBuildVariableSet, buildVariableSetModelIDs(sets), ctx)
+	projectMap := h.host.ScopedResourceProjectIDMap(scopedResourceBuildVariableSet, buildVariableSetModelIDs(sets), ctx)
 	for index := range sets {
 		sets[index].ProjectIDs = projectMap[sets[index].ID]
 	}

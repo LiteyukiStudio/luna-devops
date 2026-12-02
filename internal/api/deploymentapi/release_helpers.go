@@ -11,7 +11,7 @@ import (
 
 func (h *Handlers) findPreviousSuccessfulRelease(ctx *gin.Context, source model.Release) (model.Release, bool) {
 	var target model.Release
-	err := h.dbFor(ctx).Where(
+	err := h.host.DBFor(ctx).Where(
 		"project_id = ? and application_id = ? and deployment_target_id = ? and status = ? and revision < ?",
 		source.ProjectID,
 		source.ApplicationID,
@@ -27,7 +27,7 @@ func (h *Handlers) findPreviousSuccessfulRelease(ctx *gin.Context, source model.
 }
 
 func (h *Handlers) nextReleaseRevision(source model.Release, ctx context.Context) (int, error) {
-	return nextReleaseRevisionFor(h.dbWithContext(ctx), source.ProjectID, source.ApplicationID, source.DeploymentTargetID)
+	return nextReleaseRevisionFor(h.host.DBWithContext(ctx), source.ProjectID, source.ApplicationID, source.DeploymentTargetID)
 }
 
 func (h *Handlers) enqueueDeployRun(ctx context.Context, release model.Release) bool {
@@ -36,7 +36,7 @@ func (h *Handlers) enqueueDeployRun(ctx context.Context, release model.Release) 
 
 func (h *Handlers) validateReleaseForCreate(ctx *gin.Context, release *model.Release) bool {
 	var application model.Application
-	if err := h.dbFor(ctx).First(&application, "id = ? and project_id = ?", release.ApplicationID, release.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&application, "id = ? and project_id = ?", release.ApplicationID, release.ProjectID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "应用不存在或不属于当前项目空间")
 		return false
 	}
@@ -45,11 +45,11 @@ func (h *Handlers) validateReleaseForCreate(ctx *gin.Context, release *model.Rel
 		return false
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ? and enabled = ?", strings.TrimSpace(release.DeploymentTargetID), release.ProjectID, release.ApplicationID, true).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ? and enabled = ?", strings.TrimSpace(release.DeploymentTargetID), release.ProjectID, release.ApplicationID, true).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "部署配置不存在或不可用")
 		return false
 	}
-	if !h.ensureDeploymentTargetCanMutate(ctx, target) {
+	if !h.host.EnsureDeploymentTargetCanMutate(ctx, target) {
 		return false
 	}
 	if strings.TrimSpace(release.BuildRunID) == "" {
@@ -63,7 +63,7 @@ func (h *Handlers) validateReleaseForCreate(ctx *gin.Context, release *model.Rel
 		return true
 	}
 	var run model.BuildRun
-	if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ? and application_id = ?", release.BuildRunID, release.ProjectID, release.ApplicationID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ? and application_id = ?", release.BuildRunID, release.ProjectID, release.ApplicationID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "构建产物不存在或不属于当前应用")
 		return false
 	}
@@ -78,7 +78,7 @@ func (h *Handlers) validateReleaseForCreate(ctx *gin.Context, release *model.Rel
 	imageRef := strings.TrimSpace(run.ImageRef)
 	if imageRef == "" && strings.TrimSpace(run.TargetRegistryID) != "" {
 		var registry model.ArtifactRegistry
-		if err := h.dbFor(ctx).First(&registry, "id = ?", run.TargetRegistryID).Error; err == nil {
+		if err := h.host.DBFor(ctx).First(&registry, "id = ?", run.TargetRegistryID).Error; err == nil {
 			imageRef = buildImageRef(registry, run)
 		}
 	}
@@ -96,7 +96,7 @@ func (h *Handlers) validateReleaseForCreate(ctx *gin.Context, release *model.Rel
 
 func (h *Handlers) findRelease(ctx *gin.Context) (model.Release, bool) {
 	var release model.Release
-	if err := h.dbFor(ctx).First(&release, "id = ? and project_id = ?", ctx.Param("releaseId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&release, "id = ? and project_id = ?", ctx.Param("releaseId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "release not found")
 		return release, false
 	}

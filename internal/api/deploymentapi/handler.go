@@ -96,11 +96,6 @@ func New(host Host) *Handler {
 	return &Handler{host: host, secrets: host.SecretStore()}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB { return h.host.DBFor(ctx) }
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-
 type paginationParams = transportapi.PaginationParams
 
 const (
@@ -140,132 +135,16 @@ func normalizeStringList(values []string) []string {
 	return result
 }
 
-func (h *Handler) applyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB {
-	return h.host.ApplyScopedResourceVisibilityForProject(query, resourceType, user, projectID, ctx)
-}
-
-func (h *Handler) registryPushCredentialForProject(user model.User, registry model.ArtifactRegistry, projectID string, ctx context.Context) (model.RegistryCredential, bool) {
-	return h.host.RegistryPushCredentialForProject(user, registry, projectID, ctx)
-}
-
-func (h *Handler) canUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool {
-	return h.host.CanUseScopedResourceByID(user, scope, ownerRef, resourceType, resourceID, ctx)
-}
-
-func (h *Handler) authorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProject(ctx, action)
-}
-
-func (h *Handler) findApplication(ctx *gin.Context) (model.Application, bool) {
-	return h.host.FindApplication(ctx)
-}
-
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-
-func (h *Handler) findBuildEnvironmentConfig(db *gorm.DB, scope, scopeRef string) (model.BuildEnvironmentConfig, error) {
-	return h.host.FindBuildEnvironmentConfig(db, scope, scopeRef)
-}
-
-func (h *Handler) ensureProjectCanMutate(ctx *gin.Context, project model.Project) bool {
-	return h.host.EnsureProjectCanMutate(ctx, project)
-}
-
-func (h *Handler) ensureBillingAllowsDeployChange(ctx *gin.Context, projectID string) bool {
-	return h.host.EnsureBillingAllowsDeployChange(ctx, projectID)
-}
-
-func (h *Handler) canManageBuildEnvironmentProject(ctx *gin.Context, user model.User, projectID string) bool {
-	return h.host.CanManageBuildEnvironmentProject(ctx, user, projectID)
-}
-
-func (h *Handler) deploymentBuildEnvironmentFromInput(ctx *gin.Context, user model.User, projectID, targetID string, input deploymentTargetInput, existing *model.BuildEnvironmentConfig) (*model.BuildEnvironmentConfig, bool) {
-	return h.host.DeploymentBuildEnvironmentFromInput(ctx, user, projectID, targetID, input, existing)
-}
-
-func (h *Handler) ensureDeploymentTargetCanMutate(ctx *gin.Context, target model.DeploymentTarget) bool {
-	return h.host.EnsureDeploymentTargetCanMutate(ctx, target)
-}
-
-func (h *Handler) enqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool {
-	return h.host.EnqueueResourceCleanup(ctx, resourceType, resourceID, projectID, actorID)
-}
-
-func (h *Handler) runtimeClusterForProjectUse(ctx *gin.Context, user model.User, projectID, clusterID string) (model.RuntimeCluster, bool) {
-	return h.host.RuntimeClusterForProjectUse(ctx, user, projectID, clusterID)
-}
-
-func (h *Handler) runtimeSecretFilesFromInput(ctx *gin.Context, user model.User, ownerID, value string, existing map[string]string) (map[string]string, bool) {
-	return h.host.RuntimeSecretFilesFromInput(ctx, user, ownerID, value, existing)
-}
-
-func (h *Handler) runtimeClusterForDeploymentTarget(ctx *gin.Context, target model.DeploymentTarget) (model.RuntimeCluster, bool) {
-	return h.host.RuntimeClusterForDeploymentTarget(ctx, target)
-}
-
-func (h *Handler) runtimeClusterForDeploymentTargetValue(target model.DeploymentTarget, ctx context.Context) (model.RuntimeCluster, error) {
-	return h.host.RuntimeClusterForDeploymentTargetValue(target, ctx)
-}
-
 func deploymentTargetNamespace(project model.Project, target model.DeploymentTarget) string {
 	return runtimeapi.DeploymentTargetNamespace(project, target)
-}
-
-func (h *Handler) requireContinuousAuthorizationBinding(ctx *gin.Context, user model.User) (continuousAuthorizationBinding, bool) {
-	return h.host.RequireContinuousAuthorizationBinding(ctx, user)
 }
 
 func (h *Handler) monitorContinuousAuthorization(ctx context.Context, binding continuousAuthorizationBinding, authorizationAllowed func(context.Context, model.User) bool, revoke func()) (<-chan struct{}, bool) {
 	return h.host.MonitorContinuousAuthorization(ctx, binding, authorizationAllowed, revoke)
 }
 
-func (h *Handler) projectContinuousAuthorizationAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) bool {
-	return h.host.ProjectContinuousAuthorizationAllowed(ctx, user, projectID, action)
-}
-
-func (h *Handler) registryCredentialInput(ctx context.Context, user model.User, registry model.ArtifactRegistry) registryprovider.Credential {
-	return h.host.RegistryCredentialInput(ctx, user, registry)
-}
-
-func (h *Handler) registryCredentialInputForProject(ctx context.Context, user model.User, registry model.ArtifactRegistry, projectID string) registryprovider.Credential {
-	return h.host.RegistryCredentialInputForProject(ctx, user, registry, projectID)
-}
-
-func (h *Handler) egressPolicyForUser(user model.User, ctx context.Context) security.EgressPolicy {
-	return h.host.EgressPolicyForUser(user, ctx)
-}
-
-func (h *Handler) requireRuntimeTerminalAuthorization(ctx *gin.Context, user model.User) (runtimeTerminalAuthorizationBinding, bool) {
-	return h.host.RequireRuntimeTerminalAuthorization(ctx, user)
-}
-
-func (h *Handler) consumeRuntimeTerminalTicket(ctx context.Context, ticket string) (runtimeTerminalTicketValue, bool, error) {
-	return h.host.ConsumeRuntimeTerminalTicket(ctx, ticket)
-}
-
-func (h *Handler) issueRuntimeTerminalTicket(ctx context.Context, authorization runtimeTerminalAuthorizationBinding, resourceKind string, resource any) (string, time.Time, error) {
-	return h.host.IssueRuntimeTerminalTicket(ctx, authorization, resourceKind, resource)
-}
-
 func (h *Handler) continuousAuthorizationActive(ctx context.Context, binding runtimeTerminalAuthorizationBinding, authorizationAllowed func(context.Context, model.User) bool) bool {
 	return h.host.ContinuousAuthorizationActive(ctx, binding, authorizationAllowed)
-}
-
-func (h *Handler) releaseRuntimeTerminalAuthorizationAllowed(ctx context.Context, user model.User, reference releaseRuntimeTerminalAuthorizationReference) bool {
-	return h.host.ReleaseRuntimeTerminalAuthorizationAllowed(ctx, user, reference)
-}
-
-func (h *Handler) deploymentTargetRuntimeTerminalAuthorizationAllowed(ctx context.Context, user model.User, reference deploymentTargetRuntimeTerminalAuthorizationReference) bool {
-	return h.host.DeploymentTargetRuntimeTerminalAuthorizationAllowed(ctx, user, reference)
-}
-
-func (h *Handler) findProject(ctx *gin.Context) (model.Project, bool) {
-	return h.host.FindProject(ctx)
-}
-
-func (h *Handler) projectRoleActionAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) (bool, error) {
-	return h.host.ProjectRoleActionAllowed(ctx, user, projectID, action)
 }
 
 func writeProjectAuthorizationError(ctx *gin.Context, err error) {

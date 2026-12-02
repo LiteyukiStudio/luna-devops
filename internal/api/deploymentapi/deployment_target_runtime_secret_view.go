@@ -16,11 +16,11 @@ type deploymentTargetRuntimeSecretsSummary struct {
 
 func (h *Handlers) GetDeploymentTargetRuntimeSecretsSummary(ctx *gin.Context) {
 	setRuntimeSecretNoStoreHeaders(ctx)
-	_, project, ok := h.authorizeProject(ctx, authz.ActionSecretReadSummary)
+	_, project, ok := h.host.AuthorizeProject(ctx, authz.ActionSecretReadSummary)
 	if !ok || !h.ensureRuntimeSecretProjectReadable(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok || !h.ensureRuntimeSecretApplicationReadable(ctx, app) {
 		return
 	}
@@ -53,7 +53,7 @@ func runtimeSecretKeys(raw string) []string {
 
 func (h *Handlers) findRuntimeSecretTarget(ctx *gin.Context, project model.Project, app model.Application) (model.DeploymentTarget, bool) {
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "deployment target not found")
 		return target, false
 	}

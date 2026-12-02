@@ -48,7 +48,7 @@ func (h *Handlers) StartOIDC(ctx *gin.Context) {
 		mode = "login"
 	}
 
-	egressCtx := h.adminConfiguredEgressContext(ctx.Request.Context(), 15*time.Second)
+	egressCtx := h.host.AdminConfiguredEgressContext(ctx.Request.Context(), 15*time.Second)
 	oidcProvider, err := oidc.NewProvider(egressCtx, provider.IssuerURL)
 	if err != nil {
 		writeError(ctx, http.StatusBadRequest, "OIDC provider discovery failed")
@@ -103,7 +103,7 @@ func (h *Handlers) CompleteOIDC(ctx *gin.Context) {
 		return
 	}
 
-	egressCtx := h.adminConfiguredEgressContext(ctx.Request.Context(), 15*time.Second)
+	egressCtx := h.host.AdminConfiguredEgressContext(ctx.Request.Context(), 15*time.Second)
 	oidcProvider, err := oidc.NewProvider(egressCtx, provider.IssuerURL)
 	if err != nil {
 		h.auditWithContext(authState.UserID, "oidc.callback", provider.ID, false, err.Error(), ctx.Request.Context())
@@ -165,7 +165,7 @@ func (h *Handlers) CompleteOIDC(ctx *gin.Context) {
 
 func (h *Handlers) completeOIDCBind(ctx *gin.Context, authState oidcAuthStateValue, provider model.AuthProvider, claims oidcIdentityClaims) {
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", authState.UserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", authState.UserID, false).Error; err != nil {
 		h.auditWithContext(authState.UserID, "oidc.bind", provider.ID, false, "user not found", ctx.Request.Context())
 		h.redirectAuthError(ctx, "auth_forbidden")
 		return
@@ -187,14 +187,14 @@ func (h *Handlers) oauth2Config(ctx context.Context, provider model.AuthProvider
 		ClientID:     provider.ClientID,
 		ClientSecret: h.resolveSecretContext(ctx, provider.ClientSecretRef),
 		Endpoint:     oidcProvider.Endpoint(),
-		RedirectURL:  oidcCallbackURL(h.externalBaseURL(nil)),
+		RedirectURL:  oidcCallbackURL(h.host.ExternalBaseURL(nil)),
 		Scopes:       normalizeScopes(provider.Scopes),
 	}
 }
 
 func (h *Handlers) enabledAuthProvider(providerID string, ctx context.Context) (model.AuthProvider, bool) {
 	var provider model.AuthProvider
-	err := h.dbWithContext(ctx).First(&provider, "id = ? and enabled = ? and type = ?", providerID, true, "oidc").Error
+	err := h.host.DBWithContext(ctx).First(&provider, "id = ? and enabled = ? and type = ?", providerID, true, "oidc").Error
 	return provider, err == nil
 }
 
@@ -205,16 +205,16 @@ func (h *Handlers) findOrCreateOIDCUser(provider model.AuthProvider, claims oidc
 	}
 
 	var identity model.ExternalIdentity
-	if err := h.dbWithContext(ctx).First(&identity, "provider_id = ? and subject = ?", provider.ID, subject).Error; err == nil {
+	if err := h.host.DBWithContext(ctx).First(&identity, "provider_id = ? and subject = ?", provider.ID, subject).Error; err == nil {
 		now := time.Now()
 		identity.Email = normalizeEmail(claims.Email)
 		identity.EmailVerified = claims.EmailVerified
 		identity.Username = strings.TrimSpace(claims.Username)
 		identity.LastLoginAt = &now
-		_ = h.dbWithContext(ctx).Save(&identity).Error
+		_ = h.host.DBWithContext(ctx).Save(&identity).Error
 
 		var user model.User
-		if err := h.dbWithContext(ctx).First(&user, "id = ? and disabled = ?", identity.UserID, false).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).First(&user, "id = ? and disabled = ?", identity.UserID, false).Error; err != nil {
 			return model.User{}, err
 		}
 		return user, nil
@@ -228,7 +228,7 @@ func (h *Handlers) findOrCreateOIDCUser(provider model.AuthProvider, claims oidc
 
 	email := normalizeEmail(claims.Email)
 	var existing model.User
-	if err := h.dbWithContext(ctx).First(&existing, "email = ? and disabled = ?", email, false).Error; err == nil {
+	if err := h.host.DBWithContext(ctx).First(&existing, "email = ? and disabled = ?", email, false).Error; err == nil {
 		if _, err := h.bindExternalIdentityToUser(existing, provider, claims, ctx); err != nil {
 			return model.User{}, err
 		}
@@ -263,7 +263,7 @@ func (h *Handlers) findOrCreateOIDCUser(provider model.AuthProvider, claims oidc
 		LastLoginAt:   &now,
 	}
 
-	if err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&user).Error; err != nil {
 			return err
 		}
@@ -386,7 +386,7 @@ func authErrorCode(err error) string {
 }
 
 func (h *Handlers) validateOIDCProvider(ctx context.Context, provider model.AuthProvider) error {
-	egressCtx := h.adminConfiguredEgressContext(ctx, 15*time.Second)
+	egressCtx := h.host.AdminConfiguredEgressContext(ctx, 15*time.Second)
 	if _, err := oidc.NewProvider(egressCtx, provider.IssuerURL); err != nil {
 		return fmt.Errorf("OIDC discovery failed: %w", err)
 	}

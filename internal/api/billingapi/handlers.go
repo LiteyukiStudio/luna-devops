@@ -13,7 +13,7 @@ import (
 )
 
 func (h *Handler) GetBillingSummary(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -33,7 +33,7 @@ func (h *Handler) GetBillingSummary(ctx *gin.Context) {
 		scope.FilterProjectIDs = false
 	}
 	lowBalanceLimit := decimal.RequireFromString("100")
-	if configuredLimit, err := decimal.NewFromString(strings.TrimSpace(h.configValues([]string{"billing.lowBalanceThresholdCredits"})["billing.lowBalanceThresholdCredits"])); err == nil && !configuredLimit.IsNegative() {
+	if configuredLimit, err := decimal.NewFromString(strings.TrimSpace(h.host.ConfigValues([]string{"billing.lowBalanceThresholdCredits"})["billing.lowBalanceThresholdCredits"])); err == nil && !configuredLimit.IsNegative() {
 		lowBalanceLimit = configuredLimit
 	}
 	period, ok := billingPeriodFromQuery(ctx)
@@ -44,7 +44,7 @@ func (h *Handler) GetBillingSummary(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	summary, err := (billing.Service{DB: h.dbFor(ctx)}).Summary(billing.SummaryInput{
+	summary, err := (billing.Service{DB: h.host.DBFor(ctx)}).Summary(billing.SummaryInput{
 		UserIDs: scope.UserIDs, ProjectIDs: scope.ProjectIDs, Now: time.Now().In(location),
 		LowBalanceLimit: lowBalanceLimit, PeriodStart: period.Start, PeriodEnd: period.End,
 		PlatformTotal: platformTotal, ProjectScoped: scope.ProjectScoped,
@@ -57,7 +57,7 @@ func (h *Handler) GetBillingSummary(ctx *gin.Context) {
 }
 
 func (h *Handler) GetBillingSpendTimeseries(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -81,7 +81,7 @@ func (h *Handler) GetBillingSpendTimeseries(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "billing.granularity_invalid", "granularity must be hour, day, or month")
 		return
 	}
-	series, err := (billing.Service{DB: h.dbFor(ctx)}).SpendTimeseries(billing.SpendTimeseriesInput{
+	series, err := (billing.Service{DB: h.host.DBFor(ctx)}).SpendTimeseries(billing.SpendTimeseriesInput{
 		UserIDs:       scope.UserIDs,
 		ProjectIDs:    scope.ProjectIDs,
 		Now:           time.Now().In(location),

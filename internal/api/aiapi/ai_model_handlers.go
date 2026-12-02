@@ -20,7 +20,7 @@ func (h *Handler) ListAIModels(ctx *gin.Context) {
 	if _, ok := h.currentUser(ctx); !ok {
 		return
 	}
-	models, err := aimodel.NewService(h.dbFor(ctx)).ListEnabled(requestContext(ctx))
+	models, err := aimodel.NewService(h.host.DBFor(ctx)).ListEnabled(requestContext(ctx))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.models_unavailable", "AI models are unavailable")
 		return
@@ -34,7 +34,7 @@ func (h *Handler) ListAIModels(ctx *gin.Context) {
 }
 
 func (h *Handler) ListAIModelConfigs(ctx *gin.Context) {
-	models, err := aimodel.NewService(h.dbFor(ctx)).ListAll(requestContext(ctx))
+	models, err := aimodel.NewService(h.host.DBFor(ctx)).ListAll(requestContext(ctx))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.models_unavailable", "AI models are unavailable")
 		return
@@ -50,16 +50,16 @@ func (h *Handler) CreateAIModel(ctx *gin.Context) {
 	}
 	var input aimodel.WriteInput
 	if !bindJSON(ctx, &input) {
-		h.auditWithContext(user.ID, "ai.model.create", "ai.models", false, "invalid request", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.model.create", "ai.models", false, "invalid request", ctx.Request.Context())
 		return
 	}
-	item, err := aimodel.NewService(h.dbFor(ctx)).Create(requestContext(ctx), input)
+	item, err := aimodel.NewService(h.host.DBFor(ctx)).Create(requestContext(ctx), input)
 	if err != nil {
 		auditCode := aimodel.ErrorCode(err)
 		if auditCode == "" {
 			auditCode = "ai.model_write_failed"
 		}
-		h.auditWithContext(user.ID, "ai.model.create", strings.TrimSpace(input.Name), false, auditCode, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.model.create", strings.TrimSpace(input.Name), false, auditCode, ctx.Request.Context())
 		if errors.Is(err, aimodel.ErrNameConflict) {
 			writeErrorCode(ctx, http.StatusConflict, "ai.model_name_conflict", "AI model name is already in use")
 			return
@@ -71,7 +71,7 @@ func (h *Handler) CreateAIModel(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.model_write_failed", "AI model could not be saved")
 		return
 	}
-	h.auditWithContext(user.ID, "ai.model.create", item.ID, true, "AI model created", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.model.create", item.ID, true, "AI model created", ctx.Request.Context())
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusCreated, item)
 }
@@ -84,16 +84,16 @@ func (h *Handler) UpdateAIModel(ctx *gin.Context) {
 	modelID := strings.TrimSpace(ctx.Param("id"))
 	var input aimodel.WriteInput
 	if !bindJSON(ctx, &input) {
-		h.auditWithContext(user.ID, "ai.model.update", modelID, false, "invalid request", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.model.update", modelID, false, "invalid request", ctx.Request.Context())
 		return
 	}
-	updated, err := aimodel.NewService(h.dbFor(ctx)).Update(requestContext(ctx), modelID, input)
+	updated, err := aimodel.NewService(h.host.DBFor(ctx)).Update(requestContext(ctx), modelID, input)
 	if err != nil {
 		auditCode := aimodel.ErrorCode(err)
 		if auditCode == "" {
 			auditCode = "ai.model_write_failed"
 		}
-		h.auditWithContext(user.ID, "ai.model.update", modelID, false, auditCode, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.model.update", modelID, false, auditCode, ctx.Request.Context())
 		switch {
 		case errors.Is(err, aimodel.ErrNotFound):
 			writeErrorCode(ctx, http.StatusNotFound, "ai.model_not_found", "AI model was not found")
@@ -108,7 +108,7 @@ func (h *Handler) UpdateAIModel(ctx *gin.Context) {
 		}
 		return
 	}
-	h.auditWithContext(user.ID, "ai.model.update", modelID, true, "AI model updated", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.model.update", modelID, true, "AI model updated", ctx.Request.Context())
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, updated)
 }
@@ -119,13 +119,13 @@ func (h *Handler) DeleteAIModel(ctx *gin.Context) {
 		return
 	}
 	modelID := strings.TrimSpace(ctx.Param("id"))
-	deleted, err := aimodel.NewService(h.dbFor(ctx)).Delete(requestContext(ctx), modelID)
+	deleted, err := aimodel.NewService(h.host.DBFor(ctx)).Delete(requestContext(ctx), modelID)
 	if err != nil {
 		auditCode := aimodel.ErrorCode(err)
 		if auditCode == "" {
 			auditCode = "ai.model_delete_failed"
 		}
-		h.auditWithContext(user.ID, "ai.model.delete", modelID, false, auditCode, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.model.delete", modelID, false, auditCode, ctx.Request.Context())
 		switch {
 		case errors.Is(err, aimodel.ErrNotFound):
 			writeErrorCode(ctx, http.StatusNotFound, "ai.model_not_found", "AI model was not found")
@@ -136,7 +136,7 @@ func (h *Handler) DeleteAIModel(ctx *gin.Context) {
 		}
 		return
 	}
-	h.auditWithContext(user.ID, "ai.model.delete", deleted.ID, true, "AI model deleted", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.model.delete", deleted.ID, true, "AI model deleted", ctx.Request.Context())
 	ctx.Header("Cache-Control", "no-store")
 	ctx.Status(http.StatusNoContent)
 }

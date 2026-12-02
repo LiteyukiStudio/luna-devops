@@ -205,11 +205,11 @@ type searchSQLRow struct {
 
 func (h *Handlers) SearchGlobal(ctx *gin.Context) {
 	transportapi.MarkLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
@@ -235,7 +235,7 @@ func (h *Handlers) SearchGlobal(ctx *gin.Context) {
 
 	parsed := parseSearchQuery(rawQuery)
 	effectiveVisibility := visibility
-	conversationProjectID := strings.TrimSpace(h.aiConversationProjectID(ctx))
+	conversationProjectID := strings.TrimSpace(h.host.AIConversationProjectID(ctx))
 	if conversationProjectID != "" {
 		effectiveVisibility = projectservice.ListVisibilityRelated
 	}
@@ -288,7 +288,7 @@ func (h *Handlers) SearchGlobal(ctx *gin.Context) {
 	)
 
 	var rows []searchSQLRow
-	if err := h.dbFor(ctx).Raw(finalSQL, unionArgs...).Scan(&rows).Error; err != nil {
+	if err := h.host.DBFor(ctx).Raw(finalSQL, unionArgs...).Scan(&rows).Error; err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "search.load_failed", err.Error())
 		return
 	}
@@ -487,7 +487,7 @@ func (h *Handlers) resolveSearchExecutionScope(
 		Role      string
 	}
 	var memberships []memberRow
-	if err := h.dbFor(ctx).
+	if err := h.host.DBFor(ctx).
 		Model(&model.ProjectMember{}).
 		Select("project_id, role").
 		Where("user_id = ?", user.ID).
@@ -508,7 +508,7 @@ func (h *Handlers) resolveSearchExecutionScope(
 		role, isMember := memberRoles[conversationProjectID]
 		if platformAdmin {
 			var count int64
-			if err := h.dbFor(ctx).
+			if err := h.host.DBFor(ctx).
 				Model(&model.Project{}).
 				Where("id = ? AND deleted_at IS NULL AND delete_status IN ?", conversationProjectID, model.ActiveDeleteStatuses).
 				Count(&count).Error; err != nil {
@@ -547,34 +547,34 @@ func (h *Handlers) resolveSearchExecutionScope(
 func (h *Handlers) searchTypeAllowedByRequestScope(ctx *gin.Context, execScope searchExecutionScope, itemType string) bool {
 	switch itemType {
 	case SearchTypeProject:
-		return h.requestAllowsScope(ctx, string(authz.ActionProjectRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionProjectRead))
 	case SearchTypeApplication:
-		return h.requestAllowsScope(ctx, string(authz.ActionApplicationRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionApplicationRead))
 	case SearchTypeDeploymentTarget:
-		return h.requestAllowsScope(ctx, string(authz.ActionDeploymentRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionDeploymentRead))
 	case SearchTypeGatewayRoute:
-		return h.requestAllowsScope(ctx, string(authz.ActionGatewayRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionGatewayRead))
 	case SearchTypeRepositoryBinding:
-		return h.requestAllowsScope(ctx, string(authz.ActionGitRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionGitRead))
 	case SearchTypeProjectVolume:
-		return h.requestAllowsScope(ctx, string(authz.ActionVolumeRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionVolumeRead))
 	case SearchTypeRuntimeConfigSet, SearchTypeBuildVariableSet:
-		return h.requestAllowsScope(ctx, string(authz.ActionSecretReadSummary))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionSecretReadSummary))
 	case SearchTypeNotificationChannel:
-		return h.requestAllowsScope(ctx, string(authz.ActionNotificationRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionNotificationRead))
 	case SearchTypeRuntimeCluster:
-		return h.requestAllowsScope(ctx, string(authz.ActionClusterRead)) || h.requestAllowsScope(ctx, string(authz.ActionClusterManage))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionClusterRead)) || h.host.RequestAllowsScope(ctx, string(authz.ActionClusterManage))
 	case SearchTypeArtifactRegistry:
-		return h.requestAllowsScope(ctx, string(authz.ActionRegistryRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionRegistryRead))
 	case SearchTypeBuildRun:
-		return h.requestAllowsScope(ctx, string(authz.ActionBuildRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionBuildRead))
 	case SearchTypeRelease:
-		return h.requestAllowsScope(ctx, string(authz.ActionDeploymentRead))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionDeploymentRead))
 	case SearchTypeUser:
 		if !execScope.platformAdmin || execScope.conversationProjectID != "" {
 			return false
 		}
-		return h.requestAllowsScope(ctx, string(authz.ActionUserRead)) || h.requestAllowsScope(ctx, string(authz.ActionUserManage))
+		return h.host.RequestAllowsScope(ctx, string(authz.ActionUserRead)) || h.host.RequestAllowsScope(ctx, string(authz.ActionUserManage))
 	default:
 		return false
 	}

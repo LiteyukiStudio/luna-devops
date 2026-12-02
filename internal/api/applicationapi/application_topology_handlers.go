@@ -40,7 +40,7 @@ type applicationTopologyResponse struct {
 
 func (h *Handlers) GetApplicationTopology(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, project, ok := h.authorizeProject(ctx, authz.ActionApplicationRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionApplicationRead)
 	if !ok {
 		return
 	}
@@ -49,7 +49,7 @@ func (h *Handlers) GetApplicationTopology(ctx *gin.Context) {
 	}
 
 	var targets []model.DeploymentTarget
-	if err := h.dbFor(ctx).WithContext(ctx).Where(
+	if err := h.host.DBFor(ctx).WithContext(ctx).Where(
 		"project_id = ? and application_id = ? and delete_status <> ?",
 		project.ID,
 		ctx.Param("applicationId"),
@@ -142,7 +142,7 @@ func (h *Handlers) GetApplicationTopology(ctx *gin.Context) {
 
 func (h *Handlers) topologyClusterForTarget(ctx *gin.Context, user model.User, projectID string, target model.DeploymentTarget) (model.RuntimeCluster, bool) {
 	if strings.TrimSpace(target.ClusterID) != "" {
-		return h.runtimeClusterForProjectUse(ctx, user, projectID, target.ClusterID)
+		return h.host.RuntimeClusterForProjectUse(ctx, user, projectID, target.ClusterID)
 	}
-	return h.runtimeClusterForDeploymentTarget(ctx, target)
+	return h.host.RuntimeClusterForDeploymentTarget(ctx, target)
 }

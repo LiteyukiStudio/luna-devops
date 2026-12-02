@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
-	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
@@ -104,44 +103,6 @@ type Handlers = Handler
 
 func New(host Host) *Handler {
 	return &Handler{host: host, secrets: host.SecretStore()}
-}
-
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB { return h.host.DBFor(ctx) }
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentUser(ctx)
-}
-func (h *Handler) authorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	return h.host.AuthorizeProject(ctx, action)
-}
-func (h *Handler) ensureProjectCanMutate(ctx *gin.Context, project model.Project) bool {
-	return h.host.EnsureProjectCanMutate(ctx, project)
-}
-func (h *Handler) ensureBillingAllowsDeployChange(ctx *gin.Context, projectID string) bool {
-	return h.host.EnsureBillingAllowsDeployChange(ctx, projectID)
-}
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-func (h *Handler) runtimeClusterForProjectUse(ctx *gin.Context, user model.User, projectID, clusterID string) (model.RuntimeCluster, bool) {
-	return h.host.RuntimeClusterForProjectUse(ctx, user, projectID, clusterID)
-}
-func (h *Handler) runtimeClusterForDeploymentTarget(ctx *gin.Context, target model.DeploymentTarget) (model.RuntimeCluster, bool) {
-	return h.host.RuntimeClusterForDeploymentTarget(ctx, target)
-}
-func (h *Handler) deploymentTargetVolumeMountsByTarget(ctx context.Context, targets []model.DeploymentTarget) (map[string][]model.DeploymentVolumeMount, error) {
-	return h.host.DeploymentTargetVolumeMountsByTarget(ctx, targets)
-}
-func (h *Handler) auditDeploymentVolumeMountFailure(ctx context.Context, userID string, changes DeploymentVolumeMountChanges, err error) {
-	h.host.AuditDeploymentVolumeMountFailure(ctx, userID, changes, err)
-}
-func (h *Handler) auditDeploymentVolumeMountChanges(ctx context.Context, userID string, target model.DeploymentTarget, changes DeploymentVolumeMountChanges) {
-	h.host.AuditDeploymentVolumeMountChanges(ctx, userID, target, changes)
-}
-func (h *Handler) enqueueDeployRun(ctx context.Context, release model.Release) bool {
-	return h.host.EnqueueDeployRun(ctx, release)
 }
 
 type paginationParams = transportapi.PaginationParams

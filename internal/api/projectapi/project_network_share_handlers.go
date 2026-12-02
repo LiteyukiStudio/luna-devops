@@ -158,7 +158,7 @@ func (h *Handler) ListProjectNetworkShares(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, networkShareSortFields, "createdAt")
-	query := h.dbFor(ctx).Model(&model.NetworkServiceShare{}).Where(column+" = ?", project.ID)
+	query := h.host.DBFor(ctx).Model(&model.NetworkServiceShare{}).Where(column+" = ?", project.ID)
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
@@ -170,7 +170,7 @@ func (h *Handler) ListProjectNetworkShares(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
 	}
-	items, err := NetworkServiceShareResponses(h.dbFor(ctx), shares)
+	items, err := NetworkServiceShareResponses(h.host.DBFor(ctx), shares)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
@@ -199,7 +199,7 @@ func (h *Handler) CreateProjectNetworkShare(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	var share model.NetworkServiceShare
 	err := db.Transaction(func(tx *gorm.DB) error {
 		// 每次查询重新构造加锁链：复用同一个 GORM 链会累积上一条查询的条件。
@@ -271,7 +271,7 @@ func (h *Handler) CreateProjectNetworkShare(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
 	}
-	h.auditWithContext(user.ID, "project.network_share.create", share.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_share.create", share.ID, true,
 		fmt.Sprintf("target=%s consumer=%s approvalRequired=%t %s", share.DeploymentTargetID, share.ConsumerProjectID, items[0].ApprovalRequired, runtimecluster.EgressExceptionAuditMarker(db, project.ID)), ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, items[0])
 }
@@ -282,7 +282,7 @@ func (h *Handler) AcceptProjectNetworkShare(ctx *gin.Context) {
 	if !ok || !h.ensureProjectCanMutate(ctx, project) {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	share, ok := h.findNetworkShare(ctx, db.Where("consumer_project_id = ?", project.ID))
 	if !ok {
 		return
@@ -300,7 +300,7 @@ func (h *Handler) AcceptProjectNetworkShare(ctx *gin.Context) {
 			return
 		}
 		share.AcceptedAt, share.AcceptedBy, share.UpdatedAt = &now, user.ID, now
-		h.auditWithContext(user.ID, "project.network_share.accept", share.ID, true,
+		h.host.AuditWithContext(user.ID, "project.network_share.accept", share.ID, true,
 			fmt.Sprintf("target=%s provider=%s", share.DeploymentTargetID, share.ProviderProjectID), ctx.Request.Context())
 		h.reconcileNetworkShareProjects(ctx, share)
 	}
@@ -313,7 +313,7 @@ func (h *Handler) DeleteProjectNetworkShare(ctx *gin.Context) {
 	if !ok || !h.ensureProjectCanMutate(ctx, project) {
 		return
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	share, ok := h.findNetworkShare(ctx, db.Where("provider_project_id = ? or consumer_project_id = ?", project.ID, project.ID))
 	if !ok {
 		return
@@ -326,7 +326,7 @@ func (h *Handler) DeleteProjectNetworkShare(ctx *gin.Context) {
 	if share.ProviderProjectID == project.ID {
 		role = "provider"
 	}
-	h.auditWithContext(user.ID, "project.network_share.delete", share.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_share.delete", share.ID, true,
 		fmt.Sprintf("target=%s provider=%s consumer=%s role=%s", share.DeploymentTargetID, share.ProviderProjectID, share.ConsumerProjectID, role), ctx.Request.Context())
 	h.reconcileNetworkShareProjects(ctx, share)
 	ctx.Status(http.StatusNoContent)
@@ -352,7 +352,7 @@ func (h *Handler) reconcileNetworkShareProjects(ctx *gin.Context, share model.Ne
 }
 
 func (h *Handler) writeNetworkShare(ctx *gin.Context, status int, share model.NetworkServiceShare) {
-	items, err := NetworkServiceShareResponses(h.dbFor(ctx), []model.NetworkServiceShare{share})
+	items, err := NetworkServiceShareResponses(h.host.DBFor(ctx), []model.NetworkServiceShare{share})
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return

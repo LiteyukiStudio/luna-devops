@@ -133,7 +133,7 @@ func (h *Handlers) deploymentTargetVolumeMountsByTarget(ctx context.Context, tar
 		result[target.ID] = []model.DeploymentVolumeMount{}
 	}
 	var mounts []model.DeploymentVolumeMount
-	if err := h.dbWithContext(ctx).Where("deployment_target_id in ?", targetIDs).
+	if err := h.host.DBWithContext(ctx).Where("deployment_target_id in ?", targetIDs).
 		Order("created_at asc, id asc").Find(&mounts).Error; err != nil {
 		return nil, err
 	}
@@ -171,13 +171,13 @@ func deploymentTargetDataVolumeResponses(mounts []model.DeploymentVolumeMount) [
 
 func (h *Handlers) auditDeploymentVolumeMountChanges(ctx context.Context, userID string, target model.DeploymentTarget, changes deploymentVolumeMountChanges) {
 	for _, record := range deploymentVolumeAuditRecords(target, changes) {
-		h.auditWithContext(userID, record.Action, record.Resource, true, record.Message, ctx)
+		h.host.AuditWithContext(userID, record.Action, record.Resource, true, record.Message, ctx)
 	}
 }
 
 func (h *Handlers) auditDeploymentVolumeMountFailure(ctx context.Context, userID string, changes deploymentVolumeMountChanges, err error) {
 	for _, record := range deploymentVolumeFailureAuditRecords(changes, err) {
-		h.auditWithContext(userID, record.Action, record.Resource, false, record.Message, ctx)
+		h.host.AuditWithContext(userID, record.Action, record.Resource, false, record.Message, ctx)
 	}
 }
 

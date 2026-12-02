@@ -252,14 +252,14 @@ func (h *Handler) prepareCreateTargetPlan(tc *aitool.ToolContext, in deliveryCre
 		}
 
 		// Gate deployment-scoped BuildEnvironmentConfig behind ActionSecretViewValue
-		srcBuildEnv, becErr := h.findBuildEnvironmentConfig(db, model.BuildEnvironmentScopeDeployment, srcWithHooks.ID)
+		srcBuildEnv, becErr := h.host.FindBuildEnvironmentConfig(db, model.BuildEnvironmentScopeDeployment, srcWithHooks.ID)
 		if becErr != nil && !errors.Is(becErr, gorm.ErrRecordNotFound) {
 			return preparedCreateTargetPlan{}, aitool.NewError(http.StatusInternalServerError, "database.query_failed", becErr.Error())
 		}
 		srcBuildVars := buildenv.Decode(srcBuildEnv.Variables)
 		srcBuildSecrets := buildenv.Decode(srcBuildEnv.SecretRefs)
 		if len(srcBuildVars) > 0 || len(srcBuildSecrets) > 0 {
-			canViewBuildSecrets, _ := h.projectRoleActionAllowed(tc.Context(), user, project.ID, authz.ActionSecretViewValue)
+			canViewBuildSecrets, _ := h.host.ProjectRoleActionAllowed(tc.Context(), user, project.ID, authz.ActionSecretViewValue)
 			if canViewBuildSecrets {
 				if len(srcBuildVars) > 0 {
 					buildEnvironment = &model.BuildEnvironmentConfig{
@@ -564,7 +564,7 @@ func (h *Handler) executeDeliveryCreateTarget(tc *aitool.ToolContext, in deliver
 	}
 
 	h.auditDeploymentVolumeMountChanges(ctx, plan.user.ID, target, changes)
-	h.auditWithContext(plan.user.ID, "deployment_target.create", target.ID, true, target.Stage, ctx)
+	h.host.AuditWithContext(plan.user.ID, "deployment_target.create", target.ID, true, target.Stage, ctx)
 	observed := h.observeDeploymentTarget(ctx, plan.project, target)
 
 	return deliveryCreateTargetOutput{

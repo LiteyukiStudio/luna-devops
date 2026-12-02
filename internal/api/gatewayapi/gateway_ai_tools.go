@@ -98,7 +98,7 @@ func (h *Handler) authorizeGatewayAIProject(tc *aitool.ToolContext, projectRef s
 
 func (h *Handler) ensureGatewayAIProjectMutable(tc *aitool.ToolContext, project model.Project) error {
 	c, rec := newGatewayAIGin(tc)
-	if !h.ensureProjectCanMutate(c, project) {
+	if !h.host.EnsureProjectCanMutate(c, project) {
 		return gatewayAIErrorFromRecorder(rec, "project.immutable", "project cannot be mutated")
 	}
 	return nil
@@ -819,7 +819,7 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 	}
 
 	cMut, recMut := newGatewayAIGin(tc)
-	if !h.ensureGatewayRouteCanMutate(cMut, existing) {
+	if !h.host.EnsureGatewayRouteCanMutate(cMut, existing) {
 		return model.User{}, model.Project{}, model.GatewayRoute{}, model.GatewayRoute{},
 			gatewayAIErrorFromRecorder(recMut, "gateway_route.immutable", "gateway route cannot be mutated")
 	}
@@ -1310,7 +1310,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				return aiGatewayRouteDTO{}, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.enqueue_failed", "failed to enqueue gateway apply task")
 			}
 
-			h.auditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
+			h.host.AuditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
 			route.Status = "progressing"
 			route.ObservationCode = "gateway_route.apply_queued"
 			return toAIGatewayRouteDTO(route), nil
@@ -1427,7 +1427,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				return aiGatewayRouteDTO{}, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.enqueue_failed", "failed to enqueue gateway apply task")
 			}
 
-			h.auditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
+			h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
 			route.Status = "progressing"
 			route.ObservationCode = "gateway_route.apply_queued"
 			return toAIGatewayRouteDTO(route), nil
@@ -1460,7 +1460,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			if err != nil {
 				return nil, err
 			}
-			if !h.deleteStatusCanStart(existing.DeleteStatus) {
+			if !h.host.DeleteStatusCanStart(existing.DeleteStatus) {
 				return nil, aitool.Conflict("gateway_route.delete_in_progress", "gateway route is already being deleted")
 			}
 
@@ -1519,21 +1519,21 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				}
 			}
 
-			if !h.deleteStatusCanStart(route.DeleteStatus) {
+			if !h.host.DeleteStatusCanStart(route.DeleteStatus) {
 				return nil, aitool.Conflict("gateway_route.delete_in_progress", "gateway route is already being deleted")
 			}
-			if err := h.markResourceDeleting(tc.DB, &model.GatewayRoute{}, route.ID); err != nil {
+			if err := h.host.MarkResourceDeleting(tc.DB, &model.GatewayRoute{}, route.ID); err != nil {
 				if h.host.ResourceDeleteAlreadyStarted(err) {
 					return nil, aitool.Conflict("gateway_route.delete_in_progress", "gateway route is already being deleted")
 				}
 				return nil, aitool.NewError(http.StatusInternalServerError, "gateway_route.delete_failed", err.Error())
 			}
-			if !h.enqueueResourceCleanup(tc.Context(), "gateway_route", route.ID, route.ProjectID, user.ID) {
-				_ = h.markResourceDeleteFailed(tc.DB, &model.GatewayRoute{}, route.ID, "failed to enqueue gateway route cleanup")
-				h.auditWithContext(user.ID, "gateway.delete", route.ID, false, "cleanup_enqueue_failed", tc.Context())
+			if !h.host.EnqueueResourceCleanup(tc.Context(), "gateway_route", route.ID, route.ProjectID, user.ID) {
+				_ = h.host.MarkResourceDeleteFailed(tc.DB, &model.GatewayRoute{}, route.ID, "failed to enqueue gateway route cleanup")
+				h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, false, "cleanup_enqueue_failed", tc.Context())
 				return nil, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.cleanup_enqueue_failed", "failed to enqueue gateway route cleanup")
 			}
-			h.auditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", tc.Context())
+			h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", tc.Context())
 			return map[string]any{
 				"id":           route.ID,
 				"routeId":      route.ID,

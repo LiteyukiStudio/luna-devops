@@ -79,7 +79,7 @@ type inboxDecisionInput struct {
 }
 
 func (h *Handler) ListInboxMessages(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -88,7 +88,7 @@ func (h *Handler) ListInboxMessages(ctx *gin.Context) {
 		return
 	}
 	pagination := normalizedInboxPagination(ctx)
-	result, err := h.inboxService().List(ctx.Request.Context(), inbox.ListInput{
+	result, err := h.host.InboxService().List(ctx.Request.Context(), inbox.ListInput{
 		UserID:    user.ID,
 		Page:      pagination.Page,
 		PageSize:  pagination.PageSize,
@@ -120,11 +120,11 @@ func (h *Handler) ListInboxMessages(ctx *gin.Context) {
 }
 
 func (h *Handler) GetInboxUnreadCount(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	count, err := h.inboxService().UnreadCount(ctx.Request.Context(), user.ID)
+	count, err := h.host.InboxService().UnreadCount(ctx.Request.Context(), user.ID)
 	if err != nil {
 		WriteInboxError(ctx, err)
 		return
@@ -134,11 +134,11 @@ func (h *Handler) GetInboxUnreadCount(ctx *gin.Context) {
 }
 
 func (h *Handler) GetInboxMessage(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	message, err := h.inboxService().Get(ctx.Request.Context(), user.ID, strings.TrimSpace(ctx.Param("messageId")))
+	message, err := h.host.InboxService().Get(ctx.Request.Context(), user.ID, strings.TrimSpace(ctx.Param("messageId")))
 	if err != nil {
 		WriteInboxError(ctx, err)
 		return
@@ -157,11 +157,11 @@ func (h *Handler) GetInboxMessage(ctx *gin.Context) {
 }
 
 func (h *Handler) MarkInboxMessageRead(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	if err := h.inboxService().MarkRead(ctx.Request.Context(), user.ID, strings.TrimSpace(ctx.Param("messageId"))); err != nil {
+	if err := h.host.InboxService().MarkRead(ctx.Request.Context(), user.ID, strings.TrimSpace(ctx.Param("messageId"))); err != nil {
 		WriteInboxError(ctx, err)
 		return
 	}
@@ -171,11 +171,11 @@ func (h *Handler) MarkInboxMessageRead(ctx *gin.Context) {
 }
 
 func (h *Handler) MarkAllInboxMessagesRead(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	if err := h.inboxService().MarkAllRead(ctx.Request.Context(), user.ID); err != nil {
+	if err := h.host.InboxService().MarkAllRead(ctx.Request.Context(), user.ID); err != nil {
 		WriteInboxError(ctx, err)
 		return
 	}
@@ -185,12 +185,12 @@ func (h *Handler) MarkAllInboxMessagesRead(ctx *gin.Context) {
 }
 
 func (h *Handler) ArchiveInboxMessage(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	messageID := strings.TrimSpace(ctx.Param("messageId"))
-	if err := h.inboxService().Archive(ctx.Request.Context(), user.ID, messageID); err != nil {
+	if err := h.host.InboxService().Archive(ctx.Request.Context(), user.ID, messageID); err != nil {
 		WriteInboxError(ctx, err)
 		return
 	}
@@ -200,7 +200,7 @@ func (h *Handler) ArchiveInboxMessage(ctx *gin.Context) {
 }
 
 func (h *Handler) DecideInboxActionRequest(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -213,7 +213,7 @@ func (h *Handler) DecideInboxActionRequest(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "inbox.decision_invalid", "decision or expectedVersion is invalid")
 		return
 	}
-	if !h.inboxDecisionAvailable() {
+	if !h.host.InboxDecisionAvailable() {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "inbox.decision_unavailable", "inbox decision handler is unavailable")
 		return
 	}
@@ -226,7 +226,7 @@ func (h *Handler) DecideInboxActionRequest(ctx *gin.Context) {
 		RequestCarrier: ctx,
 		PreviewLock:    strings.TrimSpace(input.PreviewLock),
 	})
-	if err := h.decideInboxAction(decisionCtx, user, requestID, input.Decision, input.ExpectedVersion); err != nil {
+	if err := h.host.DecideInboxAction(decisionCtx, user, requestID, input.Decision, input.ExpectedVersion); err != nil {
 		if errors.Is(err, ErrInboxDecisionUnavailable) {
 			writeErrorCode(ctx, http.StatusServiceUnavailable, "inbox.decision_unavailable", "inbox decision handler is unavailable")
 			return
@@ -234,7 +234,7 @@ func (h *Handler) DecideInboxActionRequest(ctx *gin.Context) {
 		WriteInboxError(ctx, err)
 		return
 	}
-	actionRequest, err := h.inboxService().GetActionRequest(ctx.Request.Context(), user.ID, requestID)
+	actionRequest, err := h.host.InboxService().GetActionRequest(ctx.Request.Context(), user.ID, requestID)
 	if err != nil {
 		WriteInboxError(ctx, err)
 		return
@@ -251,7 +251,7 @@ func (h *Handler) inboxMessageResponse(ctx context.Context, userID string, messa
 	if strings.TrimSpace(message.ActionRequestID) == "" {
 		return response, nil
 	}
-	request, err := h.inboxService().GetActionRequest(ctx, userID, message.ActionRequestID)
+	request, err := h.host.InboxService().GetActionRequest(ctx, userID, message.ActionRequestID)
 	if err != nil {
 		return InboxMessageResponse{}, err
 	}
@@ -267,7 +267,7 @@ func (h *Handler) inboxMessageResponses(ctx context.Context, userID string, mess
 			requestIDs = append(requestIDs, requestID)
 		}
 	}
-	requests, err := h.inboxService().GetActionRequests(ctx, userID, requestIDs)
+	requests, err := h.host.InboxService().GetActionRequests(ctx, userID, requestIDs)
 	if err != nil {
 		return nil, err
 	}

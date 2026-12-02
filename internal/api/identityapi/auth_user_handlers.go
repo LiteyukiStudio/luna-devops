@@ -46,7 +46,7 @@ func (h *Handlers) Login(ctx *gin.Context) {
 	}
 
 	var user model.User
-	err = h.dbFor(ctx).First(&user, "email = ?", email).Error
+	err = h.host.DBFor(ctx).First(&user, "email = ?", email).Error
 	if err != nil || user.Disabled || bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(input.Password)) != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.login.invalid")
 		return
@@ -106,7 +106,7 @@ func (h *Handlers) UpdateCurrentUser(ctx *gin.Context) {
 		user.BrandColorPreset = preset
 	}
 
-	if err := h.dbFor(ctx).Save(&user).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&user).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -121,7 +121,7 @@ func (h *Handlers) ListUsers(ctx *gin.Context) {
 
 	pagination := paginationFromQuery(ctx)
 	var users []model.User
-	query := h.dbFor(ctx).Model(&model.User{})
+	query := h.host.DBFor(ctx).Model(&model.User{})
 	query = applySearch(ctx, query, "email", "name")
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -162,7 +162,7 @@ func (h *Handlers) userWalletBalances(users []model.User, ctx context.Context) (
 		balances[user.ID] = decimal.Zero
 	}
 	var wallets []model.UserWallet
-	if err := h.dbWithContext(ctx).Select("user_id", "balance_credits").Where("user_id in ?", userIDs).Find(&wallets).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Select("user_id", "balance_credits").Where("user_id in ?", userIDs).Find(&wallets).Error; err != nil {
 		return nil, err
 	}
 	for _, wallet := range wallets {
@@ -198,7 +198,7 @@ func (h *Handlers) CreateUser(ctx *gin.Context) {
 		Password: string(passwordHash),
 		Disabled: input.Disabled,
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&user).Error; err != nil {
 			return err
 		}
@@ -217,7 +217,7 @@ func (h *Handlers) UpdateUser(ctx *gin.Context) {
 		return
 	}
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ?", ctx.Param("userId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ?", ctx.Param("userId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "user not found")
 		return
 	}
@@ -258,7 +258,7 @@ func (h *Handlers) UpdateUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := lockActiveUserRole(tx, currentUser.ID, authz.PlatformRoleAdmin); err != nil {
 			return err
 		}

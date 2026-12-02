@@ -83,14 +83,14 @@ func (h *Handler) TestAgentObservabilitySource(ctx *gin.Context) {
 		return
 	}
 	result, testErr := client.Test(ctx.Request.Context())
-	h.auditWithContext(user.ID, "ai.observability.test", string(input.Source), testErr == nil, "Agent observability source tested", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.test", string(input.Source), testErr == nil, "Agent observability source tested", ctx.Request.Context())
 	// A failed test is a diagnostic result, not a failed configuration mutation.
 	ctx.JSON(http.StatusOK, result)
 }
 
 func (h *Handler) GetAgentObservabilityOverview(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
-	values := h.allConfigValues()
+	values := h.host.AllConfigValues()
 	if !configBool(values[agentObservabilityEnabledKey]) {
 		writeAgentObservabilityUnavailable(ctx, "ai.observability.disabled", "Agent observability is disabled")
 		return
@@ -120,7 +120,7 @@ func (h *Handler) GetAgentObservabilityOverview(ctx *gin.Context) {
 	} else {
 		result.Summary.RunDurationP95 = firstSeriesValue(series)
 	}
-	store := agentobservability.NewConversationStore(h.dbFor(ctx))
+	store := agentobservability.NewConversationStore(h.host.DBFor(ctx))
 	turnSummary, err := store.SummarizeTurns(ctx.Request.Context(), start)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.observability.turns_failed", "Agent turns are unavailable")
@@ -162,7 +162,7 @@ func (h *Handler) GetAgentObservabilityTrace(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	values := h.allConfigValues()
+	values := h.host.AllConfigValues()
 	if !configBool(values[agentObservabilityEnabledKey]) {
 		writeAgentObservabilityUnavailable(ctx, "ai.observability.disabled", "Agent observability is disabled")
 		return
@@ -180,12 +180,12 @@ func (h *Handler) GetAgentObservabilityTrace(ctx *gin.Context) {
 		writeAgentObservabilityUnavailable(ctx, "ai.observability.trace_unavailable", "Trace detail is unavailable")
 		return
 	}
-	traceContext, contextErr := agentobservability.NewConversationStore(h.dbFor(ctx)).FindTraceContext(ctx.Request.Context(), detail.TraceID)
+	traceContext, contextErr := agentobservability.NewConversationStore(h.host.DBFor(ctx)).FindTraceContext(ctx.Request.Context(), detail.TraceID)
 	if contextErr == nil {
 		detail.Context = traceContext
 		detail.Flow = agentobservability.BuildExecutionFlow(detail.Spans, traceContext)
 	}
-	h.auditWithContext(user.ID, "ai.observability.trace.view", detail.TraceID, true, "Agent observability trace viewed", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.trace.view", detail.TraceID, true, "Agent observability trace viewed", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, detail)
 }
 
@@ -196,7 +196,7 @@ func (h *Handler) ListAgentObservabilityConversations(ctx *gin.Context) {
 	}
 	rangeText, duration := observabilityRange(ctx.Query("range"))
 	pagination := paginationFromQuery(ctx)
-	result, err := agentobservability.NewConversationStore(h.dbFor(ctx)).List(ctx.Request.Context(), agentobservability.ConversationListOptions{
+	result, err := agentobservability.NewConversationStore(h.host.DBFor(ctx)).List(ctx.Request.Context(), agentobservability.ConversationListOptions{
 		Start: time.Now().Add(-duration), Search: ctx.Query("search"), Page: pagination.Page, PageSize: pagination.PageSize,
 		SortBy: pagination.SortBy, SortOrder: pagination.SortOrder,
 	})
@@ -204,7 +204,7 @@ func (h *Handler) ListAgentObservabilityConversations(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.observability.conversations_failed", "Agent conversations are unavailable")
 		return
 	}
-	h.auditWithContext(user.ID, "ai.observability.conversations.list", rangeText, true, "Agent observability conversations listed", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.conversations.list", rangeText, true, "Agent observability conversations listed", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{
 		"items": result.Items, "page": result.Page, "pageSize": result.PageSize, "sortBy": result.SortBy,
 		"sortOrder": result.SortOrder, "total": result.Total, "totalPages": result.TotalPages,
@@ -218,7 +218,7 @@ func (h *Handler) ListAgentObservabilityTurns(ctx *gin.Context) {
 	}
 	rangeText, duration := observabilityRange(ctx.Query("range"))
 	pagination := paginationFromQuery(ctx)
-	result, err := agentobservability.NewConversationStore(h.dbFor(ctx)).ListTurns(ctx.Request.Context(), agentobservability.ConversationListOptions{
+	result, err := agentobservability.NewConversationStore(h.host.DBFor(ctx)).ListTurns(ctx.Request.Context(), agentobservability.ConversationListOptions{
 		Start: time.Now().Add(-duration), Search: ctx.Query("search"), Page: pagination.Page, PageSize: pagination.PageSize,
 		SortBy: pagination.SortBy, SortOrder: pagination.SortOrder,
 	})
@@ -226,7 +226,7 @@ func (h *Handler) ListAgentObservabilityTurns(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.observability.turns_failed", "Agent turns are unavailable")
 		return
 	}
-	h.auditWithContext(user.ID, "ai.observability.turns.list", rangeText, true, "Agent observability turns listed", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.turns.list", rangeText, true, "Agent observability turns listed", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{
 		"items": result.Items, "page": result.Page, "pageSize": result.PageSize, "sortBy": result.SortBy,
 		"sortOrder": result.SortOrder, "total": result.Total, "totalPages": result.TotalPages,
@@ -240,7 +240,7 @@ func (h *Handler) ListAgentObservabilityTools(ctx *gin.Context) {
 	}
 	_, duration := observabilityRange(ctx.Query("range"))
 	pagination := paginationFromQuery(ctx)
-	result, err := agentobservability.NewConversationStore(h.dbFor(ctx)).ListToolSummaries(ctx.Request.Context(), agentobservability.ToolSummaryListOptions{
+	result, err := agentobservability.NewConversationStore(h.host.DBFor(ctx)).ListToolSummaries(ctx.Request.Context(), agentobservability.ToolSummaryListOptions{
 		Start: time.Now().Add(-duration), Search: ctx.Query("search"), Page: pagination.Page, PageSize: pagination.PageSize,
 		SortBy: pagination.SortBy, SortOrder: pagination.SortOrder,
 	})
@@ -266,7 +266,7 @@ func (h *Handler) ListAgentObservabilityToolCalls(ctx *gin.Context) {
 	}
 	rangeText, duration := observabilityRange(ctx.Query("range"))
 	pagination := paginationFromQuery(ctx)
-	result, err := agentobservability.NewConversationStore(h.dbFor(ctx)).ListToolCalls(ctx.Request.Context(), agentobservability.ToolCallListOptions{
+	result, err := agentobservability.NewConversationStore(h.host.DBFor(ctx)).ListToolCalls(ctx.Request.Context(), agentobservability.ToolCallListOptions{
 		Start: time.Now().Add(-duration), OperationID: operationID, Page: pagination.Page, PageSize: pagination.PageSize,
 		SortBy: pagination.SortBy, SortOrder: pagination.SortOrder,
 	})
@@ -274,7 +274,7 @@ func (h *Handler) ListAgentObservabilityToolCalls(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.observability.tool_calls_failed", "Agent tool calls are unavailable")
 		return
 	}
-	h.auditWithContext(user.ID, "ai.observability.tool_calls.list", operationID, true, "Agent observability tool calls listed for "+rangeText, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.tool_calls.list", operationID, true, "Agent observability tool calls listed for "+rangeText, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{
 		"items": result.Items, "page": result.Page, "pageSize": result.PageSize, "sortBy": result.SortBy,
 		"sortOrder": result.SortOrder, "total": result.Total, "totalPages": result.TotalPages,
@@ -288,7 +288,7 @@ func (h *Handler) GetAgentObservabilityConversation(ctx *gin.Context) {
 	}
 	conversationID := strings.TrimSpace(ctx.Param("conversationId"))
 	pagination := paginationFromQuery(ctx)
-	detail, err := agentobservability.NewConversationStore(h.dbFor(ctx)).Get(ctx.Request.Context(), conversationID, pagination.Page, pagination.PageSize)
+	detail, err := agentobservability.NewConversationStore(h.host.DBFor(ctx)).Get(ctx.Request.Context(), conversationID, pagination.Page, pagination.PageSize)
 	if errors.Is(err, agentobservability.ErrConversationNotFound) {
 		writeErrorCode(ctx, http.StatusNotFound, "ai.observability.conversation_not_found", "Agent conversation was not found")
 		return
@@ -297,7 +297,7 @@ func (h *Handler) GetAgentObservabilityConversation(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "ai.observability.conversation_failed", "Agent conversation is unavailable")
 		return
 	}
-	h.auditWithContext(user.ID, "ai.observability.conversation.view", conversationID, true, "Agent observability conversation viewed", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.observability.conversation.view", conversationID, true, "Agent observability conversation viewed", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, detail)
 }
 
@@ -307,7 +307,7 @@ func (h *Handler) requireAgentObservabilityAdmin(ctx *gin.Context) (model.User, 
 	if !ok {
 		return model.User{}, false
 	}
-	values := h.allConfigValues()
+	values := h.host.AllConfigValues()
 	if !configBool(values[agentObservabilityEnabledKey]) {
 		writeAgentObservabilityUnavailable(ctx, "ai.observability.disabled", "Agent observability is disabled")
 		return model.User{}, false
@@ -333,10 +333,10 @@ func (h *Handler) resolveAppConfigSecret(ctx *gin.Context, key string) string {
 		return ""
 	}
 	var row model.AppConfig
-	if err := h.dbFor(ctx).First(&row, "key = ?", key).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&row, "key = ?", key).Error; err != nil {
 		return ""
 	}
-	return h.resolveSecret(ctx.Request.Context(), row.Value)
+	return h.host.ResolveSecret(ctx.Request.Context(), row.Value)
 }
 
 func observabilityRange(value string) (string, time.Duration) {

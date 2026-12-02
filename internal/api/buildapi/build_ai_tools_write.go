@@ -480,7 +480,7 @@ func buildMergeProjectIDs(existing, addIDs, removeIDs []string) []string {
 func (h *Handler) canManageVariableSetSilent(tc *aitool.ToolContext, set model.BuildVariableSet) bool {
 	child := aitool.NewToolContext(tc.ParentGin, tc.DB, tc.User, tc.SessionID, tc.ConversationID, tc.ConversationProjectID, tc.RunID, tc.ToolCallID, tc.IdempotencyKey, tc.InputMode, nil)
 	h.syncGinUser(child)
-	return h.canManageScopedResourceByID(child.Gin, tc.User, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, "forbidden")
+	return h.host.CanManageScopedResourceByID(child.Gin, tc.User, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, "forbidden")
 }
 
 func (h *Handler) aiResolveManageableVariableSet(tc *aitool.ToolContext, ref string) (model.BuildVariableSet, error) {
@@ -505,7 +505,7 @@ func (h *Handler) aiResolveManageableVariableSet(tc *aitool.ToolContext, ref str
 	if err != nil {
 		return model.BuildVariableSet{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceBuildVariableSet, resolved.ID, tc.Context())
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceBuildVariableSet, resolved.ID, tc.Context())
 	return resolved, nil
 }
 
@@ -547,7 +547,7 @@ func (h *Handler) prepareSaveVariableSet(tc *aitool.ToolContext, in buildSaveVar
 			}
 		}
 		projectIDs := buildMergeProjectIDs(nil, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeScopedOwnerWithProjects(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeScopedOwnerWithProjects(
 			tc.Gin, tc.User, rawScope, "", projectIDs, "platform administrator role is required for global build variable sets",
 		)
 		if !ok {
@@ -604,7 +604,7 @@ func (h *Handler) prepareSaveVariableSet(tc *aitool.ToolContext, in buildSaveVar
 			targetScope = strings.ToLower(strings.TrimSpace(*in.Scope))
 		}
 		mergedProjects := buildMergeProjectIDs(existing.ProjectIDs, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeScopedOwnerWithProjects(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeScopedOwnerWithProjects(
 			tc.Gin, tc.User, targetScope, existing.OwnerRef, mergedProjects, "platform administrator role is required for global build variable sets",
 		)
 		if !ok {
@@ -693,8 +693,8 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 		txErr := tc.DB.Transaction(func(tx *gorm.DB) error {
 			secretRefs := make(map[string]string, len(prep.patch.secretsToSet))
 			for key, val := range prep.patch.secretsToSet {
-				if h.secretAvailable() {
-					ref, storeErr := h.storeSecretWithDB(tc.Context(), tx, val, tc.User.ID, "build_variable_set:"+set.ID+":"+key)
+				if h.host.SecretAvailable() {
+					ref, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, val, tc.User.ID, "build_variable_set:"+set.ID+":"+key)
 					if storeErr != nil {
 						return storeErr
 					}
@@ -707,12 +707,12 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 			if err := tx.Create(&set).Error; err != nil {
 				return err
 			}
-			return h.replaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, set.ID, sortedProjectIDs(set.ProjectIDs), nil)
+			return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, set.ID, sortedProjectIDs(set.ProjectIDs), nil)
 		})
 		if txErr != nil {
 			return aiBuildVariableSetOutput{}, aitool.BadRequest("build.variable_set_save_failed", txErr.Error())
 		}
-		h.auditWithContext(tc.User.ID, "build_variable_set.create", set.ID, true, set.Scope, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "build_variable_set.create", set.ID, true, set.Scope, tc.Context())
 		return h.formatAIBuildVariableSet(tc.User, set, tc.Context())
 	}
 
@@ -730,9 +730,9 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 			}
 		}
 		for key, val := range prep.patch.secretsToSet {
-			if h.secretAvailable() {
+			if h.host.SecretAvailable() {
 				res := "build_variable_set:" + locked.ID + ":" + key
-				newRef, storeErr := h.storeSecretWithDB(tc.Context(), tx, val, tc.User.ID, res)
+				newRef, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, val, tc.User.ID, res)
 				if storeErr != nil {
 					return storeErr
 				}
@@ -741,12 +741,12 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 				nextRefs[key] = "inline-unset"
 			}
 		}
-		if h.secretAvailable() {
+		if h.host.SecretAvailable() {
 			for key, oldRef := range oldRefs {
 				if strings.TrimSpace(oldRef) == "" || nextRefs[key] == oldRef {
 					continue
 				}
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, oldRef, "build_variable_set:"+locked.ID+":"+key); err != nil {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, oldRef, "build_variable_set:"+locked.ID+":"+key); err != nil {
 					return err
 				}
 			}
@@ -762,7 +762,7 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 			return err
 		}
 		projectIDs := sortedProjectIDs(locked.ProjectIDs)
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, locked.ID, projectIDs, nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceBuildVariableSet, locked.ID, projectIDs, nil); err != nil {
 			return err
 		}
 		if err := pruneInaccessibleBuildVariableSetTargets(tx, locked, projectIDs); err != nil {
@@ -777,7 +777,7 @@ func (h *Handler) aiExecuteSaveVariableSet(tc *aitool.ToolContext, in buildSaveV
 	if txErr != nil {
 		return aiBuildVariableSetOutput{}, aitool.BadRequest("build.variable_set_save_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "build_variable_set.update", updated.ID, true, updated.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_variable_set.update", updated.ID, true, updated.Scope, tc.Context())
 	return h.formatAIBuildVariableSet(tc.User, updated, tc.Context())
 }
 
@@ -852,12 +852,12 @@ func (h *Handler) aiExecuteDeleteVariableSet(tc *aitool.ToolContext, in buildDel
 				}
 			}
 		}
-		if h.secretAvailable() {
+		if h.host.SecretAvailable() {
 			for key, ref := range decodeSecretRefs(locked.SecretRefs) {
 				if strings.TrimSpace(ref) == "" {
 					continue
 				}
-				if err := h.deleteSecretRefWithDB(tc.Context(), tx, ref, "build_variable_set:"+locked.ID+":"+key); err != nil {
+				if err := h.host.DeleteSecretRefWithDB(tc.Context(), tx, ref, "build_variable_set:"+locked.ID+":"+key); err != nil {
 					return err
 				}
 			}
@@ -873,7 +873,7 @@ func (h *Handler) aiExecuteDeleteVariableSet(tc *aitool.ToolContext, in buildDel
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "build.variable_set_delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "build_variable_set.delete", set.ID, true, set.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_variable_set.delete", set.ID, true, set.Scope, tc.Context())
 	out := map[string]any{
 		"id":      set.ID,
 		"deleted": true,
@@ -953,9 +953,9 @@ func (h *Handler) applyBuildEnvironmentPatchTx(
 			}
 		}
 		for key, val := range lockedPatch.secretsToSet {
-			if h.secretAvailable() {
+			if h.host.SecretAvailable() {
 				res := "build_environment:" + scope + ":" + scopeRef + ":" + key
-				newRef, storeErr := h.storeSecretWithDB(tc.Context(), tx, val, tc.User.ID, res)
+				newRef, storeErr := h.host.StoreSecretWithDB(tc.Context(), tx, val, tc.User.ID, res)
 				if storeErr != nil {
 					return storeErr
 				}
@@ -964,12 +964,12 @@ func (h *Handler) applyBuildEnvironmentPatchTx(
 				nextRefs[key] = "inline-unset"
 			}
 		}
-		if h.secretAvailable() {
+		if h.host.SecretAvailable() {
 			for key, oldRef := range oldRefs {
 				if strings.TrimSpace(oldRef) == "" || nextRefs[key] == oldRef {
 					continue
 				}
-				if delErr := h.deleteSecretRefWithDB(tc.Context(), tx, oldRef, "build_environment:"+scope+":"+scopeRef+":"+key); delErr != nil {
+				if delErr := h.host.DeleteSecretRefWithDB(tc.Context(), tx, oldRef, "build_environment:"+scope+":"+scopeRef+":"+key); delErr != nil {
 					return delErr
 				}
 			}
@@ -999,7 +999,7 @@ func (h *Handler) aiPreviewConfigureScopedEnv(tc *aitool.ToolContext, in buildCo
 	if err != nil {
 		return nil, err
 	}
-	if !h.ensureProjectCanMutate(tc.Gin, project) {
+	if !h.host.EnsureProjectCanMutate(tc.Gin, project) {
 		return nil, tc.AbortedError("project.delete_in_progress", "project cannot be mutated")
 	}
 	_, patch, patchErr := h.applyBuildEnvironmentPatchTx(tc, scope, scopeRef, in.SetVariables, in.RemoveVariableKeys, in.SecretActions, true)
@@ -1034,14 +1034,14 @@ func (h *Handler) aiExecuteConfigureScopedEnv(tc *aitool.ToolContext, in buildCo
 	if err != nil {
 		return nil, err
 	}
-	if !h.ensureProjectCanMutate(tc.Gin, project) {
+	if !h.host.EnsureProjectCanMutate(tc.Gin, project) {
 		return nil, tc.AbortedError("project.delete_in_progress", "project cannot be mutated")
 	}
 	saved, _, saveErr := h.applyBuildEnvironmentPatchTx(tc, scope, scopeRef, in.SetVariables, in.RemoveVariableKeys, in.SecretActions, false)
 	if saveErr != nil {
 		return nil, saveErr
 	}
-	h.auditWithContext(tc.User.ID, "build_environment.update", scope+":"+scopeRef, true, project.ID, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_environment.update", scope+":"+scopeRef, true, project.ID, tc.Context())
 	out := formatBuildEnvConfigOutput(saved)
 	out["projectId"] = project.ID
 	out["applicationId"] = app.ID
@@ -1093,7 +1093,7 @@ func (h *Handler) aiExecuteConfigureGlobalBuildEnvAdmin(tc *aitool.ToolContext, 
 	if err != nil {
 		return nil, err
 	}
-	h.auditWithContext(tc.User.ID, "build_environment.update", "global:platform", true, "", tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_environment.update", "global:platform", true, "", tc.Context())
 	return formatBuildEnvConfigOutput(saved), nil
 }
 
@@ -1118,18 +1118,18 @@ func (h *Handler) artifactRegistryVisibleForProject(db *gorm.DB, user model.User
 
 func (h *Handler) prepareTriggerBuildRun(tc *aitool.ToolContext, in buildTriggerRunInput, lockedTargetID string) (model.Project, model.Application, model.DeploymentTarget, model.BuildRun, bool, error) {
 	h.syncGinUser(tc)
-	user, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildTrigger)
+	user, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildTrigger)
 	if !ok {
 		return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
-	if !h.ensureProjectCanMutate(tc.Gin, project) {
+	if !h.host.EnsureProjectCanMutate(tc.Gin, project) {
 		return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, tc.AbortedError("project.delete_in_progress", "project cannot be mutated")
 	}
 	app, err := aitool.ResolveApplication(tc.DB, project.ID, in.Application)
 	if err != nil {
 		return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, err
 	}
-	if !h.applicationCanMutate(app) {
+	if !h.host.ApplicationCanMutate(app) {
 		return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, aitool.Conflict("application.delete_in_progress", "application is being deleted")
 	}
 
@@ -1149,7 +1149,7 @@ func (h *Handler) prepareTriggerBuildRun(tc *aitool.ToolContext, in buildTrigger
 		if !resolved.Enabled {
 			return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, aitool.Conflict("deployment_target.disabled", fmt.Sprintf("deployment target %s (%s) is disabled", resolved.Name, resolved.Stage))
 		}
-		if h.normalizeDeploymentSourceType(resolved.SourceType) != "repository" {
+		if h.host.NormalizeDeploymentSourceType(resolved.SourceType) != "repository" {
 			return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, aitool.BadRequest("build.source_type_not_repository", "image-sourced deployment target cannot trigger source builds")
 		}
 		target = resolved
@@ -1230,7 +1230,7 @@ func (h *Handler) prepareTriggerBuildRun(tc *aitool.ToolContext, in buildTrigger
 		}
 	}
 
-	if !h.ensureBillingAllowsNewBuild(tc.Gin, project.ID) {
+	if !h.host.EnsureBillingAllowsNewBuild(tc.Gin, project.ID) {
 		return model.Project{}, model.Application{}, model.DeploymentTarget{}, model.BuildRun{}, false, tc.AbortedError("billing.insufficient_balance", "billing check rejected new build")
 	}
 
@@ -1337,7 +1337,7 @@ func (h *Handler) aiExecuteTriggerBuildRun(tc *aitool.ToolContext, in buildTrigg
 		return nil, aitool.BadRequest("build.trigger_failed", qErr.Error())
 	}
 
-	h.auditWithContext(tc.User.ID, "build_run.trigger", queuedRun.ID, true, queuedRun.ImageRef, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_run.trigger", queuedRun.ID, true, queuedRun.ImageRef, tc.Context())
 	return queuedBuildRunOutput(queuedRun, project.ID, target.Stage, ""), nil
 }
 
@@ -1407,11 +1407,11 @@ func (h *Handler) verifyRetryVariableSetsSecurity(db *gorm.DB, actor model.User,
 
 func (h *Handler) prepareRetryBuildRun(tc *aitool.ToolContext, in buildRetryRunInput) (model.Project, model.DeploymentTarget, model.BuildRun, model.BuildRun, error) {
 	h.syncGinUser(tc)
-	user, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildTrigger)
+	user, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildTrigger)
 	if !ok {
 		return model.Project{}, model.DeploymentTarget{}, model.BuildRun{}, model.BuildRun{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
-	if !h.ensureProjectCanMutate(tc.Gin, project) {
+	if !h.host.EnsureProjectCanMutate(tc.Gin, project) {
 		return model.Project{}, model.DeploymentTarget{}, model.BuildRun{}, model.BuildRun{}, tc.AbortedError("project.delete_in_progress", "project cannot be mutated")
 	}
 	var previous model.BuildRun
@@ -1447,7 +1447,7 @@ func (h *Handler) prepareRetryBuildRun(tc *aitool.ToolContext, in buildRetryRunI
 		return model.Project{}, model.DeploymentTarget{}, model.BuildRun{}, model.BuildRun{}, secErr
 	}
 
-	if !h.ensureBillingAllowsNewBuild(tc.Gin, project.ID) {
+	if !h.host.EnsureBillingAllowsNewBuild(tc.Gin, project.ID) {
 		return model.Project{}, model.DeploymentTarget{}, model.BuildRun{}, model.BuildRun{}, tc.AbortedError("billing.insufficient_balance", "billing check rejected retry build")
 	}
 
@@ -1561,7 +1561,7 @@ func (h *Handler) aiExecuteRetryBuildRun(tc *aitool.ToolContext, in buildRetryRu
 		return nil, aitool.BadRequest("build.retry_failed", qErr.Error())
 	}
 
-	h.auditWithContext(tc.User.ID, "build_run.retry", queuedRun.ID, true, previous.ID, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_run.retry", queuedRun.ID, true, previous.ID, tc.Context())
 	return queuedBuildRunOutput(queuedRun, project.ID, target.Stage, previous.ID), nil
 }
 
@@ -1569,7 +1569,7 @@ func (h *Handler) aiExecuteRetryBuildRun(tc *aitool.ToolContext, in buildRetryRu
 
 func (h *Handler) checkCancelBuildRun(tc *aitool.ToolContext, in buildCancelRunInput) (model.Project, model.BuildRun, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildCancel)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildCancel)
 	if !ok {
 		return model.Project{}, model.BuildRun{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -1657,7 +1657,7 @@ func (h *Handler) aiExecuteCancelBuildRun(tc *aitool.ToolContext, in buildCancel
 		return nil, aitool.NewError(http.StatusInternalServerError, "build.cancel_failed", txErr.Error())
 	}
 	if !alreadyCanceled {
-		h.auditWithContext(tc.User.ID, "build_run.cancel", run.ID, true, "", tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "build_run.cancel", run.ID, true, "", tc.Context())
 	}
 	var refreshed model.BuildRun
 	if err := tc.DB.First(&refreshed, "id = ? AND project_id = ?", run.ID, project.ID).Error; err != nil {
@@ -1673,7 +1673,7 @@ func (h *Handler) aiExecuteCancelBuildRun(tc *aitool.ToolContext, in buildCancel
 
 func (h *Handler) checkDeleteBuildRun(tc *aitool.ToolContext, in buildDeleteRunInput) (model.Project, model.BuildRun, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildDelete)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildDelete)
 	if !ok {
 		return model.Project{}, model.BuildRun{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -1759,7 +1759,7 @@ func (h *Handler) aiExecuteDeleteBuildRun(tc *aitool.ToolContext, in buildDelete
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "build.delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "build_run.delete", run.ID, true, "", tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "build_run.delete", run.ID, true, "", tc.Context())
 	return map[string]any{
 		"id":         run.ID,
 		"buildRunId": run.ID,

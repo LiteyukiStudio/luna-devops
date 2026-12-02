@@ -162,7 +162,7 @@ func (h *Handler) resolveAIMutableTarget(tc *aitool.ToolContext, projectRef, app
 		return model.User{}, model.Project{}, model.Application{}, model.DeploymentTarget{}, nil, err
 	}
 	if extraAction != "" {
-		allowed, authErr := h.projectRoleActionAllowed(tc.Context(), user, project.ID, extraAction)
+		allowed, authErr := h.host.ProjectRoleActionAllowed(tc.Context(), user, project.ID, extraAction)
 		if authErr != nil || !allowed {
 			return model.User{}, model.Project{}, model.Application{}, model.DeploymentTarget{}, nil, aitool.Forbidden("project.access_denied", extraDenyMsg)
 		}

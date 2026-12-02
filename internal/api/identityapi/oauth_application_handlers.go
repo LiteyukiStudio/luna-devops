@@ -18,7 +18,7 @@ func (h *Handlers) ListOAuthApplications(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
-	query := h.dbFor(ctx).Model(&model.OAuthApplication{}).Where("owner_user_id = ? and revoked_at is null", user.ID)
+	query := h.host.DBFor(ctx).Model(&model.OAuthApplication{}).Where("owner_user_id = ? and revoked_at is null", user.ID)
 	query = applySearch(ctx, query, "name", "description", "client_id")
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -56,7 +56,7 @@ func (h *Handlers) CreateOAuthApplication(ctx *gin.Context) {
 	application.ID = id.New("oapp")
 	application.ClientID = "lyo_app_" + randomHex(16)
 	application.ClientSecretHash = hashToken(plainSecret)
-	if err := h.dbFor(ctx).Create(&application).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&application).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -80,7 +80,7 @@ func (h *Handlers) UpdateOAuthApplication(ctx *gin.Context) {
 	if !valid {
 		return
 	}
-	existing, err := updateOwnedOAuthApplication(h.dbFor(ctx), ctx.Param("applicationId"), user.ID, next)
+	existing, err := updateOwnedOAuthApplication(h.host.DBFor(ctx), ctx.Param("applicationId"), user.ID, next)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusNotFound, "OAuth application not found")
 		return
@@ -99,7 +99,7 @@ func (h *Handlers) RotateOAuthApplicationSecret(ctx *gin.Context) {
 		return
 	}
 	plainSecret := "lyo_secret_" + randomHex(32)
-	application, err := rotateOwnedOAuthApplicationSecret(h.dbFor(ctx), ctx.Param("applicationId"), user.ID, hashToken(plainSecret))
+	application, err := rotateOwnedOAuthApplicationSecret(h.host.DBFor(ctx), ctx.Param("applicationId"), user.ID, hashToken(plainSecret))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusNotFound, "OAuth application not found")
 		return
@@ -120,7 +120,7 @@ func (h *Handlers) DeleteOAuthApplication(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	application, err := deleteOwnedOAuthApplication(h.dbFor(ctx), ctx.Param("applicationId"), user.ID)
+	application, err := deleteOwnedOAuthApplication(h.host.DBFor(ctx), ctx.Param("applicationId"), user.ID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeError(ctx, http.StatusNotFound, "OAuth application not found")
 		return
@@ -139,7 +139,7 @@ func (h *Handlers) ListMyOAuthGrants(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
-	query := h.dbFor(ctx).Model(&model.OAuthGrant{}).Where("user_id = ? and revoked_at is null", user.ID)
+	query := h.host.DBFor(ctx).Model(&model.OAuthGrant{}).Where("user_id = ? and revoked_at is null", user.ID)
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -155,7 +155,7 @@ func (h *Handlers) ListMyOAuthGrants(ctx *gin.Context) {
 	items := make([]oauthGrantResponse, 0, len(grants))
 	for _, grant := range grants {
 		var application model.OAuthApplication
-		if err := h.dbFor(ctx).First(&application, "id = ?", grant.ApplicationID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&application, "id = ?", grant.ApplicationID).Error; err != nil {
 			continue
 		}
 		items = append(items, oauthGrantResponse{
@@ -172,11 +172,11 @@ func (h *Handlers) RevokeMyOAuthGrant(ctx *gin.Context) {
 		return
 	}
 	var grant model.OAuthGrant
-	if err := h.dbFor(ctx).First(&grant, "id = ? and user_id = ? and revoked_at is null", ctx.Param("grantId"), user.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&grant, "id = ? and user_id = ? and revoked_at is null", ctx.Param("grantId"), user.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "OAuth authorization not found")
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error { return revokeOAuthGrant(tx, grant.ID, time.Now()) }); err != nil {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error { return revokeOAuthGrant(tx, grant.ID, time.Now()) }); err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}

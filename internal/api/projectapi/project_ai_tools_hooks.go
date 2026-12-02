@@ -614,14 +614,14 @@ func (h *Handler) aiExecuteRuntimeSaveHook(tc *aitool.ToolContext, in runtimeSav
 		if err := db.Create(&draft).Error; err != nil {
 			return runtimeHookDetailResponse{}, aitool.BadRequest("project_hook.save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "project_hook.create", draft.ID, true, draft.Name, tc.Context())
+		h.host.AuditWithContext(user.ID, "project_hook.create", draft.ID, true, draft.Name, tc.Context())
 	} else {
 		draft.CreatedBy = existing.CreatedBy
 		draft.CreatedAt = existing.CreatedAt
 		if err := db.Save(&draft).Error; err != nil {
 			return runtimeHookDetailResponse{}, aitool.BadRequest("project_hook.save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "project_hook.update", draft.ID, true, draft.Name, tc.Context())
+		h.host.AuditWithContext(user.ID, "project_hook.update", draft.ID, true, draft.Name, tc.Context())
 	}
 	return hookDetailResponseFrom(draft), nil
 }
@@ -710,7 +710,7 @@ func (h *Handler) aiExecuteRuntimeDeleteHook(tc *aitool.ToolContext, in runtimeD
 		return nil, aitool.NewError(http.StatusInternalServerError, "project_hook.delete_failed", err.Error())
 	}
 
-	h.auditWithContext(user.ID, "project_hook.delete", hook.ID, true, hook.Name, tc.Context())
+	h.host.AuditWithContext(user.ID, "project_hook.delete", hook.ID, true, hook.Name, tc.Context())
 	return map[string]any{
 		"id":                 hook.ID,
 		"name":               hook.Name,

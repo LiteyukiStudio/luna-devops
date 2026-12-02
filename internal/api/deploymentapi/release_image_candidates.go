@@ -36,19 +36,19 @@ type releaseImageCandidatesOutput struct {
 }
 
 func (h *Handlers) ListReleaseImageCandidates(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
 	applicationID := strings.TrimSpace(ctx.Param("applicationId"))
 	targetID := strings.TrimSpace(ctx.Param("targetId"))
 	var app model.Application
-	if err := h.dbFor(ctx).First(&app, "id = ? and project_id = ?", applicationID, project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&app, "id = ? and project_id = ?", applicationID, project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "应用不存在或不属于当前项目空间")
 		return
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", targetID, project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", targetID, project.ID, app.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "部署配置不存在或不属于当前应用")
 		return
 	}
@@ -79,21 +79,21 @@ func (h *Handlers) appendRegistryReleaseImageCandidates(ctx *gin.Context, user m
 		return
 	}
 	var registry model.ArtifactRegistry
-	if err := h.dbFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&registry, "id = ?", registryID).Error; err != nil {
 		response.RegistryError = "registry_not_found"
 		return
 	}
-	if !deploymentRegistryUsableInProject(h.dbFor(ctx), user, registry, target.ProjectID) {
+	if !deploymentRegistryUsableInProject(h.host.DBFor(ctx), user, registry, target.ProjectID) {
 		response.RegistryError = "registry_forbidden"
 		return
 	}
 	repository = repositoryWithoutRegistryHost(registry, repository)
-	credential := h.registryCredentialInputForProject(ctx.Request.Context(), user, registry, target.ProjectID)
+	credential := h.host.RegistryCredentialInputForProject(ctx.Request.Context(), user, registry, target.ProjectID)
 	egressUser := user
 	if regScope := strings.ToLower(strings.TrimSpace(registry.Scope)); regScope == "" || regScope == "global" {
 		egressUser = model.User{ID: user.ID, Role: authz.PlatformRoleAdmin}
 	}
-	result, err := registryprovider.ListTags(ctx.Request.Context(), registry.Provider, registry.Endpoint, repository, releaseImageCandidateLimit, h.egressPolicyForUser(egressUser, ctx.Request.Context()), credential)
+	result, err := registryprovider.ListTags(ctx.Request.Context(), registry.Provider, registry.Endpoint, repository, releaseImageCandidateLimit, h.host.EgressPolicyForUser(egressUser, ctx.Request.Context()), credential)
 	if err != nil {
 		response.RegistryError = "registry_unavailable"
 		return
@@ -128,7 +128,7 @@ func (h *Handlers) appendRegistryReleaseImageCandidates(ctx *gin.Context, user m
 
 func (h *Handlers) appendBuildRunReleaseImageCandidates(target model.DeploymentTarget, response *releaseImageCandidatesOutput, seen map[string]bool, ctx context.Context) {
 	var runs []model.BuildRun
-	if err := h.dbWithContext(ctx).
+	if err := h.host.DBWithContext(ctx).
 		Where("project_id = ? and application_id = ? and deployment_target_id = ? and status = ?", target.ProjectID, target.ApplicationID, target.ID, "succeeded").
 		Order("finished_at desc nulls last, created_at desc").
 		Limit(releaseImageCandidateLimit).

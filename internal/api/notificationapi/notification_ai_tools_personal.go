@@ -387,7 +387,7 @@ func (h *Handler) aiPreviewOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 	if err != nil {
 		return nil, err
 	}
-	if err := validateNotificationChannel(tc.Context(), draft, h.secrets()); err != nil {
+	if err := validateNotificationChannel(tc.Context(), draft, h.host.Secrets()); err != nil {
 		return nil, aitool.BadRequest("notification.channel_invalid", err.Error())
 	}
 
@@ -440,7 +440,7 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 	if err != nil {
 		return notificationChannelResponse{}, err
 	}
-	if err := validateNotificationChannel(tc.Context(), draft, h.secrets()); err != nil {
+	if err := validateNotificationChannel(tc.Context(), draft, h.host.Secrets()); err != nil {
 		return notificationChannelResponse{}, aitool.BadRequest("notification.channel_invalid", err.Error())
 	}
 
@@ -458,7 +458,7 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 			if count >= personalNotificationChannelLimit {
 				return errPersonalNotificationChannelLimit
 			}
-			secretRefs, _, storeErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), draft.ID, user.ID, "", toSet, nil)
+			secretRefs, _, storeErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.host.Secrets(), draft.ID, user.ID, "", toSet, nil)
 			if storeErr != nil {
 				return storeErr
 			}
@@ -480,7 +480,7 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 		if txErr != nil {
 			return notificationChannelResponse{}, aitool.NewError(http.StatusInternalServerError, "notification.channel_save_failed", txErr.Error())
 		}
-		h.auditWithContext(user.ID, "notification.personal_channel.create", draft.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.personal_channel.create", draft.ID, true, "", tc.Context())
 		return notificationChannelResponseFor(draft), nil
 	}
 
@@ -489,7 +489,7 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 		if err := personalNotificationChannels(tx, user.ID).Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRow, "id = ?", existing.ID).Error; err != nil {
 			return err
 		}
-		secretRefs, _, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
+		secretRefs, _, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.host.Secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
 		if sErr != nil {
 			return sErr
 		}
@@ -508,7 +508,7 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 	if txErr != nil {
 		return notificationChannelResponse{}, aitool.NewError(http.StatusInternalServerError, "notification.channel_save_failed", txErr.Error())
 	}
-	h.auditWithContext(user.ID, "notification.personal_channel.update", draft.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.update", draft.ID, true, "", tc.Context())
 	return notificationChannelResponseFor(draft), nil
 }
 
@@ -563,7 +563,7 @@ func (h *Handler) aiExecuteOpsDeleteMyNotificationChannel(tc *aitool.ToolContext
 				continue
 			}
 			resource := "notification_channel:" + channel.ID + ":" + key
-			if err := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); err != nil {
+			if err := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); err != nil {
 				return err
 			}
 		}
@@ -576,7 +576,7 @@ func (h *Handler) aiExecuteOpsDeleteMyNotificationChannel(tc *aitool.ToolContext
 		return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_delete_failed", txErr.Error())
 	}
 
-	h.auditWithContext(user.ID, "notification.personal_channel.delete", channelID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_channel.delete", channelID, true, "", tc.Context())
 	return map[string]any{
 		"id":      channelID,
 		"deleted": true,
@@ -673,7 +673,7 @@ func (h *Handler) aiOpsConfigureMyNotificationPreferences(tc *aitool.ToolContext
 		return userNotificationPreferenceResponse{}, aitool.NewError(http.StatusInternalServerError, "notification.preference_save_failed", err.Error())
 	}
 
-	h.auditWithContext(user.ID, "notification.preference.update", user.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.preference.update", user.ID, true, "", tc.Context())
 	return myNotificationPreferenceResponse(saved), nil
 }
 
@@ -771,7 +771,7 @@ func (h *Handler) aiExecuteOpsTestOrRetryMyNotification(tc *aitool.ToolContext, 
 			channel = resolved
 		}
 
-		if !h.allowPersonalNotificationTest(tc.Gin, user.ID) {
+		if !h.host.AllowPersonalNotificationTest(tc.Gin, user.ID) {
 			return nil, tc.AbortedError("notification.test_rate_limited", "personal notification test rate limit exceeded")
 		}
 		adapter, err := notification.DefaultRegistry().Adapter(channel.AdapterKind)
@@ -779,11 +779,11 @@ func (h *Handler) aiExecuteOpsTestOrRetryMyNotification(tc *aitool.ToolContext, 
 			return nil, aitool.BadRequest("notification.adapter_invalid", err.Error())
 		}
 		testCtx := notification.WithEgressPolicy(tc.Context(), notification.EgressPolicyForScope("user"))
-		if err := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.secrets()); err != nil {
-			h.auditWithContext(user.ID, "notification.personal_channel.test", channel.ID, false, "notification.channel_test_failed", tc.Context())
+		if err := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.host.Secrets()); err != nil {
+			h.host.AuditWithContext(user.ID, "notification.personal_channel.test", channel.ID, false, "notification.channel_test_failed", tc.Context())
 			return nil, aitool.NewError(http.StatusBadGateway, "notification.channel_test_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.personal_channel.test", channel.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.personal_channel.test", channel.ID, true, "", tc.Context())
 		return map[string]any{
 			"mode":      "test",
 			"channelId": channel.ID,
@@ -813,7 +813,7 @@ func (h *Handler) aiExecuteOpsTestOrRetryMyNotification(tc *aitool.ToolContext, 
 	}
 	items := []model.NotificationDelivery{retried}
 	h.enrichPersonalNotificationDeliveries(items, user, tc.Context())
-	h.auditWithContext(user.ID, "notification.personal_delivery.retry", retried.ID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.personal_delivery.retry", retried.ID, true, "", tc.Context())
 
 	return map[string]any{
 		"mode":       "retry",

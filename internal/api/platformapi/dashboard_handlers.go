@@ -17,17 +17,17 @@ import (
 
 func (h *Handlers) GetDashboard(ctx *gin.Context) {
 	transportapi.MarkLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
 	platformAdmin := authz.IsPlatformAdmin(user.Role)
 	if platformAdmin {
-		if _, err := h.ensurePlatformSystemProject(user, ctx.Request.Context()); err != nil {
+		if _, err := h.host.EnsurePlatformSystemProject(user, ctx.Request.Context()); err != nil {
 			writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
 			return
 		}
@@ -35,14 +35,14 @@ func (h *Handlers) GetDashboard(ctx *gin.Context) {
 	allProjects := visibility == projectservice.ListVisibilityAll
 	projectIDs := []string{}
 	if !allProjects {
-		projectIDs = h.projectIDsForUser(ctx.Request.Context(), user.ID)
+		projectIDs = h.host.ProjectIDsForUser(ctx.Request.Context(), user.ID)
 	}
 	scope := dashboardservice.Scope{
 		UserID:            user.ID,
 		AllProjects:       allProjects,
 		VisibleProjectIDs: projectIDs,
 	}
-	service := dashboardservice.NewService(h.dbFor(ctx))
+	service := dashboardservice.NewService(h.host.DBFor(ctx))
 	overview, err := service.Overview(ctx.Request.Context(), scope)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
@@ -61,7 +61,7 @@ func (h *Handlers) GetDashboard(ctx *gin.Context) {
 
 func (h *Handlers) observeDashboardReadiness(ctx context.Context, user model.User, clusters []model.RuntimeCluster, registries []model.ArtifactRegistry) dashboardservice.Readiness {
 	observedAt := time.Now().UTC()
-	h.observeRuntimeClusters(ctx, clusters)
+	h.host.ObserveRuntimeClusters(ctx, clusters)
 	clusterAvailable := 0
 	for _, cluster := range clusters {
 		if cluster.Status == observation.StatusReady {

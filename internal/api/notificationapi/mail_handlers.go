@@ -38,10 +38,10 @@ type PlatformMailSettingsResponse struct {
 }
 
 func (h *Handler) GetPlatformMailSettings(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
-	settings, err := platformmail.Get(ctx.Request.Context(), h.dbFor(ctx))
+	settings, err := platformmail.Get(ctx.Request.Context(), h.host.DBFor(ctx))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "mail.settings_load_failed", err.Error())
 		return
@@ -50,10 +50,10 @@ func (h *Handler) GetPlatformMailSettings(ctx *gin.Context) {
 }
 
 func (h *Handler) UpdatePlatformMailSettings(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -61,7 +61,7 @@ func (h *Handler) UpdatePlatformMailSettings(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	existing, err := platformmail.Get(ctx.Request.Context(), h.dbFor(ctx))
+	existing, err := platformmail.Get(ctx.Request.Context(), h.host.DBFor(ctx))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "mail.settings_load_failed", err.Error())
 		return
@@ -72,7 +72,7 @@ func (h *Handler) UpdatePlatformMailSettings(ctx *gin.Context) {
 		return
 	}
 	if password != "" {
-		settings.PasswordRef = h.secrets().StoreContext(
+		settings.PasswordRef = h.host.Secrets().StoreContext(
 			ctx.Request.Context(),
 			password,
 			user.ID,
@@ -83,20 +83,20 @@ func (h *Handler) UpdatePlatformMailSettings(ctx *gin.Context) {
 			return
 		}
 	}
-	settings, err = platformmail.Save(ctx.Request.Context(), h.dbFor(ctx), settings)
+	settings, err = platformmail.Save(ctx.Request.Context(), h.host.DBFor(ctx), settings)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "mail.settings_update_failed", err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "mail.settings.update", settings.ID, true, "mail settings updated", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "mail.settings.update", settings.ID, true, "mail settings updated", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, PlatformMailSettingsResponseFor(settings))
 }
 
 func (h *Handler) TestPlatformMailSettings(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -104,7 +104,7 @@ func (h *Handler) TestPlatformMailSettings(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	recipient, err := h.normalizedRegistrationEmail(input.Recipient)
+	recipient, err := h.host.NormalizeRegistrationEmail(input.Recipient)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusBadRequest, "mail.recipient_invalid", err.Error())
 		return
@@ -116,13 +116,13 @@ func (h *Handler) TestPlatformMailSettings(ctx *gin.Context) {
 			Body:    "This test email confirms that the Luna DevOps platform mail service is configured correctly.",
 		}
 	}
-	_, err = platformmail.Send(ctx.Request.Context(), h.dbFor(ctx), h.secrets(), recipient, message)
+	_, err = platformmail.Send(ctx.Request.Context(), h.host.DBFor(ctx), h.host.Secrets(), recipient, message)
 	if err != nil {
-		h.auditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, false, err.Error(), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, false, err.Error(), ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusBadGateway, "mail.test_failed", err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "mail.settings.test", platformmail.SettingsID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 

@@ -107,7 +107,7 @@ func (h *Handler) GetAITaskStatusInternal(ctx *gin.Context) {
 	}
 
 	var binding aiRunTaskBinding
-	result := h.dbFor(ctx).Raw(`
+	result := h.host.DBFor(ctx).Raw(`
 		SELECT r.owner_user_id,
 		       COALESCE(r.actor_session_id, '') AS actor_session_id,
 		       r.status AS run_status,
@@ -144,7 +144,7 @@ func (h *Handler) GetAITaskStatusInternal(ctx *gin.Context) {
 	var resolvedProjectID string
 	if binding.ConversationProjectID != "" {
 		var convProject model.Project
-		if err := h.dbFor(ctx).First(&convProject, "id = ? AND deleted_at IS NULL", binding.ConversationProjectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&convProject, "id = ? AND deleted_at IS NULL", binding.ConversationProjectID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				writeErrorCode(ctx, http.StatusForbidden, "ai.project_scope_mismatch", "AI conversation project scope is no longer available")
 				return
@@ -185,13 +185,13 @@ func (h *Handler) resolveAITaskStatusInternal(ctx *gin.Context, projectID, taskT
 	switch taskType {
 	case "build_run":
 		var run model.BuildRun
-		if err := h.dbFor(ctx).First(&run, "id = ? AND project_id = ?", taskID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&run, "id = ? AND project_id = ?", taskID, projectID).Error; err != nil {
 			return aiTaskStatusInternal{}, normalizeAIProgressDBError(err)
 		}
 		return buildRunTaskStatusInternal(run), nil
 	case "release":
 		var release model.Release
-		if err := h.dbFor(ctx).First(&release, "id = ? AND project_id = ?", taskID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&release, "id = ? AND project_id = ?", taskID, projectID).Error; err != nil {
 			return aiTaskStatusInternal{}, normalizeAIProgressDBError(err)
 		}
 		return releaseTaskStatusInternal(release), nil
@@ -360,35 +360,35 @@ func (h *Handler) resolveAIProgress(ctx *gin.Context, projectID string) (aiProgr
 	switch operationType {
 	case "build_run":
 		var run model.BuildRun
-		if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
 			return aiProgressSnapshot{}, normalizeAIProgressDBError(err)
 		}
 		return buildRunProgress(run), nil
 	case "release":
 		var release model.Release
-		if err := h.dbFor(ctx).First(&release, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&release, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
 			return aiProgressSnapshot{}, normalizeAIProgressDBError(err)
 		}
 		return releaseProgress(release), nil
 	case "hook_run":
 		var run model.HookRun
-		if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
 			return aiProgressSnapshot{}, normalizeAIProgressDBError(err)
 		}
 		return hookRunProgress(run), nil
 	case "app_template_installation":
 		var installation model.AppTemplateInstallation
-		if err := h.dbFor(ctx).First(&installation, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&installation, "id = ? and project_id = ?", operationID, projectID).Error; err != nil {
 			return aiProgressSnapshot{}, normalizeAIProgressDBError(err)
 		}
 		var components []model.AppTemplateInstallationComponent
-		if err := h.dbFor(ctx).Where("installation_id = ? and project_id = ?", installation.ID, projectID).Find(&components).Error; err != nil {
+		if err := h.host.DBFor(ctx).Where("installation_id = ? and project_id = ?", installation.ID, projectID).Find(&components).Error; err != nil {
 			return aiProgressSnapshot{}, err
 		}
 		releaseIDs := appTemplateInstallationReleaseIDs(installation, components)
 		if len(releaseIDs) > 0 {
 			var releases []model.Release
-			if err := h.dbFor(ctx).Where("id in ? and project_id = ?", releaseIDs, projectID).Find(&releases).Error; err != nil {
+			if err := h.host.DBFor(ctx).Where("id in ? and project_id = ?", releaseIDs, projectID).Find(&releases).Error; err != nil {
 				return aiProgressSnapshot{}, err
 			}
 			if len(releases) != len(releaseIDs) {

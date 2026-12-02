@@ -107,7 +107,7 @@ type appTemplateResponse struct {
 }
 
 func (h *Handlers) ListAppTemplates(ctx *gin.Context) {
-	templates, err := appstore.CatalogWithPlatform(ctx.Request.Context(), h.dbFor(ctx))
+	templates, err := appstore.CatalogWithPlatform(ctx.Request.Context(), h.host.DBFor(ctx))
 	if err != nil {
 		writeTemplateCatalogUnavailable(ctx, err)
 		return
@@ -139,7 +139,7 @@ func templateMatchesQuery(template appstore.Template, query string) bool {
 }
 
 func (h *Handlers) GetAppTemplate(ctx *gin.Context) {
-	template, found, err := appstore.FindWithPlatform(ctx.Request.Context(), h.dbFor(ctx), ctx.Param("templateId"))
+	template, found, err := appstore.FindWithPlatform(ctx.Request.Context(), h.host.DBFor(ctx), ctx.Param("templateId"))
 	if err != nil {
 		writeTemplateCatalogUnavailable(ctx, err)
 		return
@@ -210,15 +210,15 @@ func appTemplateDetailFrom(template appstore.Template) appTemplateResponse {
 }
 
 func (h *Handlers) InstallAppTemplate(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionProjectWrite)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionProjectWrite)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) || !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) || !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 
-	template, found, err := appstore.FindWithPlatform(ctx.Request.Context(), h.dbFor(ctx), ctx.Param("templateId"))
+	template, found, err := appstore.FindWithPlatform(ctx.Request.Context(), h.host.DBFor(ctx), ctx.Param("templateId"))
 	if err != nil {
 		writeTemplateCatalogUnavailable(ctx, err)
 		return
@@ -238,7 +238,7 @@ func (h *Handlers) InstallAppTemplate(ctx *gin.Context) {
 	}
 
 	mountChanges := make([]deploymentVolumeMountChanges, len(plan.Components))
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		for index := range plan.Components {
 			component := &plan.Components[index]
 			if err := createApplicationRecord(tx, &component.Application); err != nil {
@@ -296,40 +296,40 @@ func (h *Handlers) InstallAppTemplate(ctx *gin.Context) {
 		return nil
 	}); err != nil {
 		for _, changes := range mountChanges {
-			h.auditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, changes, err)
+			h.host.AuditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, changes, err)
 		}
-		h.auditWithContext(user.ID, "app_template.install", plan.Installation.ID, false, appTemplateInstallErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "app_template.install", plan.Installation.ID, false, appTemplateInstallErrorCode(err), ctx.Request.Context())
 		h.writeTemplateInstallError(ctx, err)
 		return
 	}
 
 	for _, entry := range plan.SecretValues {
-		h.auditWithContext(user.ID, "secret.write", entry.ID, true, entry.Resource, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "secret.write", entry.ID, true, entry.Resource, ctx.Request.Context())
 	}
 	for _, binding := range plan.ServiceBindings {
-		h.auditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, ctx.Request.Context())
 	}
 	for index, component := range plan.Components {
-		h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, component.DeploymentTarget, mountChanges[index])
+		h.host.AuditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, component.DeploymentTarget, mountChanges[index])
 	}
-	h.auditWithContext(user.ID, "app_template.install", plan.Installation.ID, true, template.ID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "app_template.install", plan.Installation.ID, true, template.ID, ctx.Request.Context())
 
 	for _, component := range plan.Components {
-		if component.Release == nil || h.enqueueDeployRun(ctx.Request.Context(), *component.Release) {
+		if component.Release == nil || h.host.EnqueueDeployRun(ctx.Request.Context(), *component.Release) {
 			continue
 		}
-		if err := markTemplateReleaseDispatchFailed(h.dbFor(ctx), component.Release); err != nil {
+		if err := markTemplateReleaseDispatchFailed(h.host.DBFor(ctx), component.Release); err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return
 		}
-		h.auditWithContext(user.ID, "app_template.deploy_enqueue", plan.Installation.ID, false, model.ReleaseFailureDispatchFailed, ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "app_template.deploy_enqueue", plan.Installation.ID, false, model.ReleaseFailureDispatchFailed, ctx.Request.Context())
 	}
 
 	targets := make([]model.DeploymentTarget, 0, len(plan.Components))
 	for _, component := range plan.Components {
 		targets = append(targets, component.DeploymentTarget)
 	}
-	mountsByTarget, err := h.deploymentTargetVolumeMountsByTarget(ctx.Request.Context(), targets)
+	mountsByTarget, err := h.host.DeploymentTargetVolumeMountsByTarget(ctx.Request.Context(), targets)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
@@ -465,7 +465,7 @@ func (h *Handlers) buildTemplateInstallPlan(ctx *gin.Context, user model.User, p
 	if clusterID == "" {
 		clusterID = h.defaultRuntimeClusterID(ctx.Request.Context())
 	}
-	if _, ok := h.runtimeClusterForProjectUse(ctx, user, project.ID, clusterID); !ok {
+	if _, ok := h.host.RuntimeClusterForProjectUse(ctx, user, project.ID, clusterID); !ok {
 		return templateInstallPlan{}, false
 	}
 	namespace := h.host.RuntimeProjectNamespace(project)
@@ -725,7 +725,7 @@ func (h *Handlers) templateProjectVolume(ctx *gin.Context, projectID, clusterID,
 		return nil, false
 	}
 	var projectVolume model.ProjectVolume
-	if err := h.dbFor(ctx).First(&projectVolume, "id = ? and project_id = ?", projectVolumeID, projectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&projectVolume, "id = ? and project_id = ?", projectVolumeID, projectID).Error; err != nil {
 		writeErrorCode(ctx, http.StatusBadRequest, "project_volume.not_found", "项目数据卷不存在")
 		return nil, false
 	}
@@ -849,7 +849,7 @@ func (h *Handlers) templateSecretFiles(ctx *gin.Context, userID string, secretRe
 }
 
 func (h *Handlers) defaultRuntimeClusterID(ctx context.Context) string {
-	cluster, err := runtimecluster.ResolveForTarget(h.dbWithContext(ctx), "")
+	cluster, err := runtimecluster.ResolveForTarget(h.host.DBWithContext(ctx), "")
 	if err != nil {
 		return ""
 	}

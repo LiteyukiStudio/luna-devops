@@ -10,7 +10,7 @@ import (
 
 func (h *Handlers) findReleaseByIdempotency(ctx *gin.Context, userID, projectID, key, requestHash string) (model.Release, bool, bool) {
 	var release model.Release
-	err := h.dbFor(ctx).First(&release, "created_by = ? and idempotency_key = ?", userID, key).Error
+	err := h.host.DBFor(ctx).First(&release, "created_by = ? and idempotency_key = ?", userID, key).Error
 	if err == gorm.ErrRecordNotFound {
 		return model.Release{}, false, true
 	}

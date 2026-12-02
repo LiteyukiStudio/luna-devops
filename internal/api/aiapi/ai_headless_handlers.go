@@ -83,7 +83,7 @@ func (h *Handler) ExecuteHeadlessAIToolInternal(ctx *gin.Context) {
 	}
 
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", actorUserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", actorUserID, false).Error; err != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return
 	}
@@ -118,7 +118,7 @@ func (h *Handler) ExecuteHeadlessAIToolInternal(ctx *gin.Context) {
 	h.host.SetCurrentUser(ctx, user)
 	tc := aitool.NewToolContext(
 		ctx,
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		user,
 		actorSessionID,
 		"headless",
@@ -157,7 +157,7 @@ func (h *Handler) runHeadlessInferenceForUser(
 		return nil, false
 	}
 	var liveUser model.User
-	if user.Disabled || h.dbFor(ctx).First(&liveUser, "id = ? and disabled = ?", user.ID, false).Error != nil {
+	if user.Disabled || h.host.DBFor(ctx).First(&liveUser, "id = ? and disabled = ?", user.ID, false).Error != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return nil, false
 	}
@@ -165,7 +165,7 @@ func (h *Handler) runHeadlessInferenceForUser(
 		writeAIProxyError(ctx, http.StatusForbidden, "ai.user_not_allowed", "AI assistant is restricted to platform administrators")
 		return nil, false
 	}
-	if err := (billing.Service{DB: h.dbFor(ctx)}).EnsureAIAvailableBalance(ctx.Request.Context(), liveUser.ID); err != nil {
+	if err := (billing.Service{DB: h.host.DBFor(ctx)}).EnsureAIAvailableBalance(ctx.Request.Context(), liveUser.ID); err != nil {
 		if errors.Is(err, billing.ErrAIWalletBalanceInsufficient) {
 			writeAIProxyError(ctx, http.StatusUnprocessableEntity, "ai.wallet_balance_insufficient", "Personal wallet balance is insufficient for AI inference")
 			return nil, false

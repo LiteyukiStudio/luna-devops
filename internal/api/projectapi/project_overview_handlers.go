@@ -45,13 +45,13 @@ func (h *Handler) GetProjectOverview(ctx *gin.Context) {
 		return
 	}
 	transportapi.MarkLiveObservationResponse(ctx)
-	response, err := projectOverviewCounts(h.dbFor(ctx), project.ID, time.Now().UTC())
+	response, err := projectOverviewCounts(h.host.DBFor(ctx), project.ID, time.Now().UTC())
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
 	var routes []model.GatewayRoute
-	if err := h.dbFor(ctx).
+	if err := h.host.DBFor(ctx).
 		Where("project_id = ? and enabled = ? and delete_status not in ?", project.ID, true, projectOverviewExcludedRouteDeleteStatuses).
 		Order("created_at asc, id asc").
 		Find(&routes).Error; err != nil {

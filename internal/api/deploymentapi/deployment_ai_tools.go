@@ -50,7 +50,7 @@ func (h *Handler) aiDB(tc *aitool.ToolContext) *gorm.DB {
 	if tc != nil && tc.DB != nil {
 		return tc.DB
 	}
-	return h.dbWithContext(tc.Context())
+	return h.host.DBWithContext(tc.Context())
 }
 
 // newScratchGin creates an isolated child *gin.Context + *httptest.ResponseRecorder
@@ -132,7 +132,7 @@ func (h *Handler) authorizeAIProject(tc *aitool.ToolContext, projectRef string, 
 
 func (h *Handler) ensureAIProjectCanMutate(tc *aitool.ToolContext, project model.Project) error {
 	scratchCtx, rec := newScratchGin(tc)
-	if !h.ensureProjectCanMutate(scratchCtx, project) {
+	if !h.host.EnsureProjectCanMutate(scratchCtx, project) {
 		return toolErrorFromRecorder(rec, http.StatusConflict, "project.delete_in_progress", "project cannot be mutated while deletion is in progress")
 	}
 	return nil
@@ -147,7 +147,7 @@ func ensureAIApplicationCanMutate(app model.Application) error {
 
 func (h *Handler) ensureAIDeploymentTargetCanMutate(tc *aitool.ToolContext, target model.DeploymentTarget) error {
 	scratchCtx, rec := newScratchGin(tc)
-	if !h.ensureDeploymentTargetCanMutate(scratchCtx, target) {
+	if !h.host.EnsureDeploymentTargetCanMutate(scratchCtx, target) {
 		return toolErrorFromRecorder(rec, http.StatusConflict, "deployment_target.delete_in_progress", "deployment target cannot be mutated while deletion is in progress")
 	}
 	return nil
@@ -155,7 +155,7 @@ func (h *Handler) ensureAIDeploymentTargetCanMutate(tc *aitool.ToolContext, targ
 
 func (h *Handler) ensureAIBillingAllowsDeployChange(tc *aitool.ToolContext, projectID string) error {
 	scratchCtx, rec := newScratchGin(tc)
-	if !h.ensureBillingAllowsDeployChange(scratchCtx, projectID) {
+	if !h.host.EnsureBillingAllowsDeployChange(scratchCtx, projectID) {
 		return toolErrorFromRecorder(rec, http.StatusPaymentRequired, "billing.insufficient_balance", "billing policy prevents deployment changes")
 	}
 	return nil
@@ -203,7 +203,7 @@ func (h *Handler) resolveRuntimeClusterForProject(tc *aitool.ToolContext, user m
 			return model.RuntimeCluster{}, aitool.NewError(http.StatusInternalServerError, "database.query_failed", err.Error())
 		}
 		scratchCtx, rec := newScratchGin(tc)
-		validated, ok := h.runtimeClusterForProjectUse(scratchCtx, user, projectID, defaultCluster.ID)
+		validated, ok := h.host.RuntimeClusterForProjectUse(scratchCtx, user, projectID, defaultCluster.ID)
 		if !ok {
 			return model.RuntimeCluster{}, toolErrorFromRecorder(rec, http.StatusBadRequest, "runtime_cluster.unavailable", "default runtime cluster is unavailable for this project")
 		}
@@ -211,7 +211,7 @@ func (h *Handler) resolveRuntimeClusterForProject(tc *aitool.ToolContext, user m
 	}
 
 	var candidates []model.RuntimeCluster
-	visQuery := h.applyScopedResourceVisibilityForProject(
+	visQuery := h.host.ApplyScopedResourceVisibilityForProject(
 		runtimecluster.ActiveScope(db.Model(&model.RuntimeCluster{})),
 		scopedResourceRuntimeCluster,
 		user,
@@ -236,7 +236,7 @@ func (h *Handler) resolveRuntimeClusterForProject(tc *aitool.ToolContext, user m
 		return model.RuntimeCluster{}, aitool.Forbidden("runtime_cluster.project_not_bound", "runtime cluster is not authorized for this project")
 	}
 	scratchCtx, rec := newScratchGin(tc)
-	validated, ok := h.runtimeClusterForProjectUse(scratchCtx, user, projectID, matched.ID)
+	validated, ok := h.host.RuntimeClusterForProjectUse(scratchCtx, user, projectID, matched.ID)
 	if !ok {
 		return model.RuntimeCluster{}, toolErrorFromRecorder(rec, http.StatusBadRequest, "runtime_cluster.unavailable", "runtime cluster cannot be used by this project")
 	}
@@ -281,7 +281,7 @@ func (h *Handler) resolveArtifactRegistryForProject(tc *aitool.ToolContext, user
 		return model.ArtifactRegistry{}, aitool.BadRequest("deployment_target.target_registry_required", "targetRegistry is required")
 	}
 	var registries []model.ArtifactRegistry
-	visQuery := h.applyScopedResourceVisibilityForProject(
+	visQuery := h.host.ApplyScopedResourceVisibilityForProject(
 		db.Model(&model.ArtifactRegistry{}).Where("deleted_at IS NULL"),
 		scopedResourceArtifactRegistry,
 		user,
@@ -353,7 +353,7 @@ func (h *Handler) resolveBuildVariableSetForProject(tc *aitool.ToolContext, user
 		return model.BuildVariableSet{}, aitool.BadRequest("build_variable_set.required", "variable set identifier is required")
 	}
 	var sets []model.BuildVariableSet
-	visQuery := h.applyScopedResourceVisibilityForProject(
+	visQuery := h.host.ApplyScopedResourceVisibilityForProject(
 		db.Model(&model.BuildVariableSet{}).Where("deleted_at IS NULL"),
 		scopedResourceBuildVariableSet,
 		user,

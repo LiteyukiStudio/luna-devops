@@ -421,7 +421,7 @@ func (h *Handler) executeDeliveryScaleTarget(tc *aitool.ToolContext, in delivery
 		}
 		var scaleErr *deploymentTargetScaleError
 		if errors.As(txErr, &scaleErr) {
-			h.auditWithContext(user.ID, "deployment_target.scale", target.ID, false, scaleErr.Error(), ctx)
+			h.host.AuditWithContext(user.ID, "deployment_target.scale", target.ID, false, scaleErr.Error(), ctx)
 			scratchCtx, rec := newScratchGin(tc)
 			writeDeploymentTargetScaleError(scratchCtx, scaleErr)
 			return deliveryScaleTargetOutput{}, toolErrorFromRecorder(rec, http.StatusBadGateway, "deployment_target.scale_failed", scaleErr.Error())
@@ -437,7 +437,7 @@ func (h *Handler) executeDeliveryScaleTarget(tc *aitool.ToolContext, in delivery
 			auditMsg = "scaled_to_positive"
 		}
 	}
-	h.auditWithContext(user.ID, "deployment_target.scale", target.ID, true, auditMsg, ctx)
+	h.host.AuditWithContext(user.ID, "deployment_target.scale", target.ID, true, auditMsg, ctx)
 
 	return deliveryScaleTargetOutput{
 		ID:                 target.ID,
@@ -762,7 +762,7 @@ func (h *Handler) executeDeliveryDeployTarget(tc *aitool.ToolContext, in deliver
 		return deliveryReleaseMutationOutput{}, aitool.NewError(http.StatusServiceUnavailable, "release.dispatch_unavailable", "deployment task queue is temporarily unavailable")
 	}
 
-	h.auditWithContext(user.ID, "release.create", release.ID, true, release.ImageRef, ctx)
+	h.host.AuditWithContext(user.ID, "release.create", release.ID, true, release.ImageRef, ctx)
 	return releaseMutationOutputFromModel(release, target.Stage), nil
 }
 
@@ -1052,7 +1052,7 @@ func (h *Handler) executeDeliveryRollbackTarget(tc *aitool.ToolContext, in deliv
 		return deliveryReleaseMutationOutput{}, aitool.NewError(http.StatusServiceUnavailable, "release.dispatch_unavailable", "deployment task queue is temporarily unavailable")
 	}
 
-	h.auditWithContext(user.ID, "release.rollback", release.ID, true, lock.ResolvedToReleaseID, ctx)
+	h.host.AuditWithContext(user.ID, "release.rollback", release.ID, true, lock.ResolvedToReleaseID, ctx)
 	return releaseMutationOutputFromModel(release, target.Stage), nil
 }
 
@@ -1137,14 +1137,14 @@ func (h *Handler) executeDeliveryRestartTarget(tc *aitool.ToolContext, in delive
 	reqCtx, cancel := context.WithTimeout(tc.Context(), 10*time.Second)
 	defer cancel()
 	if rErr := client.RestartDeployment(reqCtx, namespace, resourceName); rErr != nil {
-		h.auditWithContext(user.ID, "deployment_target.restart", target.ID, false, rErr.Error(), tc.Context())
+		h.host.AuditWithContext(user.ID, "deployment_target.restart", target.ID, false, rErr.Error(), tc.Context())
 		if apierrors.IsNotFound(rErr) {
 			return deliveryRestartTargetOutput{}, notDeployedRestartError()
 		}
 		return deliveryRestartTargetOutput{}, aitool.NewError(http.StatusBadGateway, "deployment_target.restart_failed", "failed to restart Kubernetes workload")
 	}
 	now := time.Now().UTC()
-	h.auditWithContext(user.ID, "deployment_target.restart", target.ID, true, resourceName, tc.Context())
+	h.host.AuditWithContext(user.ID, "deployment_target.restart", target.ID, true, resourceName, tc.Context())
 	return deliveryRestartTargetOutput{
 		ID:                 target.ID,
 		DeploymentTargetID: target.ID,
@@ -1247,7 +1247,7 @@ func (h *Handler) executeDeliveryCancelRelease(tc *aitool.ToolContext, in delive
 		return deliveryCancelReleaseOutput{}, aitool.NewError(http.StatusInternalServerError, "release.cancel_failed", txErr.Error())
 	}
 	if canceled {
-		h.auditWithContext(user.ID, "release.cancel", release.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "release.cancel", release.ID, true, "", tc.Context())
 	}
 	return deliveryCancelReleaseOutput{
 		ID:                 release.ID,

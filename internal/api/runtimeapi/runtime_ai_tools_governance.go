@@ -269,9 +269,9 @@ func (h *Handler) observeClusterNetworkPoliciesFiltered(ctx context.Context, clu
 	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if strings.TrimSpace(filterProjectID) == "" {
-		return observeWorkloadNetworkPolicies(probeCtx, h.dbWithContext(probeCtx), cluster, client)
+		return observeWorkloadNetworkPolicies(probeCtx, h.host.DBWithContext(probeCtx), cluster, client)
 	}
-	return observeWorkloadNetworkPoliciesForProject(probeCtx, h.dbWithContext(probeCtx), cluster, client, strings.TrimSpace(filterProjectID))
+	return observeWorkloadNetworkPoliciesForProject(probeCtx, h.host.DBWithContext(probeCtx), cluster, client, strings.TrimSpace(filterProjectID))
 }
 
 func observeWorkloadNetworkPoliciesForProject(
@@ -330,7 +330,7 @@ func observeWorkloadNetworkPoliciesForProject(
 func (h *Handler) execInspectClusterGovernanceAI(tc *aitool.ToolContext, in aiInspectClusterGovernanceInput) (map[string]any, error) {
 	tc.SetNoStore()
 	user := tc.User
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 
 	effectiveProjectRef := ""
 	if in.Project != nil && strings.TrimSpace(*in.Project) != "" {
@@ -465,7 +465,7 @@ func (h *Handler) execInspectClusterGovernanceAI(tc *aitool.ToolContext, in aiIn
 		return attachMeta(aitool.PageEnvelope(items, page, pageSize, "createdAt", "desc", total)), nil
 
 	case "k8s_resources":
-		if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
+		if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
 			return nil, aitool.Forbidden("runtime_cluster.forbidden", "无权查看该集群资源")
 		}
 		if in.ResourceCategory == nil || !validRuntimeResourceCategory(strings.TrimSpace(*in.ResourceCategory)) {
@@ -534,7 +534,7 @@ func (h *Handler) execInspectClusterGovernanceAI(tc *aitool.ToolContext, in aiIn
 		return attachMeta(out), nil
 
 	case "k8s_resource_detail":
-		if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
+		if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
 			return nil, aitool.Forbidden("runtime_cluster.forbidden", "无权查看该集群资源")
 		}
 		if in.ResourceKind == nil || !validRuntimeResourceKind(strings.TrimSpace(*in.ResourceKind)) {
@@ -685,7 +685,7 @@ type preparedEgressExceptionSave struct {
 }
 
 func (h *Handler) prepareSaveEgressExceptionAI(tc *aitool.ToolContext, in aiSaveClusterEgressExceptionInput) (preparedEgressExceptionSave, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, err := h.resolveClusterForAI(tc, in.Cluster, "", false)
 	if err != nil {
 		return preparedEgressExceptionSave{}, err
@@ -970,7 +970,7 @@ func (h *Handler) execSaveClusterEgressExceptionAI(tc *aitool.ToolContext, in ai
 	if err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	sub, _ := newSubGin(tc)
 
 	if !prep.isUpdate {
@@ -1026,7 +1026,7 @@ func (h *Handler) execSaveClusterEgressExceptionAI(tc *aitool.ToolContext, in ai
 }
 
 func (h *Handler) previewDeleteClusterEgressExceptionAI(tc *aitool.ToolContext, in aiDeleteClusterEgressExceptionInput) (*aitool.PreviewResult, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, err := h.resolveClusterForAI(tc, in.Cluster, "", false)
 	if err != nil {
 		return nil, err
@@ -1057,7 +1057,7 @@ func (h *Handler) previewDeleteClusterEgressExceptionAI(tc *aitool.ToolContext, 
 }
 
 func (h *Handler) execDeleteClusterEgressExceptionAI(tc *aitool.ToolContext, in aiDeleteClusterEgressExceptionInput) (map[string]any, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, err := h.resolveClusterForAI(tc, in.Cluster, "", false)
 	if err != nil {
 		return nil, err
@@ -1106,7 +1106,7 @@ func (h *Handler) execDeleteClusterEgressExceptionAI(tc *aitool.ToolContext, in 
 }
 
 func (h *Handler) resolvePendingShareForClusterAI(tc *aitool.ToolContext, clusterRef, shareID string) (model.RuntimeCluster, model.NetworkServiceShare, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, err := h.resolveClusterForAI(tc, clusterRef, "", false)
 	if err != nil {
 		return model.RuntimeCluster{}, model.NetworkServiceShare{}, err
@@ -1143,7 +1143,7 @@ func (h *Handler) resolvePendingShareForClusterAI(tc *aitool.ToolContext, cluste
 }
 
 func (h *Handler) previewApproveClusterNetworkShareAI(tc *aitool.ToolContext, in aiApproveClusterNetworkShareInput) (*aitool.PreviewResult, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, share, err := h.resolvePendingShareForClusterAI(tc, in.Cluster, in.ShareID)
 	if err != nil {
 		return nil, err
@@ -1178,7 +1178,7 @@ func (h *Handler) previewApproveClusterNetworkShareAI(tc *aitool.ToolContext, in
 }
 
 func (h *Handler) execApproveClusterNetworkShareAI(tc *aitool.ToolContext, in aiApproveClusterNetworkShareInput) (map[string]any, error) {
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	cluster, share, err := h.resolvePendingShareForClusterAI(tc, in.Cluster, in.ShareID)
 	if err != nil {
 		return nil, err
@@ -1200,7 +1200,7 @@ func (h *Handler) execApproveClusterNetworkShareAI(tc *aitool.ToolContext, in ai
 	share.ApprovedAt = &now
 	share.ApprovedBy = tc.User.ID
 	share.UpdatedAt = now
-	h.auditWithContext(tc.User.ID, "runtime_cluster.network_share.approve", share.ID, true,
+	h.host.AuditWithContext(tc.User.ID, "runtime_cluster.network_share.approve", share.ID, true,
 		fmt.Sprintf("cluster=%s target=%s provider=%s consumer=%s", cluster.ID, share.DeploymentTargetID, share.ProviderProjectID, share.ConsumerProjectID), tc.Context())
 	h.host.EnqueueNetworkPolicyReconcile(tc.Context(), cluster.ID)
 
@@ -1306,7 +1306,7 @@ func (h *Handler) execDeleteClusterK8sResourceAI(tc *aitool.ToolContext, in aiDe
 	if delErr := client.DeleteManagedResource(reqCtx, resp.Kind, resp.Namespace, resp.Name); delErr != nil {
 		return nil, classifyClusterK8sResourceError(delErr)
 	}
-	h.auditWithContext(tc.User.ID, "runtime_cluster_resource.delete", cluster.ID, true,
+	h.host.AuditWithContext(tc.User.ID, "runtime_cluster_resource.delete", cluster.ID, true,
 		strings.Join([]string{resp.Kind, resp.Namespace, resp.Name}, "/"), tc.Context())
 
 	out := map[string]any{
@@ -1434,7 +1434,7 @@ func (h *Handler) execListSystemComponentsAI(tc *aitool.ToolContext, in aiListSy
 	if _, err := h.requireAIPlatformAdmin(tc); err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	query := db.Model(&model.SystemComponentInstallation{}).Order("component_id asc, runtime_cluster_id asc")
 
 	if in.ComponentID != nil && strings.TrimSpace(*in.ComponentID) != "" {
@@ -1559,7 +1559,7 @@ func (h *Handler) previewInstallSystemComponentAI(tc *aitool.ToolContext, in aiI
 	}
 	var existing model.SystemComponentInstallation
 	action := "install"
-	if err := h.dbWithContext(tc.Context()).
+	if err := h.host.DBWithContext(tc.Context()).
 		First(&existing, "component_id = ? AND runtime_cluster_id = ?", v.componentID, v.cluster.ID).Error; err == nil {
 		action = "update"
 	}
@@ -1587,7 +1587,7 @@ func (h *Handler) execInstallSystemComponentAI(tc *aitool.ToolContext, in aiInst
 	if !h.secrets.Available() {
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "system_component.secret_store_unavailable", "secret store is unavailable")
 	}
-	platformProject, pErr := h.ensurePlatformSystemProject(v.user, tc.Context())
+	platformProject, pErr := h.host.EnsurePlatformSystemProject(v.user, tc.Context())
 	if pErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "system_component.project_init_failed", pErr.Error())
 	}
@@ -1617,14 +1617,14 @@ func (h *Handler) execInstallSystemComponentAI(tc *aitool.ToolContext, in aiInst
 	}
 	// Reload installation ID in case OnConflict updated an existing row.
 	var persistedInst model.SystemComponentInstallation
-	if err := h.dbWithContext(tc.Context()).
+	if err := h.host.DBWithContext(tc.Context()).
 		First(&persistedInst, "component_id = ? AND runtime_cluster_id = ?", v.componentID, v.cluster.ID).Error; err == nil {
 		plan.Installation = persistedInst
 	}
 
-	if !h.enqueueDeployRun(tc.Context(), *plan.Release) {
+	if !h.host.EnqueueDeployRun(tc.Context(), *plan.Release) {
 		message := "平台组件部署任务投递失败"
-		db := h.dbWithContext(tc.Context())
+		db := h.host.DBWithContext(tc.Context())
 		_ = db.Model(&model.Release{}).
 			Where("id = ? AND status IN ?", plan.Release.ID, model.ReleaseActiveStatuses).
 			Updates(map[string]any{"status": "failed", "failure_code": model.ReleaseFailureDispatchFailed, "message": message}).Error
@@ -1634,7 +1634,7 @@ func (h *Handler) execInstallSystemComponentAI(tc *aitool.ToolContext, in aiInst
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "release.dispatch_failed", message)
 	}
 
-	h.auditWithContext(v.user.ID, "system_component.install", plan.Installation.ID, true, v.componentID, tc.Context())
+	h.host.AuditWithContext(v.user.ID, "system_component.install", plan.Installation.ID, true, v.componentID, tc.Context())
 	return map[string]any{
 		"id":                 plan.Installation.ID,
 		"installationId":     plan.Installation.ID,

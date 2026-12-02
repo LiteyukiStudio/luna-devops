@@ -67,7 +67,7 @@ func (h *Handler) validateAIConfigValues(values map[string]string) error {
 	if enabled, submitted := values["ai.web.proxy_enabled"]; submitted && configBool(enabled) {
 		pool := strings.TrimSpace(values["ai.web.proxy_pool"])
 		if pool == "" {
-			pool = h.configValues([]string{"ai.web.proxy_pool"})["ai.web.proxy_pool"]
+			pool = h.host.ConfigValues([]string{"ai.web.proxy_pool"})["ai.web.proxy_pool"]
 		}
 		if pool != "true" {
 			return fmt.Errorf("ai.web.proxy_pool is required when the proxy pool is enabled")
@@ -82,7 +82,7 @@ func (h *Handler) validateAIConfigValues(values map[string]string) error {
 		if !submitted {
 			// Only enforce presence when observability is being enabled in this submission.
 			if enabled, ok := values["ai.observability.enabled"]; ok && configBool(enabled) {
-				stored := strings.TrimSpace(h.configValues([]string{key})[key])
+				stored := strings.TrimSpace(h.host.ConfigValues([]string{key})[key])
 				if stored == "" {
 					return fmt.Errorf("%s is required when Agent observability is enabled", key)
 				}
@@ -91,7 +91,7 @@ func (h *Handler) validateAIConfigValues(values map[string]string) error {
 		}
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
-			if configBool(h.configValues([]string{"ai.observability.enabled"})["ai.observability.enabled"]) || configBool(values["ai.observability.enabled"]) {
+			if configBool(h.host.ConfigValues([]string{"ai.observability.enabled"})["ai.observability.enabled"]) || configBool(values["ai.observability.enabled"]) {
 				return fmt.Errorf("%s is required when Agent observability is enabled", key)
 			}
 			continue

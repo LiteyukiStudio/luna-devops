@@ -105,7 +105,7 @@ func (h *Handlers) observeRepositoryBinding(ctx context.Context, user model.User
 }
 
 func (h *Handlers) gitClientForObservation(user model.User, providerID, accountID, projectID string, ctx context.Context) (gitprovider.Client, bool) {
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	var account model.GitAccount
 	if err := db.First(&account, "id = ?", strings.TrimSpace(accountID)).Error; err != nil {
 		return gitprovider.Client{}, false

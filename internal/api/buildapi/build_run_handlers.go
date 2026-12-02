@@ -21,14 +21,14 @@ var errBuildRunNotCancelable = errors.New("build run is not cancelable")
 var errBuildQueueUnavailable = errors.New("构建任务队列未配置")
 
 func (h *Handlers) ListBuildRuns(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionBuildRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead); !ok {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{
 		"createdAt": "created_at", "status": "status", "sourceCommit": "source_commit",
 		"sourceBranch": "source_branch", "triggerType": "trigger_type", "createdBy": "created_by",
 	}, "createdAt")
-	query := h.dbFor(ctx).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Where("project_id = ?", ctx.Param("projectId"))
 	if applicationID := strings.TrimSpace(ctx.Query("applicationId")); applicationID != "" {
 		query = query.Where("application_id = ?", applicationID)
 	}
@@ -58,7 +58,7 @@ func (h *Handlers) ListBuildRuns(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	attachBuildRunAIDiagnoses(h.dbFor(ctx), ctx.Param("projectId"), runs)
+	attachBuildRunAIDiagnoses(h.host.DBFor(ctx), ctx.Param("projectId"), runs)
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, paginatedResponse(runs, total, pagination))
 }
@@ -75,7 +75,7 @@ func buildRunPageQuery(query *gorm.DB, pagination paginationParams) *gorm.DB {
 }
 
 func (h *Handlers) GetBuildRun(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionBuildRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead); !ok {
 		return
 	}
 	run, ok := h.findBuildRun(ctx)
@@ -83,7 +83,7 @@ func (h *Handlers) GetBuildRun(ctx *gin.Context) {
 		return
 	}
 	runs := []model.BuildRun{run}
-	attachBuildRunAIDiagnoses(h.dbFor(ctx), run.ProjectID, runs)
+	attachBuildRunAIDiagnoses(h.host.DBFor(ctx), run.ProjectID, runs)
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, runs[0])
 }
@@ -144,8 +144,8 @@ func buildRunTriggerAllowed(triggerType string) bool {
 }
 
 func (h *Handlers) TriggerBuildRun(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionBuildTrigger)
-	if !ok || !h.ensureProjectCanMutate(ctx, project) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildTrigger)
+	if !ok || !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	idempotencyKey, validKey := transport.DeliveryIdempotencyKey(ctx, "build.trigger")
@@ -168,7 +168,7 @@ func (h *Handlers) TriggerBuildRun(ctx *gin.Context) {
 			return
 		}
 	}
-	if !h.ensureBillingAllowsNewBuild(ctx, ctx.Param("projectId")) {
+	if !h.host.EnsureBillingAllowsNewBuild(ctx, ctx.Param("projectId")) {
 		return
 	}
 	run := h.buildRunFromInput(ctx.Param("projectId"), user, input)
@@ -181,8 +181,8 @@ func (h *Handlers) TriggerBuildRun(ctx *gin.Context) {
 }
 
 func (h *Handlers) RetryBuildRun(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionBuildTrigger)
-	if !ok || !h.ensureProjectCanMutate(ctx, project) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildTrigger)
+	if !ok || !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	idempotencyKey, validKey := transport.DeliveryIdempotencyKey(ctx, "build.retry")
@@ -208,7 +208,7 @@ func (h *Handlers) RetryBuildRun(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.ensureBillingAllowsNewBuild(ctx, previous.ProjectID) {
+	if !h.host.EnsureBillingAllowsNewBuild(ctx, previous.ProjectID) {
 		return
 	}
 	run := model.BuildRun{
@@ -254,7 +254,7 @@ func (h *Handlers) RetryBuildRun(ctx *gin.Context) {
 }
 
 func (h *Handlers) CancelBuildRun(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionBuildCancel)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildCancel)
 	if !ok {
 		return
 	}
@@ -269,7 +269,7 @@ func (h *Handlers) CancelBuildRun(ctx *gin.Context) {
 
 	finishedAt := time.Now()
 	var jobs []model.BuildJob
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedRun model.BuildRun
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRun, "id = ? and project_id = ?", run.ID, run.ProjectID).Error; err != nil {
 			return err
@@ -305,8 +305,8 @@ func (h *Handlers) CancelBuildRun(ctx *gin.Context) {
 		return
 	}
 
-	h.auditWithContext(user.ID, "build_run.cancel", run.ID, true, "", ctx.Request.Context())
-	if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ?", run.ID, run.ProjectID).Error; err != nil {
+	h.host.AuditWithContext(user.ID, "build_run.cancel", run.ID, true, "", ctx.Request.Context())
+	if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ?", run.ID, run.ProjectID).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -314,7 +314,7 @@ func (h *Handlers) CancelBuildRun(ctx *gin.Context) {
 }
 
 func (h *Handlers) DeleteBuildRun(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionBuildDelete)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildDelete)
 	if !ok {
 		return
 	}
@@ -326,7 +326,7 @@ func (h *Handlers) DeleteBuildRun(ctx *gin.Context) {
 		writeError(ctx, http.StatusConflict, "只有已结束的构建记录可以删除")
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var hookRuns []model.HookRun
 		if err := tx.Where("build_run_id = ? and project_id = ?", run.ID, run.ProjectID).Find(&hookRuns).Error; err != nil {
 			return err
@@ -354,7 +354,7 @@ func (h *Handlers) DeleteBuildRun(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "build_run.delete", run.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "build_run.delete", run.ID, true, "", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -392,7 +392,7 @@ func (h *Handlers) queueBuildRun(ctx context.Context, user model.User, run model
 		ProjectID:  run.ProjectID,
 		Status:     "queued",
 	}
-	if err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&run).Error; err != nil {
 			return err
 		}
@@ -424,13 +424,13 @@ func (h *Handlers) queueBuildRun(ctx context.Context, user model.User, run model
 
 func (h *Handlers) markBuildRunDispatchFailed(run model.BuildRun, job model.BuildJob, message string, ctx context.Context) {
 	finishedAt := time.Now()
-	_ = h.dbWithContext(ctx).Model(&model.BuildJob{}).Where("id = ? and project_id = ? and status in ?", job.ID, job.ProjectID, model.BuildActiveStatuses).Updates(map[string]any{
+	_ = h.host.DBWithContext(ctx).Model(&model.BuildJob{}).Where("id = ? and project_id = ? and status in ?", job.ID, job.ProjectID, model.BuildActiveStatuses).Updates(map[string]any{
 		"status":       "failed",
 		"failure_code": model.BuildFailureDispatchFailed,
 		"message":      message,
 		"finished_at":  &finishedAt,
 	}).Error
-	_ = h.dbWithContext(ctx).Model(&model.BuildRun{}).Where("id = ? and project_id = ? and status in ?", run.ID, run.ProjectID, model.BuildActiveStatuses).Updates(map[string]any{
+	_ = h.host.DBWithContext(ctx).Model(&model.BuildRun{}).Where("id = ? and project_id = ? and status in ?", run.ID, run.ProjectID, model.BuildActiveStatuses).Updates(map[string]any{
 		"status":       "failed",
 		"failure_code": model.BuildFailureDispatchFailed,
 		"finished_at":  &finishedAt,
@@ -439,7 +439,7 @@ func (h *Handlers) markBuildRunDispatchFailed(run model.BuildRun, job model.Buil
 
 func (h *Handlers) findBuildRun(ctx *gin.Context) (model.BuildRun, bool) {
 	var run model.BuildRun
-	if err := h.dbFor(ctx).First(&run, "id = ? and project_id = ?", ctx.Param("runId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&run, "id = ? and project_id = ?", ctx.Param("runId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build run not found")
 		return run, false
 	}

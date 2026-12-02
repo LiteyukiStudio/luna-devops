@@ -601,9 +601,9 @@ func (h *Handler) executeDeliveryConfigureTargetConfig(tc *aitool.ToolContext, i
 	}
 
 	if len(plan.secretFilesSetMap) > 0 || len(plan.secretFilesClearList) > 0 {
-		h.auditWithContext(plan.user.ID, "deployment_target.secret_files_update", updated.ID, true, updated.Stage, ctx)
+		h.host.AuditWithContext(plan.user.ID, "deployment_target.secret_files_update", updated.ID, true, updated.Stage, ctx)
 	}
-	h.auditWithContext(plan.user.ID, "deployment_target.config_update", updated.ID, true, updated.Stage, ctx)
+	h.host.AuditWithContext(plan.user.ID, "deployment_target.config_update", updated.ID, true, updated.Stage, ctx)
 
 	outConfigSets := make([]aiTargetConfigSetRefView, 0, len(plan.nextConfigRefs))
 	for _, r := range plan.nextConfigRefs {

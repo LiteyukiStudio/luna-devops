@@ -64,7 +64,7 @@ func (h *Handlers) clusterResourceResponses(items []kubeprovider.ResourceSnapsho
 	releasesByID := make(map[string]model.Release)
 	if ids := stringSetValues(releaseIDs); len(ids) > 0 {
 		var releases []model.Release
-		if err := h.dbWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&releases).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&releases).Error; err != nil {
 			return nil, err
 		}
 		for _, release := range releases {
@@ -75,7 +75,7 @@ func (h *Handlers) clusterResourceResponses(items []kubeprovider.ResourceSnapsho
 	routesByID := make(map[string]model.GatewayRoute)
 	if ids := stringSetValues(routeIDs); len(ids) > 0 {
 		var routes []model.GatewayRoute
-		if err := h.dbWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&routes).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&routes).Error; err != nil {
 			return nil, err
 		}
 		for _, route := range routes {
@@ -104,7 +104,7 @@ func (h *Handlers) clusterResourceResponses(items []kubeprovider.ResourceSnapsho
 	targetsByID := make(map[string]model.DeploymentTarget)
 	if ids := stringSetValues(deploymentTargetIDs); len(ids) > 0 {
 		var targets []model.DeploymentTarget
-		if err := h.dbWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&targets).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Unscoped().Where("id in ?", ids).Find(&targets).Error; err != nil {
 			return nil, err
 		}
 		for _, target := range targets {
@@ -154,7 +154,7 @@ func (h *Handlers) projectNamesByID(ids map[string]bool, ctx context.Context) (m
 	names := make(map[string]string)
 	if values := stringSetValues(ids); len(values) > 0 {
 		var projects []model.Project
-		if err := h.dbWithContext(ctx).Unscoped().Where("id in ?", values).Find(&projects).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Unscoped().Where("id in ?", values).Find(&projects).Error; err != nil {
 			return nil, err
 		}
 		for _, project := range projects {
@@ -325,7 +325,7 @@ func (h *Handlers) applicationNamesByID(ids map[string]bool, ctx context.Context
 	names := make(map[string]string)
 	if values := stringSetValues(ids); len(values) > 0 {
 		var applications []model.Application
-		if err := h.dbWithContext(ctx).Unscoped().Where("id in ?", values).Find(&applications).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).Unscoped().Where("id in ?", values).Find(&applications).Error; err != nil {
 			return nil, err
 		}
 		for _, application := range applications {

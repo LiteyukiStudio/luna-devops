@@ -37,7 +37,7 @@ func (h *Handlers) saveDeploymentTargetWithAfterPersist(target model.DeploymentT
 
 func (h *Handlers) persistDeploymentTargetWithAfterPersist(target model.DeploymentTarget, dataVolumes []deploymentTargetDataVolumeInput, hookInputs []deploymentTargetHookBindingInput, buildEnvironment *model.BuildEnvironmentConfig, secretValues []model.SecretValue, create bool, afterPersist deploymentTargetAfterPersist, ctx context.Context) (deploymentVolumeMountChanges, error) {
 	changes := deploymentVolumeMountChanges{}
-	err := h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var current model.DeploymentTarget
 		if create {
 			requestedReplicas := target.Replicas
@@ -126,7 +126,7 @@ func (h *Handlers) attachDeploymentTargetHookBindings(targets []model.Deployment
 		targetIndex[targets[index].ID] = index
 	}
 	var bindings []model.DeploymentTargetHookBinding
-	if err := h.dbWithContext(ctx).Where("target_id in ?", targetIDs).Order("run_order asc, created_at asc").Find(&bindings).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Where("target_id in ?", targetIDs).Order("run_order asc, created_at asc").Find(&bindings).Error; err != nil {
 		return err
 	}
 	for _, binding := range bindings {

@@ -71,7 +71,7 @@ type notificationChannelResponse struct {
 }
 
 func (h *Handler) ListNotificationPresets(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	ctx.JSON(http.StatusOK, notification.WebhookPresets())
@@ -79,12 +79,12 @@ func (h *Handler) ListNotificationPresets(ctx *gin.Context) {
 
 func (h *Handler) ListNotificationChannels(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
 	var total int64
-	query := h.dbFor(ctx).Model(&model.NotificationChannel{}).Where("owner_user_id = ?", "")
+	query := h.host.DBFor(ctx).Model(&model.NotificationChannel{}).Where("owner_user_id = ?", "")
 	if scopeFilter := strings.TrimSpace(ctx.Query("scope")); scopeFilter != "" {
 		query = query.Where("scope = ?", notification.NormalizeChannelScope(scopeFilter))
 	}
@@ -114,7 +114,7 @@ func (h *Handler) ListNotificationChannels(ctx *gin.Context) {
 }
 
 func (h *Handler) CreateNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -131,20 +131,20 @@ func (h *Handler) CreateNotificationChannel(ctx *gin.Context) {
 		return
 	}
 	channel.Scope = "global"
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		return h.createNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, nil)
 	}); err != nil {
 		writeNotificationChannelMutationError(ctx, err, "")
 		return
 	}
-	h.auditWithContext(user.ID, "notification.channel.create", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.create", channel.ID, true, "", ctx.Request.Context())
 	resp := notificationChannelResponseFor(channel)
 	resp.CanManage = true
 	ctx.JSON(http.StatusCreated, resp)
 }
 
 func (h *Handler) UpdateNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -153,7 +153,7 @@ func (h *Handler) UpdateNotificationChannel(ctx *gin.Context) {
 		return
 	}
 	var existing model.NotificationChannel
-	if err := h.dbFor(ctx).First(&existing, "id = ? and owner_user_id = ?", ctx.Param("channelId"), "").Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and owner_user_id = ?", ctx.Param("channelId"), "").Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification channel not found")
 		return
 	}
@@ -165,18 +165,18 @@ func (h *Handler) UpdateNotificationChannel(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		return h.updateNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, false, "", nil)
 	}); err != nil {
 		writeNotificationChannelMutationError(ctx, err, "remove this channel from notification rules before narrowing its scope")
 		return
 	}
-	h.auditWithContext(user.ID, "notification.channel.update", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.update", channel.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, notificationChannelResponseFor(channel))
 }
 
 func (h *Handler) DeleteNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -186,7 +186,7 @@ func (h *Handler) DeleteNotificationChannel(ctx *gin.Context) {
 	}
 	channelID := strings.TrimSpace(ctx.Param("channelId"))
 	var existing model.NotificationChannel
-	if err := h.dbFor(ctx).First(&existing, "id = ? and owner_user_id = ?", channelID, "").Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and owner_user_id = ?", channelID, "").Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification channel not found")
 		return
 	}
@@ -202,12 +202,12 @@ func (h *Handler) DeleteNotificationChannel(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.channel.delete", channelID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.delete", channelID, true, "", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) TestNotificationChannel(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -216,7 +216,7 @@ func (h *Handler) TestNotificationChannel(ctx *gin.Context) {
 		return
 	}
 	var channel model.NotificationChannel
-	if err := h.dbFor(ctx).First(&channel, "id = ? and owner_user_id = ?", ctx.Param("channelId"), "").Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&channel, "id = ? and owner_user_id = ?", ctx.Param("channelId"), "").Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification channel not found")
 		return
 	}
@@ -229,12 +229,12 @@ func (h *Handler) TestNotificationChannel(ctx *gin.Context) {
 	if recipient := h.resolveTestRecipient(ctx, user); recipient != "" {
 		testCtx = notification.WithTestRecipient(testCtx, recipient)
 	}
-	if err := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.secrets()); err != nil {
-		h.auditWithContext(user.ID, "notification.channel.test", channel.ID, false, err.Error(), ctx.Request.Context())
+	if err := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.host.Secrets()); err != nil {
+		h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, false, err.Error(), ctx.Request.Context())
 		writeError(ctx, http.StatusBadGateway, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
@@ -254,7 +254,7 @@ func (h *Handler) populateLatestNotificationDeliveries(channels []model.Notifica
 		channelIDs = append(channelIDs, channel.ID)
 	}
 	var latest []latestNotificationDelivery
-	if err := h.dbWithContext(ctx).Raw(`
+	if err := h.host.DBWithContext(ctx).Raw(`
 		SELECT DISTINCT ON (channel_id)
 			channel_id,
 			status,
@@ -283,7 +283,7 @@ func (h *Handler) populateLatestNotificationDeliveries(channels []model.Notifica
 }
 
 func (h *Handler) CreateNotificationChannelFromPreset(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -347,7 +347,7 @@ func (h *Handler) CreateNotificationChannelFromPreset(ctx *gin.Context) {
 		Enabled:          true,
 		CreatedBy:        user.ID,
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := h.createNotificationChannelTx(ctx.Request.Context(), tx, user.ID, &channel, secretValues, nil); err != nil {
 			return err
 		}
@@ -356,17 +356,17 @@ func (h *Handler) CreateNotificationChannelFromPreset(ctx *gin.Context) {
 		writeNotificationChannelMutationError(ctx, err, "")
 		return
 	}
-	h.auditWithContext(user.ID, "notification.preset.create_channel", channel.ID, true, preset.ID, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.preset.create_channel", channel.ID, true, preset.ID, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, gin.H{"channel": notificationChannelResponseFor(channel), "template": template})
 }
 
 func (h *Handler) ListNotificationTemplates(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
 	var total int64
-	query := h.dbFor(ctx).Model(&model.NotificationTemplate{})
+	query := h.host.DBFor(ctx).Model(&model.NotificationTemplate{})
 	if eventType := strings.TrimSpace(ctx.Query("eventType")); eventType != "" {
 		query = query.Where("event_type = ?", eventType)
 	}
@@ -391,7 +391,7 @@ func (h *Handler) ListNotificationTemplates(ctx *gin.Context) {
 }
 
 func (h *Handler) CreateNotificationTemplate(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -407,16 +407,16 @@ func (h *Handler) CreateNotificationTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Create(&template).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&template).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.template.create", template.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.template.create", template.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, template)
 }
 
 func (h *Handler) UpdateNotificationTemplate(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -425,7 +425,7 @@ func (h *Handler) UpdateNotificationTemplate(ctx *gin.Context) {
 		return
 	}
 	var existing model.NotificationTemplate
-	if err := h.dbFor(ctx).First(&existing, "id = ?", ctx.Param("templateId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ?", ctx.Param("templateId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification template not found")
 		return
 	}
@@ -437,16 +437,16 @@ func (h *Handler) UpdateNotificationTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Save(&template).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&template).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.template.update", template.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.template.update", template.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, template)
 }
 
 func (h *Handler) DeleteNotificationTemplate(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -455,7 +455,7 @@ func (h *Handler) DeleteNotificationTemplate(ctx *gin.Context) {
 		return
 	}
 	templateID := strings.TrimSpace(ctx.Param("templateId"))
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.NotificationRule{}).Where("template_id = ?", templateID).Update("template_id", "").Error; err != nil {
 			return err
 		}
@@ -465,17 +465,17 @@ func (h *Handler) DeleteNotificationTemplate(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.template.delete", templateID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.template.delete", templateID, true, "", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) ListNotificationRules(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
 	var total int64
-	query := h.dbFor(ctx).Model(&model.NotificationRule{}).Where("project_id = ?", "")
+	query := h.host.DBFor(ctx).Model(&model.NotificationRule{}).Where("project_id = ?", "")
 	if search := strings.TrimSpace(ctx.Query("search")); search != "" {
 		query = query.Where("name ILIKE ?", "%"+search+"%")
 	}
@@ -496,7 +496,7 @@ func (h *Handler) ListNotificationRules(ctx *gin.Context) {
 }
 
 func (h *Handler) CreateNotificationRule(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -512,16 +512,16 @@ func (h *Handler) CreateNotificationRule(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := createNotificationRule(h.dbFor(ctx), &rule); err != nil {
+	if err := createNotificationRule(h.host.DBFor(ctx), &rule); err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.rule.create", rule.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.rule.create", rule.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, rule)
 }
 
 func (h *Handler) UpdateNotificationRule(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -530,7 +530,7 @@ func (h *Handler) UpdateNotificationRule(ctx *gin.Context) {
 		return
 	}
 	var existing model.NotificationRule
-	if err := h.dbFor(ctx).First(&existing, "id = ?", ctx.Param("ruleId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ?", ctx.Param("ruleId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification rule not found")
 		return
 	}
@@ -542,16 +542,16 @@ func (h *Handler) UpdateNotificationRule(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Save(&rule).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&rule).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.rule.update", rule.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.rule.update", rule.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, rule)
 }
 
 func (h *Handler) DeleteNotificationRule(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -559,22 +559,22 @@ func (h *Handler) DeleteNotificationRule(ctx *gin.Context) {
 		writeErrorKey(ctx, http.StatusForbidden, user.Language, "config.admin.required")
 		return
 	}
-	if err := h.dbFor(ctx).Delete(&model.NotificationRule{}, "id = ?", ctx.Param("ruleId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).Delete(&model.NotificationRule{}, "id = ?", ctx.Param("ruleId")).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "notification.rule.delete", ctx.Param("ruleId"), true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.rule.delete", ctx.Param("ruleId"), true, "", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
 func (h *Handler) ListNotificationDeliveries(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	pagination := paginationFromQuery(ctx)
 	var total int64
-	query := h.dbFor(ctx).Model(&model.NotificationDelivery{}).Where("recipient_user_id = ?", "")
+	query := h.host.DBFor(ctx).Model(&model.NotificationDelivery{}).Where("recipient_user_id = ?", "")
 	if status := strings.TrimSpace(ctx.Query("status")); status != "" {
 		query = query.Where("status = ?", status)
 	}
@@ -614,7 +614,7 @@ func (h *Handler) ListNotificationDeliveries(ctx *gin.Context) {
 }
 
 func (h *Handler) RetryNotificationDelivery(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -624,11 +624,11 @@ func (h *Handler) RetryNotificationDelivery(ctx *gin.Context) {
 	}
 	deliveryID := strings.TrimSpace(ctx.Param("deliveryId"))
 	var existing model.NotificationDelivery
-	if err := h.dbFor(ctx).First(&existing, "id = ? and recipient_user_id = ?", deliveryID, "").Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and recipient_user_id = ?", deliveryID, "").Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "notification delivery not found")
 		return
 	}
-	svc := notification.Service{DB: h.dbFor(ctx), Enqueuer: h.host.DeliveryEnqueuer()}
+	svc := notification.Service{DB: h.host.DBFor(ctx), Enqueuer: h.host.DeliveryEnqueuer()}
 	retried, err := svc.RetryDelivery(ctx.Request.Context(), existing.ID)
 	if errors.Is(err, notification.ErrDeliveryActive) {
 		writeErrorCode(ctx, http.StatusConflict, "notification.delivery_active", err.Error())
@@ -640,7 +640,7 @@ func (h *Handler) RetryNotificationDelivery(ctx *gin.Context) {
 	}
 	items := []model.NotificationDelivery{retried}
 	h.enrichNotificationDeliveries(items, true, ctx.Request.Context())
-	h.auditWithContext(user.ID, "notification.delivery.retry", retried.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "notification.delivery.retry", retried.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, items[0])
 }
 
@@ -763,7 +763,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 	}
 	if rule.TemplateID != "" {
 		var templateCount int64
-		if err := h.dbFor(ctx).Model(&model.NotificationTemplate{}).Where("id = ?", rule.TemplateID).Count(&templateCount).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.NotificationTemplate{}).Where("id = ?", rule.TemplateID).Count(&templateCount).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return model.NotificationRule{}, false
 		}
@@ -774,7 +774,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 	}
 	if filter.Scope == notification.RuleScopeProjects {
 		var projectCount int64
-		if err := h.dbFor(ctx).Model(&model.Project{}).Where("id in ?", filter.ProjectIDs).Count(&projectCount).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.Project{}).Where("id in ?", filter.ProjectIDs).Count(&projectCount).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return model.NotificationRule{}, false
 		}
@@ -785,7 +785,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 	}
 	if strings.TrimSpace(rule.ProjectID) == "" {
 		if len(filter.ApplicationIDs) > 0 {
-			appQuery := h.dbFor(ctx).Model(&model.Application{}).
+			appQuery := h.host.DBFor(ctx).Model(&model.Application{}).
 				Joins("join projects on projects.id = applications.project_id and projects.deleted_at is null").
 				Where("applications.id in ?", filter.ApplicationIDs)
 			if filter.Scope == notification.RuleScopeProjects {
@@ -802,7 +802,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 			}
 		}
 		if len(filter.DeploymentTargetIDs) > 0 {
-			targetQuery := h.dbFor(ctx).Model(&model.DeploymentTarget{}).
+			targetQuery := h.host.DBFor(ctx).Model(&model.DeploymentTarget{}).
 				Joins("join projects on projects.id = deployment_targets.project_id and projects.deleted_at is null").
 				Where("deployment_targets.id in ?", filter.DeploymentTargetIDs)
 			if filter.Scope == notification.RuleScopeProjects {
@@ -823,7 +823,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 		}
 	}
 	var channels []model.NotificationChannel
-	if err := h.dbFor(ctx).Where("id in ? and owner_user_id = ?", channelIDs, "").Find(&channels).Error; err != nil {
+	if err := h.host.DBFor(ctx).Where("id in ? and owner_user_id = ?", channelIDs, "").Find(&channels).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return model.NotificationRule{}, false
 	}
@@ -834,7 +834,7 @@ func (h *Handler) NotificationRuleFromInput(ctx *gin.Context, input Notification
 	boundProjectChannels := map[string]bool{}
 	if strings.TrimSpace(rule.ProjectID) != "" {
 		var bindings []model.ScopedResourceProjectBinding
-		if err := h.dbFor(ctx).Where(
+		if err := h.host.DBFor(ctx).Where(
 			"resource_type = ? and project_id = ? and resource_id in ?",
 			notification.ScopedResourceChannelType,
 			strings.TrimSpace(rule.ProjectID),

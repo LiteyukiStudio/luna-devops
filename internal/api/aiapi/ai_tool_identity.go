@@ -58,12 +58,12 @@ func (h *Handler) requireAIAgentService(ctx *gin.Context) bool {
 func (h *Handler) resolveActiveAIPlatformUser(ctx *gin.Context, userID, sessionID string) (model.User, bool) {
 	now := time.Now()
 	var user model.User
-	if h.dbFor(ctx).First(&user, "id = ? and disabled = ?", userID, false).Error != nil {
+	if h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", userID, false).Error != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return model.User{}, false
 	}
 	var session model.UserSession
-	if h.dbFor(ctx).First(&session, "id = ? and user_id = ? and expires_at > ?", sessionID, userID, now).Error != nil {
+	if h.host.DBFor(ctx).First(&session, "id = ? and user_id = ? and expires_at > ?", sessionID, userID, now).Error != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.session.expired")
 		return model.User{}, false
 	}

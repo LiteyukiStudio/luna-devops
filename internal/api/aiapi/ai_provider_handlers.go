@@ -35,15 +35,15 @@ func (h *Handler) GetAIProviderConfigInternal(ctx *gin.Context) {
 		return
 	}
 	toolCatalog := reg.Catalog()
-	values := h.configValues(aiProviderConfigKeys)
+	values := h.host.ConfigValues(aiProviderConfigKeys)
 	var secretConfig model.AppConfig
-	_ = h.dbFor(ctx).First(&secretConfig, "key = ?", "ai.provider.api_key").Error
-	apiKey := h.resolveSecret(ctx.Request.Context(), secretConfig.Value)
+	_ = h.host.DBFor(ctx).First(&secretConfig, "key = ?", "ai.provider.api_key").Error
+	apiKey := h.host.ResolveSecret(ctx.Request.Context(), secretConfig.Value)
 	version := aiProviderConfigVersion(values, secretConfig.UpdatedAt.String())
 	version = aiProviderConfigVersionWithCatalog(version, toolCatalog)
 	baseURL := strings.TrimSpace(values["ai.provider.base_url"])
 	var configuredModels []model.AIModel
-	if err := h.dbFor(ctx).Where("enabled = ?", true).Order("name asc").Find(&configuredModels).Error; err != nil {
+	if err := h.host.DBFor(ctx).Where("enabled = ?", true).Order("name asc").Find(&configuredModels).Error; err != nil {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "ai.models_unavailable", "AI models are unavailable")
 		return
 	}
@@ -170,12 +170,12 @@ func (h *Handler) TestAIProviderConnection(ctx *gin.Context) {
 		ContentType: "application/json", Body: []byte(`{}`),
 	})
 	if err != nil {
-		h.auditWithContext(user.ID, "ai.provider.test", "ai.provider", false, "Agent connection test failed", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "ai.provider.test", "ai.provider", false, "Agent connection test failed", ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "ai.provider_unavailable", "AI Provider test failed")
 		return
 	}
 	defer response.Body.Close()
-	h.auditWithContext(user.ID, "ai.provider.test", "ai.provider", response.StatusCode >= 200 && response.StatusCode < 300, "AI Provider connection tested through Agent", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "ai.provider.test", "ai.provider", response.StatusCode >= 200 && response.StatusCode < 300, "AI Provider connection tested through Agent", ctx.Request.Context())
 	ctx.Header("Cache-Control", "no-store")
 	h.copyAIResponse(ctx, response, http.StatusOK, "ai.provider_unavailable")
 }

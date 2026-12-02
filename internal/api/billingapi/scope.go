@@ -39,7 +39,7 @@ func (h *Handler) billingScopeForUser(ctx *gin.Context, user model.User) (billin
 		scope.FilterProjectIDs = len(requested) > 0
 		if selectedUserID != "" {
 			var count int64
-			if err := h.dbFor(ctx).Model(&model.User{}).Where("id = ?", selectedUserID).Count(&count).Error; err != nil {
+			if err := h.host.DBFor(ctx).Model(&model.User{}).Where("id = ?", selectedUserID).Count(&count).Error; err != nil {
 				writeError(ctx, http.StatusInternalServerError, err.Error())
 				return scope, false
 			}
@@ -50,7 +50,7 @@ func (h *Handler) billingScopeForUser(ctx *gin.Context, user model.User) (billin
 			scope.UserIDs = []string{selectedUserID}
 		} else {
 			var wallets []model.UserWallet
-			if err := h.dbFor(ctx).Select("user_id").Find(&wallets).Error; err != nil {
+			if err := h.host.DBFor(ctx).Select("user_id").Find(&wallets).Error; err != nil {
 				writeError(ctx, http.StatusInternalServerError, err.Error())
 				return scope, false
 			}
@@ -61,7 +61,7 @@ func (h *Handler) billingScopeForUser(ctx *gin.Context, user model.User) (billin
 			}
 			if len(scope.UserIDs) == 0 {
 				var users []model.User
-				if err := h.dbFor(ctx).Select("id").Find(&users).Error; err != nil {
+				if err := h.host.DBFor(ctx).Select("id").Find(&users).Error; err != nil {
 					writeError(ctx, http.StatusInternalServerError, err.Error())
 					return scope, false
 				}
@@ -83,7 +83,7 @@ func (h *Handler) billingScopeForUser(ctx *gin.Context, user model.User) (billin
 	scope.ProjectIDs = requested
 	for _, projectID := range requested {
 		var count int64
-		if err := h.dbFor(ctx).Model(&model.Project{}).Where("id = ? and billing_owner_user_id = ?", projectID, user.ID).Count(&count).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.Project{}).Where("id = ? and billing_owner_user_id = ?", projectID, user.ID).Count(&count).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return scope, false
 		}
@@ -114,7 +114,7 @@ func (h *Handler) projectBillingScopeForUser(ctx *gin.Context, user model.User, 
 			return scope, true
 		}
 		var allProjectIDs []string
-		if err := h.dbFor(ctx).Model(&model.Project{}).Order("id asc").Pluck("id", &allProjectIDs).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.Project{}).Order("id asc").Pluck("id", &allProjectIDs).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return scope, false
 		}
@@ -122,7 +122,7 @@ func (h *Handler) projectBillingScopeForUser(ctx *gin.Context, user model.User, 
 		return scope, true
 	}
 
-	accessibleIDs, err := accessibleBillingProjectIDs(h.dbFor(ctx), user.ID)
+	accessibleIDs, err := accessibleBillingProjectIDs(h.host.DBFor(ctx), user.ID)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return scope, false
@@ -185,7 +185,7 @@ func (h *Handler) ensureBillingProjectsExist(ctx *gin.Context, projectIDs []stri
 		return true
 	}
 	var count int64
-	if err := h.dbFor(ctx).Model(&model.Project{}).Where("id in ?", projectIDs).Count(&count).Error; err != nil {
+	if err := h.host.DBFor(ctx).Model(&model.Project{}).Where("id in ?", projectIDs).Count(&count).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return false
 	}

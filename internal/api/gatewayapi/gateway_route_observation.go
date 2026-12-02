@@ -117,7 +117,7 @@ func (h *Handlers) observeGatewayRouteStatus(ctx context.Context, route model.Ga
 	}
 
 	var project model.Project
-	if err := h.dbWithContext(ctx).First(&project, "id = ?", route.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&project, "id = ?", route.ProjectID).Error; err != nil {
 		return unavailableGatewayRoute(route, "gateway_route.project_reference_unavailable"), nil, false
 	}
 	cluster, err := h.runtimeClusterForGatewayRoute(route, ctx)
@@ -140,7 +140,7 @@ func (h *Handlers) observeGatewayRouteStatus(ctx context.Context, route model.Ga
 		return unavailableGatewayRoute(route, "gateway_route.invalid_kubeconfig"), nil, false
 	}
 
-	namespace := h.runtimeProjectNamespace(project)
+	namespace := h.host.RuntimeProjectNamespace(project)
 	resourceName := resourcename.GatewayRoute(route.ID)
 	snapshot, err := client.GetHTTPRouteStatus(ctx, namespace, resourceName)
 	switch {

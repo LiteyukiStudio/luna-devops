@@ -92,17 +92,17 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 	}
 
 	var project model.Project
-	if err := h.dbWithContext(ctx).First(&project, "id = ?", run.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&project, "id = ?", run.ProjectID).Error; err != nil {
 		return buildRunBadRequest("项目空间不存在")
 	}
 	if !model.DeleteStatusActive(project.DeleteStatus) {
 		return buildRunConflict("project.delete_in_progress", "项目空间正在删除中，不能触发构建")
 	}
 	var app model.Application
-	if err := h.dbWithContext(ctx).First(&app, "id = ? and project_id = ?", run.ApplicationID, run.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&app, "id = ? and project_id = ?", run.ApplicationID, run.ProjectID).Error; err != nil {
 		return buildRunBadRequest("应用不存在")
 	}
-	if !h.applicationCanMutate(app) {
+	if !h.host.ApplicationCanMutate(app) {
 		return buildRunConflict("application.delete_in_progress", "应用正在删除中，不能触发构建")
 	}
 	config, err := h.deploymentTargetForBuildRun(app, run.DeploymentTargetID, ctx)
@@ -110,7 +110,7 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 		return buildRunBadRequest("部署配置不存在或不可用")
 	}
 	run.DeploymentTargetID = config.ID
-	if h.normalizeDeploymentSourceType(config.SourceType) != "repository" {
+	if h.host.NormalizeDeploymentSourceType(config.SourceType) != "repository" {
 		return buildRunBadRequest("镜像直部署配置不能触发构建")
 	}
 	if !isRetry {
@@ -155,24 +155,24 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 		run.DockerfilePath = fallback(strings.TrimSpace(run.DockerfilePath), fallback(strings.TrimSpace(config.DockerfilePath), "Dockerfile"))
 		run.BuildContext = fallback(strings.TrimSpace(run.BuildContext), fallback(strings.TrimSpace(config.BuildContext), "."))
 	}
-	buildCPURequest, err := h.normalizeBuildResourceQuantityValue(firstNonEmpty(run.BuildCPURequest, config.BuildCPURequest), model.DefaultBuildCPURequest, "构建 CPU")
+	buildCPURequest, err := h.host.NormalizeBuildResourceQuantityValue(firstNonEmpty(run.BuildCPURequest, config.BuildCPURequest), model.DefaultBuildCPURequest, "构建 CPU")
 	if err != nil {
 		return buildRunBadRequest(err.Error())
 	}
-	buildMemoryRequest, err := h.normalizeBuildResourceQuantityValue(firstNonEmpty(run.BuildMemoryRequest, config.BuildMemoryRequest), model.DefaultBuildMemoryRequest, "构建内存")
+	buildMemoryRequest, err := h.host.NormalizeBuildResourceQuantityValue(firstNonEmpty(run.BuildMemoryRequest, config.BuildMemoryRequest), model.DefaultBuildMemoryRequest, "构建内存")
 	if err != nil {
 		return buildRunBadRequest(err.Error())
 	}
 	run.BuildCPURequest = buildCPURequest
 	run.BuildMemoryRequest = buildMemoryRequest
-	buildTimeoutSeconds := h.normalizeBuildTimeoutSecondsValue(firstPositiveInt(run.BuildTimeoutSeconds, config.BuildTimeoutSeconds))
+	buildTimeoutSeconds := h.host.NormalizeBuildTimeoutSecondsValue(firstPositiveInt(run.BuildTimeoutSeconds, config.BuildTimeoutSeconds))
 	if buildTimeoutSeconds < 60 || buildTimeoutSeconds > 24*60*60 {
 		return buildRunBadRequest("构建超时时间必须在 1 分钟到 24 小时之间")
 	}
 	run.BuildTimeoutSeconds = buildTimeoutSeconds
 	if strings.TrimSpace(config.RepositoryBindingID) != "" {
 		var binding model.RepositoryBinding
-		if err := h.dbWithContext(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", config.RepositoryBindingID, run.ProjectID, run.ApplicationID).Error; err != nil {
+		if err := h.host.DBWithContext(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", config.RepositoryBindingID, run.ProjectID, run.ApplicationID).Error; err != nil {
 			return buildRunBadRequest("部署配置绑定的代码仓库不存在")
 		}
 	} else {
@@ -185,10 +185,10 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 		return buildRunBadRequest("目标镜像站不能为空")
 	}
 	var registry model.ArtifactRegistry
-	if err := h.dbWithContext(ctx).First(&registry, "id = ?", run.TargetRegistryID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&registry, "id = ?", run.TargetRegistryID).Error; err != nil {
 		return buildRunBadRequest("目标镜像站不存在")
 	}
-	credential, hasCredential := h.registryPushCredentialForProject(user, registry, run.ProjectID, ctx)
+	credential, hasCredential := h.host.RegistryPushCredentialForProject(user, registry, run.ProjectID, ctx)
 	if strings.TrimSpace(run.TargetRepository) == "" {
 		run.TargetRepository = strings.Trim(strings.TrimSpace(config.TargetRepository), "/")
 		run.TargetTag = strings.TrimSpace(config.TargetTag)
@@ -214,7 +214,7 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 	if !hasCredential {
 		return buildRunPublicConflict(buildPushCredentialRequiredCode, "目标镜像站缺少可用推送凭据")
 	}
-	claimed, err := repository.ImageRepositoryClaimedByOtherProject(ctx, h.dbWithContext(ctx), run.ProjectID, registry, run.TargetRepository)
+	claimed, err := repository.ImageRepositoryClaimedByOtherProject(ctx, h.host.DBWithContext(ctx), run.ProjectID, registry, run.TargetRepository)
 	if err != nil {
 		return buildRunRequestError{status: http.StatusInternalServerError, message: "目标镜像仓库占用检查失败"}
 	}
@@ -222,12 +222,12 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 		return buildRunPublicConflict(buildImageRepositoryClaimedCode, "目标镜像仓库已被其它项目空间使用")
 	}
 	if !isRetry {
-		if _, err := h.buildVariablesForRunByIDs(h.dbWithContext(ctx), user, run.ProjectID, buildVariableSetIDs(run.BuildVariableSetIDs), ctx); err != nil {
+		if _, err := h.buildVariablesForRunByIDs(h.host.DBWithContext(ctx), user, run.ProjectID, buildVariableSetIDs(run.BuildVariableSetIDs), ctx); err != nil {
 			return buildRunBadRequest(err.Error())
 		}
 	}
 	if strings.TrimSpace(run.BuildVariablesSnapshot) == "" && strings.TrimSpace(run.BuildSecretRefsSnapshot) == "" {
-		snapshot, err := h.buildEnvironmentSnapshotForRun(h.dbWithContext(ctx), user, *run, ctx)
+		snapshot, err := h.buildEnvironmentSnapshotForRun(h.host.DBWithContext(ctx), user, *run, ctx)
 		if err != nil {
 			return buildRunBadRequest("构建变量和密钥不可用")
 		}
@@ -239,7 +239,7 @@ func (h *Handlers) prepareBuildRunRequestWithOptions(user model.User, run *model
 
 func (h *Handlers) deploymentTargetForBuildRun(app model.Application, targetID string, ctx context.Context) (model.DeploymentTarget, error) {
 	var config model.DeploymentTarget
-	query := h.dbWithContext(ctx).Where("project_id = ? and application_id = ? and enabled = ? and delete_status in ?", app.ProjectID, app.ID, true, model.ActiveDeleteStatuses)
+	query := h.host.DBWithContext(ctx).Where("project_id = ? and application_id = ? and enabled = ? and delete_status in ?", app.ProjectID, app.ID, true, model.ActiveDeleteStatuses)
 	if strings.TrimSpace(targetID) != "" {
 		query = query.Where("id = ?", strings.TrimSpace(targetID))
 	} else {

@@ -102,14 +102,14 @@ func (h *Handler) GetProjectDiagnostics(ctx *gin.Context) {
 
 	transportapi.MarkLiveObservationResponse(ctx)
 	now := time.Now().UTC()
-	response, err := loadProjectDiagnosticsSnapshot(h.dbFor(ctx), project.ID, now)
+	response, err := loadProjectDiagnosticsSnapshot(h.host.DBFor(ctx), project.ID, now)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
 
 	var routes []model.GatewayRoute
-	if err := h.dbFor(ctx).
+	if err := h.host.DBFor(ctx).
 		Where("project_id = ? and enabled = ? and delete_status not in ?", project.ID, true, projectOverviewExcludedRouteDeleteStatuses).
 		Order("created_at asc, id asc").
 		Find(&routes).Error; err != nil {

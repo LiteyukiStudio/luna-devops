@@ -21,11 +21,11 @@ func (h *Handler) registryResponsesForUser(user model.User, registries []model.A
 	result := make([]artifactRegistryOutput, 0, len(registries))
 	for _, registry := range registries {
 		if normalizeRegistryScope(registry.Scope) == "project" {
-			registry.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceArtifactRegistry, registry.ID, ctx)
+			registry.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceArtifactRegistry, registry.ID, ctx)
 		}
-		registry.DefaultProjectIDs = h.scopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{registry.ID}, ctx)[registry.ID]
+		registry.DefaultProjectIDs = h.host.ScopedResourceDefaultProjectIDMap(scopedResourceArtifactRegistry, []string{registry.ID}, ctx)[registry.ID]
 		response := registryResponse(registry)
-		canInspect, err := h.canInspectScopedResourceConfigByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx)
+		canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx)
 		if err != nil {
 			return nil, err
 		}

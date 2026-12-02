@@ -11,7 +11,7 @@ import (
 
 func (h *Handlers) findBuildRunByIdempotency(ctx *gin.Context, userID, projectID, key, requestHash string) (model.BuildRun, bool, bool) {
 	var run model.BuildRun
-	err := h.dbFor(ctx).First(&run, "created_by = ? and idempotency_key = ?", userID, key).Error
+	err := h.host.DBFor(ctx).First(&run, "created_by = ? and idempotency_key = ?", userID, key).Error
 	if err == gorm.ErrRecordNotFound {
 		return model.BuildRun{}, false, true
 	}
@@ -25,7 +25,7 @@ func (h *Handlers) findBuildRunByIdempotency(ctx *gin.Context, userID, projectID
 	}
 	if run.Status == "queued" {
 		var job model.BuildJob
-		if err := h.dbFor(ctx).First(&job, "build_run_id = ? and project_id = ?", run.ID, run.ProjectID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&job, "build_run_id = ? and project_id = ?", run.ID, run.ProjectID).Error; err != nil {
 			writeErrorCode(ctx, http.StatusInternalServerError, "build.idempotency_unavailable", "build job state is unavailable")
 			return model.BuildRun{}, false, false
 		}

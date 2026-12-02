@@ -810,7 +810,7 @@ func (h *Handler) mcpCallPreviewOrExecute(
 	mcpCallID := id.New("mcpc")
 	tc := aitool.NewToolContext(
 		ctx,
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		user,
 		"mcp:"+token.ID,
 		"mcp",
@@ -864,7 +864,7 @@ func (h *Handler) mcpCallPreviewOrExecute(
 
 	out, execErr := tool.Execute(tc, effectiveArgs)
 	if effectiveTier != aitool.ApprovalTierL0 || tool.Catalog.Effect != aitool.EffectRead || slices.Contains(tool.Catalog.RequiredScopes, "web:read") {
-		h.auditWithContext(
+		h.host.AuditWithContext(
 			user.ID,
 			"mcp.tool.execute",
 			tool.Catalog.OperationID+":"+mcpCallID,

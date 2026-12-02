@@ -98,7 +98,7 @@ func (h *Handler) authorizeAIProject(tc *aitool.ToolContext, projectRef string, 
 
 func (h *Handler) ensureAIProjectMutable(tc *aitool.ToolContext, project model.Project) error {
 	c, rec := newAIToolGin(tc)
-	if !h.ensureProjectCanMutate(c, project) {
+	if !h.host.EnsureProjectCanMutate(c, project) {
 		return aiToolErrorFromRecorder(rec, "project.immutable", "project cannot be mutated")
 	}
 	return nil
@@ -106,7 +106,7 @@ func (h *Handler) ensureAIProjectMutable(tc *aitool.ToolContext, project model.P
 
 func (h *Handler) ensureAIBillingAllowsDeploy(tc *aitool.ToolContext, projectID string) error {
 	c, rec := newAIToolGin(tc)
-	if !h.ensureBillingAllowsDeployChange(c, projectID) {
+	if !h.host.EnsureBillingAllowsDeployChange(c, projectID) {
 		return aiToolErrorFromRecorder(rec, "billing.insufficient_credits", "billing check blocked deployment mutation")
 	}
 	return nil
@@ -557,7 +557,7 @@ func (h *Handler) registerDeliveryApplicationAITools(reg *aitool.Registry) {
 				return nil, aitool.BadRequest("application.create_failed", err.Error())
 			}
 
-			h.auditWithContext(user.ID, "application.create", app.ID, true, app.Identifier, tc.Context())
+			h.host.AuditWithContext(user.ID, "application.create", app.ID, true, app.Identifier, tc.Context())
 			return aiApplicationMutationPayload(app), nil
 		},
 	})
@@ -622,7 +622,7 @@ func (h *Handler) registerDeliveryApplicationAITools(reg *aitool.Registry) {
 			if err := tc.DB.Save(&app).Error; err != nil {
 				return nil, aitool.BadRequest("application.update_failed", err.Error())
 			}
-			h.auditWithContext(user.ID, "application.update", app.ID, true, app.Identifier, tc.Context())
+			h.host.AuditWithContext(user.ID, "application.update", app.ID, true, app.Identifier, tc.Context())
 			return aiApplicationMutationPayload(app), nil
 		},
 	})
@@ -815,7 +815,7 @@ func (h *Handler) registerDeliveryApplicationAITools(reg *aitool.Registry) {
 				return nil, aitool.Conflict("application.delete_in_progress", "application is already being deleted")
 			case txErr != nil:
 				for _, target := range targets {
-					h.auditDeploymentVolumeMountFailure(tc.Context(), user.ID, volumeChanges[target.ID], txErr)
+					h.host.AuditDeploymentVolumeMountFailure(tc.Context(), user.ID, volumeChanges[target.ID], txErr)
 				}
 				if volume.ErrorCode(txErr) != "" {
 					h.host.WriteVolumeError(c, txErr)
@@ -825,7 +825,7 @@ func (h *Handler) registerDeliveryApplicationAITools(reg *aitool.Registry) {
 			}
 
 			for _, target := range targets {
-				h.auditDeploymentVolumeMountChanges(tc.Context(), user.ID, target, volumeChanges[target.ID])
+				h.host.AuditDeploymentVolumeMountChanges(tc.Context(), user.ID, target, volumeChanges[target.ID])
 			}
 			if !h.enqueueApplicationDelete(tc.Context(), app, user.ID, false) {
 				finishedAt := time.Now()
@@ -838,7 +838,7 @@ func (h *Handler) registerDeliveryApplicationAITools(reg *aitool.Registry) {
 				return nil, aitool.NewError(http.StatusServiceUnavailable, applicationDeleteEnqueueFailedCode, "application delete task enqueue failed")
 			}
 
-			h.auditWithContext(user.ID, "application.delete.request", app.ID, true, "volume_mounts_unbound", tc.Context())
+			h.host.AuditWithContext(user.ID, "application.delete.request", app.ID, true, "volume_mounts_unbound", tc.Context())
 			return map[string]any{
 				"id":            app.ID,
 				"applicationId": app.ID,

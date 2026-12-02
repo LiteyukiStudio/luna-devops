@@ -14,11 +14,11 @@ import (
 )
 
 func (h *Handler) ListRegistryCredentials(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
@@ -26,8 +26,8 @@ func (h *Handler) ListRegistryCredentials(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	query := h.dbFor(ctx).Model(&model.RegistryCredential{}).Where("registry_id = ?", registry.ID)
-	query, ok = h.applyScopedResourceListVisibility(
+	query := h.host.DBFor(ctx).Model(&model.RegistryCredential{}).Where("registry_id = ?", registry.ID)
+	query, ok = h.host.ApplyScopedResourceListVisibility(
 		ctx,
 		query,
 		scopedResourceRegistryCredential,
@@ -42,17 +42,17 @@ func (h *Handler) ListRegistryCredentials(ctx *gin.Context) {
 }
 
 func (h *Handler) ListAllRegistryCredentials(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
-	query, ok := h.applyScopedResourceListVisibility(
+	query, ok := h.host.ApplyScopedResourceListVisibility(
 		ctx,
-		h.dbFor(ctx).Model(&model.RegistryCredential{}),
+		h.host.DBFor(ctx).Model(&model.RegistryCredential{}),
 		scopedResourceRegistryCredential,
 		user,
 		"",
@@ -84,7 +84,7 @@ func (h *Handler) listRegistryCredentials(ctx *gin.Context, user model.User, que
 	h.attachRegistryCredentialProjects(credentials, ctx.Request.Context())
 	responses, err := h.credentialResponsesForUser(user, credentials, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, paginatedResponse(responses, total, pagination))
@@ -103,11 +103,11 @@ func (h *Handler) CreateRegistryCredential(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, "请填写 Registry 密码或 Token")
 		return
 	}
-	if !h.secretAvailable() {
+	if !h.host.SecretAvailable() {
 		writeError(ctx, http.StatusInternalServerError, "SECRET_ENCRYPTION_KEY is required to save registry credentials in production")
 		return
 	}
-	scope, ownerRef, projectIDs, scopeOK := h.normalizeCredentialScopeWithinParent(ctx, user, input.Scope, input.ProjectIDs, registry.Scope, registry.ProjectIDs, "只有平台管理员可以创建全局镜像凭据")
+	scope, ownerRef, projectIDs, scopeOK := h.host.NormalizeCredentialScopeWithinParent(ctx, user, input.Scope, input.ProjectIDs, registry.Scope, registry.ProjectIDs, "只有平台管理员可以创建全局镜像凭据")
 	if !scopeOK {
 		return
 	}
@@ -126,7 +126,7 @@ func (h *Handler) CreateRegistryCredential(ctx *gin.Context) {
 		CreatedBy:          user.ID,
 	}
 
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedRegistry model.ArtifactRegistry
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRegistry, "id = ?", registry.ID).Error; err != nil {
 			return err
@@ -135,14 +135,14 @@ func (h *Handler) CreateRegistryCredential(ctx *gin.Context) {
 			return err
 		}
 		if strings.TrimSpace(input.Password) != "" {
-			ref, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, input.Password, user.ID, "registry_credential:"+lockedRegistry.ID+":password")
+			ref, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, input.Password, user.ID, "registry_credential:"+lockedRegistry.ID+":password")
 			if storeErr != nil {
 				return storeErr
 			}
 			credential.PasswordRef = ref
 		}
 		if strings.TrimSpace(input.Token) != "" {
-			ref, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, input.Token, user.ID, "registry_credential:"+lockedRegistry.ID+":token")
+			ref, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, input.Token, user.ID, "registry_credential:"+lockedRegistry.ID+":token")
 			if storeErr != nil {
 				return storeErr
 			}
@@ -151,7 +151,7 @@ func (h *Handler) CreateRegistryCredential(ctx *gin.Context) {
 		if err := tx.Create(&credential).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, credential.ID, sortedProjectIDs(credential.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, credential.ID, sortedProjectIDs(credential.ProjectIDs), nil); err != nil {
 			return err
 		}
 		if lockedRegistry.CredentialRef == "" && credentialAllowsPush(credential.Usage) {
@@ -170,7 +170,7 @@ func (h *Handler) CreateRegistryCredential(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry_credential.create", credential.ID, true, credential.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry_credential.create", credential.ID, true, credential.Scope, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, credentialResponseWithManage(credential, true))
 }
 
@@ -181,7 +181,7 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 	}
 
 	var credential model.RegistryCredential
-	if err := h.dbFor(ctx).First(&credential, "id = ? and registry_id = ?", ctx.Param("credentialId"), registry.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&credential, "id = ? and registry_id = ?", ctx.Param("credentialId"), registry.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "registry credential not found")
 		return
 	}
@@ -196,19 +196,19 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 	hasNewPassword := strings.TrimSpace(input.Password) != ""
 	hasNewToken := strings.TrimSpace(input.Token) != ""
 	if hasNewPassword || hasNewToken {
-		if !h.secretAvailable() {
+		if !h.host.SecretAvailable() {
 			writeError(ctx, http.StatusInternalServerError, "SECRET_ENCRYPTION_KEY is required to save registry credentials in production")
 			return
 		}
 	}
 
-	scope, ownerRef, projectIDs, scopeOK := h.normalizeCredentialScopeWithinParent(ctx, user, input.Scope, input.ProjectIDs, registry.Scope, registry.ProjectIDs, "只有平台管理员可以创建全局镜像凭据")
+	scope, ownerRef, projectIDs, scopeOK := h.host.NormalizeCredentialScopeWithinParent(ctx, user, input.Scope, input.ProjectIDs, registry.Scope, registry.ProjectIDs, "只有平台管理员可以创建全局镜像凭据")
 	if !scopeOK {
 		return
 	}
 
 	var updated model.RegistryCredential
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedRegistry model.ArtifactRegistry
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRegistry, "id = ?", registry.ID).Error; err != nil {
 			return err
@@ -220,12 +220,12 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 		passwordRef := lockedCred.PasswordRef
 		if hasNewPassword {
 			resource := "registry_credential:" + lockedRegistry.ID + ":password"
-			newRef, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, input.Password, user.ID, resource)
+			newRef, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, input.Password, user.ID, resource)
 			if storeErr != nil {
 				return storeErr
 			}
 			if strings.TrimSpace(lockedCred.PasswordRef) != "" && lockedCred.PasswordRef != newRef {
-				if delErr := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.PasswordRef, resource); delErr != nil {
+				if delErr := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.PasswordRef, resource); delErr != nil {
 					return delErr
 				}
 			}
@@ -234,12 +234,12 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 		tokenRef := lockedCred.TokenRef
 		if hasNewToken {
 			resource := "registry_credential:" + lockedRegistry.ID + ":token"
-			newRef, storeErr := h.storeSecretWithDB(ctx.Request.Context(), tx, input.Token, user.ID, resource)
+			newRef, storeErr := h.host.StoreSecretWithDB(ctx.Request.Context(), tx, input.Token, user.ID, resource)
 			if storeErr != nil {
 				return storeErr
 			}
 			if strings.TrimSpace(lockedCred.TokenRef) != "" && lockedCred.TokenRef != newRef {
-				if delErr := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.TokenRef, resource); delErr != nil {
+				if delErr := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.TokenRef, resource); delErr != nil {
 					return delErr
 				}
 			}
@@ -266,7 +266,7 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 		if err := tx.Save(&lockedCred).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, lockedCred.ID, sortedProjectIDs(lockedCred.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceRegistryCredential, lockedCred.ID, sortedProjectIDs(lockedCred.ProjectIDs), nil); err != nil {
 			return err
 		}
 		if err := reconcileRegistryPushCredentialsTx(tx, lockedRegistry, &lockedCred); err != nil {
@@ -295,7 +295,7 @@ func (h *Handler) UpdateRegistryCredential(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry_credential.update", updated.ID, true, updated.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry_credential.update", updated.ID, true, updated.Scope, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, credentialResponseWithManage(updated, true))
 }
 
@@ -306,14 +306,14 @@ func (h *Handler) DeleteRegistryCredential(ctx *gin.Context) {
 	}
 
 	var credential model.RegistryCredential
-	if err := h.dbFor(ctx).First(&credential, "id = ? and registry_id = ?", ctx.Param("credentialId"), registry.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&credential, "id = ? and registry_id = ?", ctx.Param("credentialId"), registry.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "registry credential not found")
 		return
 	}
 	if !h.canManageRegistryCredential(ctx, user, registry, credential) {
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedRegistry model.ArtifactRegistry
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRegistry, "id = ?", registry.ID).Error; err != nil {
 			return err
@@ -325,10 +325,10 @@ func (h *Handler) DeleteRegistryCredential(ctx *gin.Context) {
 		if err := tx.Where("resource_type = ? and resource_id = ?", scopedResourceRegistryCredential, lockedCred.ID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
 			return err
 		}
-		if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.PasswordRef, "registry_credential:"+lockedCred.RegistryID+":password"); err != nil {
+		if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.PasswordRef, "registry_credential:"+lockedCred.RegistryID+":password"); err != nil {
 			return err
 		}
-		if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.TokenRef, "registry_credential:"+lockedCred.RegistryID+":token"); err != nil {
+		if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, lockedCred.TokenRef, "registry_credential:"+lockedCred.RegistryID+":token"); err != nil {
 			return err
 		}
 		if err := tx.Delete(&lockedCred).Error; err != nil {
@@ -354,7 +354,7 @@ func (h *Handler) DeleteRegistryCredential(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry_credential.delete", credential.ID, true, credential.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry_credential.delete", credential.ID, true, credential.Scope, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -479,12 +479,12 @@ func reconcileRegistryPushCredentialsTx(tx *gorm.DB, registry model.ArtifactRegi
 func (h *Handler) registryCredentialFor(user model.User, registry model.ArtifactRegistry, ctx context.Context) (model.RegistryCredential, bool) {
 	var credential model.RegistryCredential
 	if registry.CredentialRef != "" {
-		query := h.applyScopedResourceVisibilityForUser(h.dbWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, ctx)
+		query := h.host.ApplyScopedResourceVisibilityForUser(h.host.DBWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, ctx)
 		if err := query.First(&credential, "id = ? and registry_id = ?", registry.CredentialRef, registry.ID).Error; err == nil {
 			return credential, true
 		}
 	}
-	query := h.applyScopedResourceVisibilityForUser(h.dbWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, ctx)
+	query := h.host.ApplyScopedResourceVisibilityForUser(h.host.DBWithContext(ctx).Model(&model.RegistryCredential{}), scopedResourceRegistryCredential, user, ctx)
 	if query.Where("registry_id = ?", registry.ID).Order("case scope when 'user' then 0 when 'project' then 1 else 2 end, created_at desc").First(&credential).Error == nil {
 		return credential, true
 	}
@@ -496,17 +496,17 @@ func (h *Handler) registryPushCredentialFor(user model.User, registry model.Arti
 }
 
 func (h *Handler) registryPushCredentialForProject(user model.User, registry model.ArtifactRegistry, projectID string, ctx context.Context) (model.RegistryCredential, bool) {
-	if strings.TrimSpace(projectID) != "" && !h.registryUsableInProject(h.dbWithContext(ctx), user, registry, strings.TrimSpace(projectID), ctx) {
+	if strings.TrimSpace(projectID) != "" && !h.registryUsableInProject(h.host.DBWithContext(ctx), user, registry, strings.TrimSpace(projectID), ctx) {
 		return model.RegistryCredential{}, false
 	}
 	usages := []string{"push", "push-pull"}
 	var credential model.RegistryCredential
 	visibleCredentials := func() *gorm.DB {
-		query := h.dbWithContext(ctx).Model(&model.RegistryCredential{})
+		query := h.host.DBWithContext(ctx).Model(&model.RegistryCredential{})
 		if strings.TrimSpace(projectID) != "" {
-			return h.applyScopedResourceVisibilityForProject(query, scopedResourceRegistryCredential, user, projectID, ctx)
+			return h.host.ApplyScopedResourceVisibilityForProject(query, scopedResourceRegistryCredential, user, projectID, ctx)
 		}
-		return h.applyScopedResourceVisibilityForUser(query, scopedResourceRegistryCredential, user, ctx)
+		return h.host.ApplyScopedResourceVisibilityForUser(query, scopedResourceRegistryCredential, user, ctx)
 	}
 	if registry.CredentialRef != "" {
 		query := visibleCredentials()
@@ -526,7 +526,7 @@ func (h *Handler) attachRegistryCredentialProjects(credentials []model.RegistryC
 	for _, credential := range credentials {
 		ids = append(ids, credential.ID)
 	}
-	projectMap := h.scopedResourceProjectIDMap(scopedResourceRegistryCredential, ids, ctx)
+	projectMap := h.host.ScopedResourceProjectIDMap(scopedResourceRegistryCredential, ids, ctx)
 	for index := range credentials {
 		credentials[index].ProjectIDs = projectMap[credentials[index].ID]
 	}

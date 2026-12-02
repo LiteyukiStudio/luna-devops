@@ -64,50 +64,6 @@ func New(host Host) *Handler {
 	return &Handler{host: host}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB {
-	return h.host.DBFor(ctx)
-}
-
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-
-func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentUser(ctx)
-}
-
-func (h *Handler) requirePlatformAdmin(ctx *gin.Context) bool {
-	return h.host.RequirePlatformAdmin(ctx)
-}
-
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-
-func (h *Handler) secrets() SecretStore {
-	return h.host.Secrets()
-}
-
-func (h *Handler) normalizedRegistrationEmail(value string) (string, error) {
-	return h.host.NormalizeRegistrationEmail(value)
-}
-
-func (h *Handler) allowPersonalNotificationTest(ctx *gin.Context, userID string) bool {
-	return h.host.AllowPersonalNotificationTest(ctx, userID)
-}
-
-func (h *Handler) inboxService() InboxService {
-	return h.host.InboxService()
-}
-
-func (h *Handler) inboxDecisionAvailable() bool {
-	return h.host.InboxDecisionAvailable()
-}
-
-func (h *Handler) decideInboxAction(ctx context.Context, user model.User, requestID, decision string, expectedVersion int64) error {
-	return h.host.DecideInboxAction(ctx, user, requestID, decision, expectedVersion)
-}
-
 type paginationParams = transportapi.PaginationParams
 type paginatedResponseBody[T any] = transportapi.PaginatedResponseBody[T]
 

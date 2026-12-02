@@ -230,7 +230,7 @@ func (h *Handler) aiListBuildVariableSets(tc *aitool.ToolContext, in buildListVa
 		projRef = strings.TrimSpace(tc.ConversationProjectID)
 	}
 	if projRef != "" {
-		_, project, ok := h.authorizeProjectRef(tc.Gin, projRef, authz.ActionBuildRead)
+		_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, projRef, authz.ActionBuildRead)
 		if !ok {
 			return nil, tc.AbortedError("project.forbidden", "project is not accessible")
 		}
@@ -244,7 +244,7 @@ func (h *Handler) aiListBuildVariableSets(tc *aitool.ToolContext, in buildListVa
 
 	query := tc.DB.Model(&model.BuildVariableSet{})
 	var visible bool
-	query, visible = h.applyScopedResourceListVisibility(tc.Gin, query, scopedResourceBuildVariableSet, tc.User, effectiveProjectID, visibility)
+	query, visible = h.host.ApplyScopedResourceListVisibility(tc.Gin, query, scopedResourceBuildVariableSet, tc.User, effectiveProjectID, visibility)
 	if !visible {
 		return nil, tc.AbortedError("build.variable_set_forbidden", "cannot list build variable sets")
 	}
@@ -321,7 +321,7 @@ func (h *Handler) formatAIBuildVariableSet(user model.User, set model.BuildVaria
 		secretKeys = []string{}
 	}
 
-	canInspect, err := h.canInspectScopedResourceConfigByID(user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, ctx)
+	canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, ctx)
 	if err != nil {
 		return aiBuildVariableSetOutput{}, err
 	}
@@ -356,7 +356,7 @@ func (h *Handler) resolveScopedBuildEnvTarget(tc *aitool.ToolContext, rawScope, 
 	if err != nil {
 		return model.Project{}, model.Application{}, nil, "", "", err
 	}
-	allowed, roleErr := h.projectRoleActionAllowed(tc.Context(), tc.User, project.ID, authz.ActionSecretViewValue)
+	allowed, roleErr := h.host.ProjectRoleActionAllowed(tc.Context(), tc.User, project.ID, authz.ActionSecretViewValue)
 	if roleErr != nil {
 		return model.Project{}, model.Application{}, nil, "", "", aitool.NewError(http.StatusForbidden, "project.forbidden", roleErr.Error())
 	}
@@ -446,7 +446,7 @@ func formatBuildEnvConfigOutput(config model.BuildEnvironmentConfig) map[string]
 
 func (h *Handler) aiListBuildRuns(tc *aitool.ToolContext, in buildListRunsInput) (map[string]any, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildRead)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildRead)
 	if !ok {
 		return nil, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -541,7 +541,7 @@ func (h *Handler) aiListBuildRuns(tc *aitool.ToolContext, in buildListRunsInput)
 
 func (h *Handler) aiGetBuildRun(tc *aitool.ToolContext, in buildGetRunInput) (map[string]any, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildRead)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionBuildRead)
 	if !ok {
 		return nil, tc.AbortedError("project.forbidden", "project is not accessible")
 	}

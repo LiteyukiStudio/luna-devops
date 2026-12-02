@@ -147,7 +147,7 @@ func removeBuildVariableSetID(raw string, setID string) string {
 }
 
 func (h *Handlers) buildVariablesForRun(ctx *gin.Context, user model.User, projectID string, setIDs []string) (map[string]string, bool) {
-	variables, err := h.buildVariablesForRunByIDs(h.dbFor(ctx), user, projectID, setIDs, ctx.Request.Context())
+	variables, err := h.buildVariablesForRunByIDs(h.host.DBFor(ctx), user, projectID, setIDs, ctx.Request.Context())
 	if err != nil {
 		writeErrorCode(ctx, http.StatusBadRequest, "build.variable_set_unavailable", "build variable set is unavailable")
 		return nil, false
@@ -162,7 +162,7 @@ func (h *Handlers) buildVariablesForRunByIDs(db *gorm.DB, user model.User, proje
 		return nil, err
 	}
 	for _, set := range sets {
-		applyBuildVariableSetValues(output, set, func(ref string) string { return h.resolveSecret(ctx, ref) })
+		applyBuildVariableSetValues(output, set, func(ref string) string { return h.host.ResolveSecret(ctx, ref) })
 	}
 	return output, nil
 }
@@ -266,7 +266,7 @@ func (h *Handlers) buildVariableSetAccessible(user model.User, projectID string,
 	case "user":
 		return set.OwnerRef == user.ID
 	case "project":
-		for _, boundProjectID := range h.scopedResourceProjectIDs(scopedResourceBuildVariableSet, set.ID, ctx) {
+		for _, boundProjectID := range h.host.ScopedResourceProjectIDs(scopedResourceBuildVariableSet, set.ID, ctx) {
 			if boundProjectID == projectID {
 				return true
 			}
@@ -321,7 +321,7 @@ func (h *Handlers) buildVariableSetResponseForUser(user model.User, set model.Bu
 			secrets[key] = true
 		}
 	}
-	canInspectVariables, err := h.canInspectScopedResourceConfigByID(user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, ctx)
+	canInspectVariables, err := h.host.CanInspectScopedResourceConfigByID(user, set.Scope, set.OwnerRef, scopedResourceBuildVariableSet, set.ID, ctx)
 	if err != nil {
 		return buildVariableSetResponse{}, err
 	}

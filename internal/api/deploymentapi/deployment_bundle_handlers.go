@@ -19,11 +19,11 @@ import (
 )
 
 func (h *Handlers) ExportDeploymentTargetBundle(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead)
 	if !ok {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -32,20 +32,20 @@ func (h *Handlers) ExportDeploymentTargetBundle(ctx *gin.Context) {
 	var operationErr error
 	defer func() { endOperation(deploymentBundleOperationError(operationErr)) }()
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and application_id = ?", ctx.Param("targetId"), project.ID, app.ID).Error; err != nil {
 		operationErr = err
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeErrorCode(ctx, http.StatusNotFound, "deployment_target.not_found", "deployment target not found")
 			return
 		}
-		h.auditWithContext(user.ID, "deployment_bundle.export", ctx.Param("targetId"), false, "deployment_bundle.export_failed", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.export", ctx.Param("targetId"), false, "deployment_bundle.export_failed", ctx.Request.Context())
 		writeDeploymentBundleCode(ctx, "deployment_bundle.export_failed")
 		return
 	}
 	bundle, err := h.buildDeploymentTargetBundle(ctx.Request.Context(), project, app, target)
 	if err != nil {
 		operationErr = err
-		h.auditWithContext(user.ID, "deployment_bundle.export", target.ID, false, "deployment_bundle.export_failed", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.export", target.ID, false, "deployment_bundle.export_failed", ctx.Request.Context())
 		writeDeploymentBundleCode(ctx, "deployment_bundle.export_failed")
 		return
 	}
@@ -53,7 +53,7 @@ func (h *Handlers) ExportDeploymentTargetBundle(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
 	ctx.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	ctx.Header("X-Content-Type-Options", "nosniff")
-	h.auditWithContext(user.ID, "deployment_bundle.export", target.ID, true, "deployment_bundle.export_succeeded", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "deployment_bundle.export", target.ID, true, "deployment_bundle.export_succeeded", ctx.Request.Context())
 	ctx.JSON(http.StatusOK, bundle)
 }
 
@@ -70,24 +70,24 @@ func (h *Handlers) PreviewDeploymentTargetBundleImport(ctx *gin.Context) {
 	plan, err := h.buildDeploymentTargetImportPlan(ctx, user, project, app, request, false)
 	if err != nil {
 		operationErr = err
-		h.auditWithContext(user.ID, "deployment_bundle.preview", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.preview", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
 		writeDeploymentBundleError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "deployment_bundle.preview", app.ID, true, "deployment_bundle.preview_"+plan.Preview.Status, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "deployment_bundle.preview", app.ID, true, "deployment_bundle.preview_"+plan.Preview.Status, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, plan.Preview)
 }
 
 func (h *Handlers) ListDeploymentTargetBundleReferenceCandidates(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentUpdate)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentUpdate)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -141,7 +141,7 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	operationCtx, endOperation := telemetry.StartOperation(ctx.Request.Context(), "deployment", "bundle_import")
@@ -151,18 +151,18 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 	plan, err := h.buildDeploymentTargetImportPlan(ctx, user, project, app, request, true)
 	if err != nil {
 		operationErr = err
-		h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
 		writeDeploymentBundleError(ctx, err)
 		return
 	}
 	if plan.Preview.Status != deploymentBundleStatusReady {
 		err = &deploymentBundleError{Code: "deployment_bundle.not_ready", Message: "deployment bundle references or target stage are not ready"}
 		operationErr = err
-		h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
 		writeDeploymentBundleError(ctx, err)
 		return
 	}
-	if (plan.Input.BuildVariables != nil || len(plan.SecretValues) > 0) && !h.canManageBuildEnvironmentProject(ctx, user, project.ID) {
+	if (plan.Input.BuildVariables != nil || len(plan.SecretValues) > 0) && !h.host.CanManageBuildEnvironmentProject(ctx, user, project.ID) {
 		operationErr = errors.New("deployment bundle secret permission denied")
 		return
 	}
@@ -188,7 +188,7 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 	// 迁移包的密钥来自 secret requirements，不接受内联加密操作；普通项也不能与密钥同名。
 	if len(secretMutation.Values) > 0 || len(secretMutation.Generate) > 0 || len(secretMutation.Clear) > 0 || runtimeEnvironmentNamesConflict(target.EnvVars, runtimeSecretRefs) {
 		operationErr = errors.New("deployment bundle runtime environment conflict")
-		h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment.runtime_environment_key_conflict", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment.runtime_environment_key_conflict", ctx.Request.Context())
 		runtimeapi.WriteRuntimeEnvironmentKeyConflict(ctx)
 		return
 	}
@@ -197,7 +197,7 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 	for _, volumeInput := range dataVolumes {
 		if runtimeDataPathConflicts(volumeInput.MountPath, target.ConfigFiles, target.SecretFiles) {
 			operationErr = errors.New("deployment bundle runtime path conflict")
-			h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment_bundle.runtime_path_conflict", ctx.Request.Context())
+			h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment_bundle.runtime_path_conflict", ctx.Request.Context())
 			writeDeploymentBundleCode(ctx, "deployment_bundle.runtime_path_conflict")
 			return
 		}
@@ -205,22 +205,22 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 	changes, err := h.persistDeploymentTarget(target, dataVolumes, input.BuildHookBindings, buildEnvironment, secretEntries, true, ctx.Request.Context())
 	if errors.Is(err, errDeploymentStageExists) {
 		operationErr = err
-		h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment_bundle.stage_conflict", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, "deployment_bundle.stage_conflict", ctx.Request.Context())
 		writeDeploymentBundleError(ctx, &deploymentBundleError{Code: "deployment_bundle.stage_conflict", Message: "deployment stage already exists in the destination application"})
 		return
 	}
 	if err != nil {
 		operationErr = err
 		h.auditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, changes, err)
-		h.auditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "deployment_bundle.import", app.ID, false, deploymentBundleErrorCode(err), ctx.Request.Context())
 		writeDeploymentBundleError(ctx, err)
 		return
 	}
 	for _, entry := range secretEntries {
-		h.auditWithContext(user.ID, "secret.write", entry.ID, true, "deployment_bundle.secret_stored", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "secret.write", entry.ID, true, "deployment_bundle.secret_stored", ctx.Request.Context())
 	}
 	h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, changes)
-	h.auditWithContext(user.ID, "deployment_bundle.import", target.ID, true, "deployment_bundle.import_succeeded", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "deployment_bundle.import", target.ID, true, "deployment_bundle.import_succeeded", ctx.Request.Context())
 	// The transaction has committed at this point. Build the response from the
 	// values returned by that transaction instead of performing a fallible read
 	// and misreporting an already-created deployment as a failed import.
@@ -229,14 +229,14 @@ func (h *Handlers) ImportDeploymentTargetBundle(ctx *gin.Context) {
 }
 
 func (h *Handlers) prepareDeploymentTargetBundleImport(ctx *gin.Context, commit bool) (model.User, model.Project, model.Application, deploymentTargetBundleImportRequest, bool) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentUpdate)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentUpdate)
 	if !ok {
 		return model.User{}, model.Project{}, model.Application{}, deploymentTargetBundleImportRequest{}, false
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return model.User{}, model.Project{}, model.Application{}, deploymentTargetBundleImportRequest{}, false
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return model.User{}, model.Project{}, model.Application{}, deploymentTargetBundleImportRequest{}, false
 	}

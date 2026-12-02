@@ -69,28 +69,6 @@ func New(host Host) *Handler {
 	}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB { return h.host.DBFor(ctx) }
-
-func (h *Handler) dbWithContext(ctx context.Context) *gorm.DB {
-	return h.host.DBWithContext(ctx)
-}
-
-func (h *Handler) currentAIPlatformUser(ctx *gin.Context) (model.User, bool) {
-	return h.host.CurrentAIPlatformUser(ctx)
-}
-
-func (h *Handler) currentAIPlatformSession(ctx *gin.Context) (string, string, bool) {
-	return h.host.CurrentAIPlatformSession(ctx)
-}
-
-func (h *Handler) externalBaseURL(ctx *gin.Context) string {
-	return h.host.ExternalBaseURL(ctx)
-}
-
-func (h *Handler) adminConfiguredEgressContext(ctx context.Context, timeout time.Duration) context.Context {
-	return h.host.AdminConfiguredEgressContext(ctx, timeout)
-}
-
 type paginationParams = transportapi.PaginationParams
 
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {

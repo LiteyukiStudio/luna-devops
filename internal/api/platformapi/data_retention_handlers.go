@@ -26,14 +26,14 @@ type dataRetentionRange struct {
 }
 
 func (h *Handler) ListDataRetentionCatalog(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"items": retention.Catalog()})
 }
 
 func (h *Handler) PreviewDataRetention(ctx *gin.Context) {
-	if !h.requirePlatformAdmin(ctx) {
+	if !h.host.RequirePlatformAdmin(ctx) {
 		return
 	}
 	input, ok := bindDataRetentionRange(ctx)
@@ -41,7 +41,7 @@ func (h *Handler) PreviewDataRetention(ctx *gin.Context) {
 		return
 	}
 
-	items, err := retention.NewService(h.dbFor(ctx)).Preview(ctx.Request.Context(), input.Datasets, input.StartAt, input.EndAt, time.Now())
+	items, err := retention.NewService(h.host.DBFor(ctx)).Preview(ctx.Request.Context(), input.Datasets, input.StartAt, input.EndAt, time.Now())
 	if err != nil {
 		writeDataRetentionError(ctx, err)
 		return
@@ -50,23 +50,23 @@ func (h *Handler) PreviewDataRetention(ctx *gin.Context) {
 }
 
 func (h *Handler) CleanupDataRetention(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	input, ok := bindDataRetentionRange(ctx)
 	if !ok {
-		h.auditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", false, "invalid cleanup request", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", false, "invalid cleanup request", ctx.Request.Context())
 		return
 	}
 
-	items, err := retention.NewService(h.dbFor(ctx)).Cleanup(ctx.Request.Context(), input.Datasets, input.StartAt, input.EndAt, time.Now())
+	items, err := retention.NewService(h.host.DBFor(ctx)).Cleanup(ctx.Request.Context(), input.Datasets, input.StartAt, input.EndAt, time.Now())
 	if err != nil {
-		h.auditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", false, dataRetentionFailureSummary(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", false, dataRetentionFailureSummary(err), ctx.Request.Context())
 		writeDataRetentionError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", true, dataRetentionResultSummary(items), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, dataRetentionCleanupAction, "data_retention", true, dataRetentionResultSummary(items), ctx.Request.Context())
 	ctx.JSON(http.StatusOK, gin.H{"items": items})
 }
 

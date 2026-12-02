@@ -355,7 +355,7 @@ func (h *Handlers) oauthCookieUser(ctx *gin.Context) (model.User, bool) {
 		return model.User{}, false
 	}
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error; err != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return model.User{}, false
 	}
@@ -428,7 +428,7 @@ func (h *Handlers) authenticateOAuthTokenClient(
 		return oauthClientAuthentication{}, false
 	}
 	var application model.OAuthApplication
-	if clientID == "" || h.dbFor(ctx).First(&application, "client_id = ? and revoked_at is null", clientID).Error != nil {
+	if clientID == "" || h.host.DBFor(ctx).First(&application, "client_id = ? and revoked_at is null", clientID).Error != nil {
 		oauthError(ctx, http.StatusUnauthorized, "invalid_client", "Client authentication failed")
 		return oauthClientAuthentication{}, false
 	}

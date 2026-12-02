@@ -43,7 +43,7 @@ func (h *Handlers) GetOAuthAuthorizationRequest(ctx *gin.Context) {
 		return
 	}
 	var grant model.OAuthGrant
-	grantErr := h.dbFor(ctx).First(
+	grantErr := h.host.DBFor(ctx).First(
 		&grant,
 		"application_id = ? and user_id = ? and revoked_at is null",
 		application.ID,
@@ -98,7 +98,7 @@ func (h *Handlers) DecideOAuthAuthorization(ctx *gin.Context) {
 		CodeHash: hashToken(plainCode), RedirectURI: input.RedirectURI, Scope: scope,
 		CodeChallenge: input.CodeChallenge, CodeChallengeMethod: "S256", ExpiresAt: time.Now().Add(oauthAuthorizationCodeTTL),
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		return recordOAuthAuthorizationConsent(tx, &authorizationCode)
 	})
 	if err != nil {
@@ -175,7 +175,7 @@ func (h *Handlers) RevokeOAuthToken(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		application, err := lockOAuthClientApplication(tx, authentication, true)
 		if err != nil {
 			return err
@@ -304,7 +304,7 @@ func (h *Handlers) RegisterOAuthClient(ctx *gin.Context) {
 		CreatedAt:               now,
 		UpdatedAt:               now,
 	}
-	if err := h.dbFor(ctx).Create(&application).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&application).Error; err != nil {
 		telemetry.LogError(ctx.Request.Context(), "Dynamic OAuth client registration save failed", "oauth.register.failed",
 			"oauth.register", "database.oauth_register.failed", err)
 		telemetry.MarkHTTPErrorLogged(ctx)
@@ -386,7 +386,7 @@ func hasControlCharacters(value string) bool {
 }
 
 func (h *Handlers) GetOAuthAuthorizationServerMetadata(ctx *gin.Context) {
-	baseURL := strings.TrimRight(h.externalBaseURL(ctx), "/")
+	baseURL := strings.TrimRight(h.host.ExternalBaseURL(ctx), "/")
 	if baseURL == "" {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "oauth.public_base_url.required", "PUBLIC_BASE_URL is required")
 		return
@@ -407,7 +407,7 @@ func (h *Handlers) GetOAuthAuthorizationServerMetadata(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetOAuthProtectedResourceMetadata(ctx *gin.Context) {
-	baseURL := strings.TrimRight(h.externalBaseURL(ctx), "/")
+	baseURL := strings.TrimRight(h.host.ExternalBaseURL(ctx), "/")
 	if baseURL == "" {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "oauth.public_base_url.required", "PUBLIC_BASE_URL is required")
 		return
@@ -424,7 +424,7 @@ func (h *Handlers) GetOAuthProtectedResourceMetadata(ctx *gin.Context) {
 
 func (h *Handlers) validateOAuthAuthorizationRequest(ctx *gin.Context, clientID, redirectURI, requestedScope, challenge, challengeMethod string, user model.User, allowDynamicScopeNarrowing bool) (model.OAuthApplication, string, bool) {
 	var application model.OAuthApplication
-	if h.dbFor(ctx).First(&application, "client_id = ? and revoked_at is null", strings.TrimSpace(clientID)).Error != nil {
+	if h.host.DBFor(ctx).First(&application, "client_id = ? and revoked_at is null", strings.TrimSpace(clientID)).Error != nil {
 		writeErrorCode(ctx, http.StatusNotFound, "oauth.application.not_found", "OAuth application not found")
 		return model.OAuthApplication{}, "", false
 	}
@@ -470,7 +470,7 @@ func (h *Handlers) exchangeOAuthAuthorizationCode(ctx *gin.Context, authenticati
 	plainCode := strings.TrimSpace(input.Code)
 	redirectURI := strings.TrimSpace(input.RedirectURI)
 	response, err := exchangeOAuthAuthorizationCodeValue(
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		authentication,
 		plainCode,
 		redirectURI,
@@ -494,7 +494,7 @@ func (h *Handlers) exchangeOAuthAuthorizationCode(ctx *gin.Context, authenticati
 
 func (h *Handlers) exchangeOAuthRefreshToken(ctx *gin.Context, authentication oauthClientAuthentication, input oauthTokenInput) {
 	plainRefreshToken := strings.TrimSpace(input.RefreshToken)
-	response, err := exchangeOAuthRefreshTokenValue(h.dbFor(ctx), authentication, plainRefreshToken, input.Scope, time.Now())
+	response, err := exchangeOAuthRefreshTokenValue(h.host.DBFor(ctx), authentication, plainRefreshToken, input.Scope, time.Now())
 	if errors.Is(err, errOAuthInvalidClient) {
 		oauthError(ctx, http.StatusUnauthorized, "invalid_client", "Client authentication failed")
 		return

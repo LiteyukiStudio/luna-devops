@@ -76,22 +76,11 @@ func New(host Host) *Handler {
 	return &Handler{host: host}
 }
 
-func (h *Handler) dbFor(ctx *gin.Context) *gorm.DB { return h.host.DBFor(ctx) }
 func (h *Handler) currentUser(ctx *gin.Context) (model.User, bool) {
 	return h.host.CurrentUser(ctx)
 }
-func (h *Handler) auditWithContext(userID, action, resource string, success bool, message string, ctx context.Context) {
-	h.host.AuditWithContext(userID, action, resource, success, message, ctx)
-}
-func (h *Handler) configValues(keys []string) map[string]string {
-	return h.host.ConfigValues(keys)
-}
-func (h *Handler) allConfigValues() map[string]string { return h.host.AllConfigValues() }
 func (h *Handler) configDefinitionByKey(key string) *ConfigDefinition {
 	return h.host.ConfigDefinition(key)
-}
-func (h *Handler) resolveSecret(ctx context.Context, ref string) string {
-	return h.host.ResolveSecret(ctx, ref)
 }
 
 type paginationParams = transportapi.PaginationParams

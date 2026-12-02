@@ -21,11 +21,11 @@ const (
 // RelayBrowserTraces gives the authenticated web client a same-origin OTLP
 // endpoint without exposing collector credentials or topology to the browser.
 func (h *Handler) RelayBrowserTraces(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	target, err := browserTraceEndpoint(h.config())
+	target, err := browserTraceEndpoint(h.host.Config())
 	if err != nil {
 		// The browser can keep one same-origin exporter configuration in every
 		// environment. Disabled server-side telemetry intentionally becomes a
@@ -33,7 +33,7 @@ func (h *Handler) RelayBrowserTraces(ctx *gin.Context) {
 		ctx.Status(http.StatusNoContent)
 		return
 	}
-	allowed, err := h.allowRate(ctx.Request.Context(), "browser_telemetry:"+user.ID, browserTelemetryRateLimit, time.Minute)
+	allowed, err := h.host.AllowRate(ctx.Request.Context(), "browser_telemetry:"+user.ID, browserTelemetryRateLimit, time.Minute)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "telemetry.rate_limit_unavailable", err.Error())
 		return
@@ -63,7 +63,7 @@ func (h *Handler) RelayBrowserTraces(ctx *gin.Context) {
 		return
 	}
 	request.Header.Set("Content-Type", mediaType)
-	for key, value := range otlpRelayHeaders(h.config()) {
+	for key, value := range otlpRelayHeaders(h.host.Config()) {
 		request.Header.Set(key, value)
 	}
 	response, err := telemetry.InstrumentHTTPClient(&http.Client{Timeout: 5 * time.Second}).Do(request)

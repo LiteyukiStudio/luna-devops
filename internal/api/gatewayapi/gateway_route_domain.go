@@ -21,7 +21,7 @@ import (
 var errGatewayDomainRuntimeReferenceRequired = errors.New("routeId or deploymentTargetId is required")
 
 func (h *Handlers) CheckGatewayDomain(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionGatewayRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayRead); !ok {
 		return
 	}
 	cluster, err := h.gatewayClusterForDomainCheck(ctx)
@@ -40,7 +40,7 @@ func (h *Handlers) CheckGatewayDomain(ctx *gin.Context) {
 	}
 	routeID := strings.TrimSpace(ctx.Query("routeId"))
 	var routes []model.GatewayRoute
-	if err := h.dbFor(ctx).Select("id").
+	if err := h.host.DBFor(ctx).Select("id").
 		Where("host = ?", host).
 		Find(&routes).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -63,7 +63,7 @@ func (h *Handlers) CheckGatewayDomain(ctx *gin.Context) {
 func (h *Handlers) gatewayClusterForDomainCheck(ctx *gin.Context) (model.RuntimeCluster, error) {
 	if routeID := strings.TrimSpace(ctx.Query("routeId")); routeID != "" {
 		var route model.GatewayRoute
-		if err := h.dbFor(ctx).First(&route, "id = ? and project_id = ?", routeID, ctx.Param("projectId")).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&route, "id = ? and project_id = ?", routeID, ctx.Param("projectId")).Error; err != nil {
 			return model.RuntimeCluster{}, fmt.Errorf("load gateway route for domain check: %w", err)
 		}
 		cluster, err := h.runtimeClusterForGatewayRoute(route, ctx.Request.Context())
@@ -74,7 +74,7 @@ func (h *Handlers) gatewayClusterForDomainCheck(ctx *gin.Context) (model.Runtime
 	}
 	if targetID := strings.TrimSpace(ctx.Query("deploymentTargetId")); targetID != "" {
 		var target model.DeploymentTarget
-		if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ?", targetID, ctx.Param("projectId")).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ?", targetID, ctx.Param("projectId")).Error; err != nil {
 			return model.RuntimeCluster{}, fmt.Errorf("load deployment target for domain check: %w", err)
 		}
 		cluster, err := h.runtimeClusterForDeploymentTargetValue(target, ctx.Request.Context())
@@ -93,7 +93,7 @@ func (h *Handlers) defaultGatewayHost(project model.Project, stage, applicationI
 	}
 	appIdentifier := gatewayHostSegment(applicationIdentifier)
 	projectIdentifier := gatewayHostSegment(project.Identifier)
-	stageSlug := gatewayHostSegment(h.normalizeStage(stage))
+	stageSlug := gatewayHostSegment(h.host.NormalizeStage(stage))
 	if appIdentifier == "" || projectIdentifier == "" {
 		return ""
 	}
@@ -173,14 +173,14 @@ func (h *Handlers) gatewayRouteDomainSuffix(ctx *gin.Context, selected string, c
 }
 
 func (h *Handlers) gatewayPublicScheme(cluster model.RuntimeCluster) string {
-	return h.normalizeGatewayPublicScheme(cluster.GatewayPublicScheme)
+	return h.host.NormalizeGatewayPublicScheme(cluster.GatewayPublicScheme)
 }
 
 func (h *Handlers) gatewayPublicPort(cluster model.RuntimeCluster) int {
 	if h.gatewayPublicScheme(cluster) == "https" {
-		return h.normalizePort(cluster.GatewayPublicPort, 443)
+		return h.host.NormalizePort(cluster.GatewayPublicPort, 443)
 	}
-	return h.normalizePort(cluster.GatewayPublicPort, 80)
+	return h.host.NormalizePort(cluster.GatewayPublicPort, 80)
 }
 
 func (h *Handlers) gatewayRouteWithAccessURL(route model.GatewayRoute, ctx context.Context) (model.GatewayRoute, error) {
@@ -263,6 +263,6 @@ func (h *Handlers) gatewayHostExists(host, routeID string, ctx context.Context) 
 		return false
 	}
 	var count int64
-	query := h.dbWithContext(ctx).Model(&model.GatewayRoute{}).Where("host = ? and id <> ?", host, routeID)
+	query := h.host.DBWithContext(ctx).Model(&model.GatewayRoute{}).Where("host = ? and id <> ?", host, routeID)
 	return query.Count(&count).Error == nil && count > 0
 }

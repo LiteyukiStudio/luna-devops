@@ -80,11 +80,11 @@ type InboxChangedEvent struct {
 }
 
 func (h *Handler) StreamInboxChanges(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	unreadCount, err := h.inboxService().UnreadCount(ctx.Request.Context(), user.ID)
+	unreadCount, err := h.host.InboxService().UnreadCount(ctx.Request.Context(), user.ID)
 	if err != nil {
 		WriteInboxError(ctx, err)
 		return
@@ -119,7 +119,7 @@ func (h *Handler) StreamInboxChanges(ctx *gin.Context) {
 		case <-ctx.Request.Context().Done():
 			return
 		case change := <-changes:
-			count, countErr := h.inboxService().UnreadCount(ctx.Request.Context(), user.ID)
+			count, countErr := h.host.InboxService().UnreadCount(ctx.Request.Context(), user.ID)
 			if countErr != nil {
 				return
 			}
@@ -129,7 +129,7 @@ func (h *Handler) StreamInboxChanges(ctx *gin.Context) {
 			}
 			flusher.Flush()
 		case <-pollTicker.C:
-			count, countErr := h.inboxService().UnreadCount(ctx.Request.Context(), user.ID)
+			count, countErr := h.host.InboxService().UnreadCount(ctx.Request.Context(), user.ID)
 			if countErr != nil {
 				return
 			}

@@ -34,12 +34,12 @@ type gatewayTrafficStatusResponse struct {
 
 func (h *Handler) GetGatewayTrafficStatus(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	if _, ok := h.currentUser(ctx); !ok {
+	if _, ok := h.host.CurrentUser(ctx); !ok {
 		return
 	}
 
 	var installations []model.SystemComponentInstallation
-	if err := h.dbFor(ctx).Where("component_id = ?", systemComponentGatewayTrafficProbe).Order("created_at desc").Find(&installations).Error; err != nil {
+	if err := h.host.DBFor(ctx).Where("component_id = ?", systemComponentGatewayTrafficProbe).Order("created_at desc").Find(&installations).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -57,11 +57,11 @@ func (h *Handler) GetGatewayTrafficStatus(ctx *gin.Context) {
 		return
 	}
 
-	h.observeSystemComponentInstallations(ctx.Request.Context(), installations)
+	h.host.ObserveSystemComponentInstallations(ctx.Request.Context(), installations)
 	runtimeStatus, observationCode, observedAt := summarizeGatewayTrafficProbeObservations(installations)
 
 	var latestUsage model.BillingUsageRecord
-	usageResult := h.dbFor(ctx).
+	usageResult := h.host.DBFor(ctx).
 		Where("resource_type = ? and meter = ? and status = ?", billing.ResourceTypeGateway, "gateway.egress_gib", "settled").
 		Order("period_end desc").
 		First(&latestUsage)
@@ -151,14 +151,14 @@ func (h *Handler) CreateGatewayTrafficUsage(ctx *gin.Context) {
 	var component model.SystemComponentInstallation
 	componentAuthenticated := false
 	if token := bearerTokenFromHeader(ctx.GetHeader("Authorization")); token != "" {
-		if item, ok := h.systemComponentForBearerToken(token, systemComponentGatewayTrafficProbe, ctx.Request.Context()); ok {
+		if item, ok := h.host.SystemComponentForBearerToken(token, systemComponentGatewayTrafficProbe, ctx.Request.Context()); ok {
 			component = item
 			componentAuthenticated = true
 			actorID = item.ID
 		}
 	}
 	if !componentAuthenticated {
-		user, ok := h.currentUser(ctx)
+		user, ok := h.host.CurrentUser(ctx)
 		if !ok {
 			return
 		}
@@ -192,7 +192,7 @@ func (h *Handler) CreateGatewayTrafficUsage(ctx *gin.Context) {
 		return
 	}
 	var route model.GatewayRoute
-	if err := h.dbFor(ctx).First(&route, "id = ? and delete_status = ?", routeID, "active").Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&route, "id = ? and delete_status = ?", routeID, "active").Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "gateway route not found")
 		return
 	}
@@ -200,7 +200,7 @@ func (h *Handler) CreateGatewayTrafficUsage(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusForbidden, "billing.gateway_route_cluster_forbidden", "gateway route does not belong to the probe runtime cluster")
 		return
 	}
-	err = (billing.Service{DB: h.dbFor(ctx)}).SettleGatewayTrafficWindow(billing.GatewayTrafficUsageInput{
+	err = (billing.Service{DB: h.host.DBFor(ctx)}).SettleGatewayTrafficWindow(billing.GatewayTrafficUsageInput{
 		Route:         route,
 		ResponseBytes: input.ResponseBytes,
 		RequestCount:  input.RequestCount,
@@ -216,13 +216,13 @@ func (h *Handler) CreateGatewayTrafficUsage(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(actorID, "billing.gateway_traffic", route.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(actorID, "billing.gateway_traffic", route.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, gin.H{"status": "settled"})
 }
 
 func (h *Handler) CreateGatewayTrafficProbeHello(ctx *gin.Context) {
 	token := bearerTokenFromHeader(ctx.GetHeader("Authorization"))
-	_, ok := h.systemComponentForBearerToken(token, systemComponentGatewayTrafficProbe, ctx.Request.Context())
+	_, ok := h.host.SystemComponentForBearerToken(token, systemComponentGatewayTrafficProbe, ctx.Request.Context())
 	if !ok {
 		writeError(ctx, http.StatusUnauthorized, "gateway traffic probe token is invalid")
 		return
@@ -244,12 +244,12 @@ func (h *Handler) gatewayRouteBelongsToRuntimeCluster(route model.GatewayRoute, 
 		return false
 	}
 	var target model.DeploymentTarget
-	if err := h.dbWithContext(ctx).Select("id", "cluster_id").First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Select("id", "cluster_id").First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
 		return false
 	}
 	targetClusterID := strings.TrimSpace(target.ClusterID)
 	if targetClusterID == "" {
-		targetClusterID = h.defaultRuntimeClusterID(ctx)
+		targetClusterID = h.host.DefaultRuntimeClusterID(ctx)
 	}
 	return targetClusterID == clusterID
 }

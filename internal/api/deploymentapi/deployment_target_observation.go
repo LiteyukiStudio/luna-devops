@@ -57,7 +57,7 @@ func withDisabledStatus(target model.DeploymentTarget) model.DeploymentTarget {
 func (h *Handlers) observeDeploymentTargetWorkload(ctx context.Context, project model.Project, target model.DeploymentTarget) model.DeploymentTarget {
 	observedAt := time.Now().UTC()
 	target.LastCheckedAt = &observedAt
-	cluster, err := runtimecluster.ResolveForTarget(h.dbWithContext(ctx), target.ClusterID)
+	cluster, err := runtimecluster.ResolveForTarget(h.host.DBWithContext(ctx), target.ClusterID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		target.Status = observation.StatusNotConfigured
 		target.ObservationCode = "deployment_target.runtime_cluster_not_configured"

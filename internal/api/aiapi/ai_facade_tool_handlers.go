@@ -208,7 +208,7 @@ func (h *Handler) handleAIFacadeTool(ctx *gin.Context, isPreview bool) {
 
 	tc := aitool.NewToolContext(
 		ctx,
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		user,
 		binding.ActorSessionID,
 		binding.ConversationID,
@@ -261,7 +261,7 @@ func (h *Handler) handleAIFacadeTool(ctx *gin.Context, isPreview bool) {
 
 	out, execErr := tool.Execute(tc, effectiveArgs)
 	if tool.Catalog.ApprovalTier != aitool.ApprovalTierL0 || tool.Catalog.Effect != aitool.EffectRead || slices.Contains(tool.Catalog.RequiredScopes, "web:read") {
-		h.auditWithContext(
+		h.host.AuditWithContext(
 			binding.OwnerUserID,
 			"ai.tool.execute",
 			tool.Catalog.OperationID+":"+toolCallID,
@@ -283,7 +283,7 @@ func (h *Handler) handleAIFacadeTool(ctx *gin.Context, isPreview bool) {
 
 func (h *Handler) resolveAIFacadeToolBinding(ctx *gin.Context, runID, toolCallID string) (aiFacadeToolBinding, bool) {
 	var binding aiFacadeToolBinding
-	result := h.dbFor(ctx).Raw(`
+	result := h.host.DBFor(ctx).Raw(`
 		SELECT r.owner_user_id,
 		       COALESCE(r.actor_session_id, '') AS actor_session_id,
 		       r.conversation_id,
@@ -352,7 +352,7 @@ func (h *Handler) enforceConversationProjectSandbox(
 	}
 
 	var convProject model.Project
-	if err := h.dbFor(ctx).First(&convProject, "id = ? AND deleted_at IS NULL", conversationProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&convProject, "id = ? AND deleted_at IS NULL", conversationProjectID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, mismatchErr("bound conversation project no longer exists")
 		}
@@ -500,7 +500,7 @@ func (h *Handler) isTargetProductionStage(ctx *gin.Context, conversationProjectI
 	if targetVal == "" {
 		return false
 	}
-	db := h.dbFor(ctx)
+	db := h.host.DBFor(ctx)
 	if db == nil {
 		return false
 	}

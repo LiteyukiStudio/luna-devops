@@ -28,11 +28,11 @@ type platformEventResponse struct {
 }
 
 func (h *Handlers) ListPlatformEvents(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
@@ -77,12 +77,12 @@ func (h *Handlers) ListPlatformEvents(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetPlatformEvent(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var event model.PlatformEvent
-	if err := h.dbFor(ctx).First(&event, "id = ?", ctx.Param("eventId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&event, "id = ?", ctx.Param("eventId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "event not found")
 		return
 	}
@@ -92,7 +92,7 @@ func (h *Handlers) GetPlatformEvent(ctx *gin.Context) {
 	}
 	var deliveryCount int64
 	if authz.IsPlatformAdmin(user.Role) {
-		if err := h.dbFor(ctx).Model(&model.NotificationDelivery{}).Where("event_id = ?", event.ID).Count(&deliveryCount).Error; err != nil {
+		if err := h.host.DBFor(ctx).Model(&model.NotificationDelivery{}).Where("event_id = ?", event.ID).Count(&deliveryCount).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -108,18 +108,18 @@ func (h *Handlers) GetPlatformEvent(ctx *gin.Context) {
 }
 
 func (h *Handlers) ListPlatformEventCatalog(ctx *gin.Context) {
-	if _, ok := h.currentUser(ctx); !ok {
+	if _, ok := h.host.CurrentUser(ctx); !ok {
 		return
 	}
 	ctx.JSON(http.StatusOK, platformevent.Catalog())
 }
 
 func (h *Handlers) platformEventsVisibleTo(user model.User, visibility projectservice.ListVisibility, ctx context.Context) *gorm.DB {
-	query := h.dbWithContext(ctx).Model(&model.PlatformEvent{})
+	query := h.host.DBWithContext(ctx).Model(&model.PlatformEvent{})
 	if visibility == projectservice.ListVisibilityAll {
 		return query
 	}
-	projectIDs := h.projectIDsForUser(ctx, user.ID)
+	projectIDs := h.host.ProjectIDsForUser(ctx, user.ID)
 	if len(projectIDs) == 0 {
 		return query.Where("actor_id = ?", user.ID)
 	}
@@ -132,9 +132,9 @@ func (h *Handlers) platformEventsVisibleTo(user model.User, visibility projectse
 // projects the caller has left are not disclosed.
 func (h *Handlers) platformEventResourceNames(ctx context.Context, user model.User, events []model.PlatformEvent) (map[string]string, error) {
 	if !authz.IsPlatformAdmin(user.Role) {
-		events = platformEventsInProjects(events, h.projectIDsForUser(ctx, user.ID))
+		events = platformEventsInProjects(events, h.host.ProjectIDsForUser(ctx, user.ID))
 	}
-	return (platformevent.Service{DB: h.dbWithContext(ctx)}).ResourceNames(ctx, events)
+	return (platformevent.Service{DB: h.host.DBWithContext(ctx)}).ResourceNames(ctx, events)
 }
 
 func platformEventsInProjects(events []model.PlatformEvent, projectIDs []string) []model.PlatformEvent {
@@ -152,7 +152,7 @@ func platformEventsInProjects(events []model.PlatformEvent, projectIDs []string)
 }
 
 func (h *Handlers) canReadPlatformEvent(ctx context.Context, user model.User, event model.PlatformEvent) bool {
-	return canReadPlatformEventForUser(user, event, h.projectIDsForUser(ctx, user.ID))
+	return canReadPlatformEventForUser(user, event, h.host.ProjectIDsForUser(ctx, user.ID))
 }
 
 func canReadPlatformEventForUser(user model.User, event model.PlatformEvent, projectIDs []string) bool {

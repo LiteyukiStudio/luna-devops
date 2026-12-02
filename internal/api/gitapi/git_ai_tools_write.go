@@ -308,7 +308,7 @@ func (h *Handler) aiResolveManageableGitAccount(tc *aitool.ToolContext, accountR
 			if filterProviderID != "" && acc.ProviderID != filterProviderID {
 				return model.GitAccount{}, aitool.BadRequest("argument_invalid", "cannot change provider of an existing GitAccount")
 			}
-			acc.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitAccount, acc.ID, tc.Context())
+			acc.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitAccount, acc.ID, tc.Context())
 			return acc, nil
 		}
 	}
@@ -333,14 +333,14 @@ func (h *Handler) aiResolveManageableGitAccount(tc *aitool.ToolContext, accountR
 	if err != nil {
 		return model.GitAccount{}, err
 	}
-	resolved.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitAccount, resolved.ID, tc.Context())
+	resolved.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitAccount, resolved.ID, tc.Context())
 	return resolved, nil
 }
 
 func (h *Handler) canManageGitAccountSilent(tc *aitool.ToolContext, account model.GitAccount) bool {
 	child, _ := aitool.NewToolContext(tc.ParentGin, tc.DB, tc.User, tc.SessionID, tc.ConversationID, tc.ConversationProjectID, tc.RunID, tc.ToolCallID, tc.IdempotencyKey, tc.InputMode, nil), false
 	h.syncGinUser(child)
-	return h.canManageScopedResourceByID(child.Gin, tc.User, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, "forbidden")
+	return h.host.CanManageScopedResourceByID(child.Gin, tc.User, account.Scope, account.OwnerRef, scopedResourceGitAccount, account.ID, "forbidden")
 }
 
 func (h *Handler) prepareSaveGitAccount(tc *aitool.ToolContext, in gitSaveAccountInput) (preparedGitAccountSave, error) {
@@ -392,7 +392,7 @@ func (h *Handler) prepareSaveGitAccount(tc *aitool.ToolContext, in gitSaveAccoun
 			}
 		}
 		projectIDs := mergeIncrementalProjectIDs(nil, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeCredentialScopeWithinParent(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeCredentialScopeWithinParent(
 			tc.Gin, tc.User, normalizeGitScope(rawScope), projectIDs, provider.Scope, provider.ProjectIDs, "platform administrator role is required for global Git credentials",
 		)
 		if !ok {
@@ -431,7 +431,7 @@ func (h *Handler) prepareSaveGitAccount(tc *aitool.ToolContext, in gitSaveAccoun
 	if err := tc.DB.First(&provider, "id = ? AND enabled = ?", existing.ProviderID, true).Error; err != nil {
 		return prep, aitool.NotFound("git.provider_not_found", "parent GitProvider is disabled or missing")
 	}
-	provider.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, tc.Context())
+	provider.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, provider.ID, tc.Context())
 
 	if refreshOAuth {
 		if strings.TrimSpace(existing.RefreshTokenRef) == "" {
@@ -454,7 +454,7 @@ func (h *Handler) prepareSaveGitAccount(tc *aitool.ToolContext, in gitSaveAccoun
 			targetScope = normalizeGitScope(*in.Scope)
 		}
 		mergedProjects := mergeIncrementalProjectIDs(existing.ProjectIDs, addIDs, removeIDs)
-		scope, ownerRef, normalizedProjects, ok := h.normalizeCredentialScopeWithinParent(
+		scope, ownerRef, normalizedProjects, ok := h.host.NormalizeCredentialScopeWithinParent(
 			tc.Gin, tc.User, targetScope, mergedProjects, provider.Scope, provider.ProjectIDs, "platform administrator role is required for global Git credentials",
 		)
 		if !ok {
@@ -552,7 +552,7 @@ func (h *Handler) aiExecuteSaveGitAccount(tc *aitool.ToolContext, in gitSaveAcco
 			if err := tx.Create(&account).Error; err != nil {
 				return err
 			}
-			return h.replaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, account.ID, sortedProjectIDs(account.ProjectIDs), nil)
+			return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, account.ID, sortedProjectIDs(account.ProjectIDs), nil)
 		})
 		if errors.Is(txErr, errGitProviderUnavailable) {
 			return nil, aitool.NotFound("git.provider_not_found", "git provider not found")
@@ -563,7 +563,7 @@ func (h *Handler) aiExecuteSaveGitAccount(tc *aitool.ToolContext, in gitSaveAcco
 		if txErr != nil {
 			return nil, aitool.BadRequest("git.account_save_failed", txErr.Error())
 		}
-		h.auditWithContext(tc.User.ID, "git_account.create", account.ID, true, account.Scope, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "git_account.create", account.ID, true, account.Scope, tc.Context())
 		h.observeGitAccount(tc.Context(), tc.User, &account)
 		resp := map[string]any(gitAccountResponseWithManage(account, true))
 		if strings.TrimSpace(tc.ConversationProjectID) != "" {
@@ -633,7 +633,7 @@ func (h *Handler) aiExecuteSaveGitAccount(tc *aitool.ToolContext, in gitSaveAcco
 		if err := tx.Save(&locked).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitAccount, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
 			return err
 		}
 		updated = locked
@@ -655,7 +655,7 @@ func (h *Handler) aiExecuteSaveGitAccount(tc *aitool.ToolContext, in gitSaveAcco
 		return nil, aitool.BadRequest("git.account_save_failed", txErr.Error())
 	}
 
-	h.auditWithContext(tc.User.ID, "git_account.update", updated.ID, true, updated.Scope, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "git_account.update", updated.ID, true, updated.Scope, tc.Context())
 	h.observeGitAccount(tc.Context(), tc.User, &updated)
 	resp := map[string]any(gitAccountResponseWithManage(updated, true))
 	if strings.TrimSpace(tc.ConversationProjectID) != "" {
@@ -748,7 +748,7 @@ func (h *Handler) aiExecuteDeleteGitAccount(tc *aitool.ToolContext, in gitDelete
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "git.account_delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "git_account.delete", account.ID, true, account.Username, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "git_account.delete", account.ID, true, account.Username, tc.Context())
 	out := map[string]any{
 		"id":      account.ID,
 		"deleted": true,
@@ -763,7 +763,7 @@ func (h *Handler) aiExecuteDeleteGitAccount(tc *aitool.ToolContext, in gitDelete
 
 func (h *Handler) prepareBindRepository(tc *aitool.ToolContext, in gitBindRepositoryInput) (model.Project, model.Application, model.GitProvider, model.RepositoryBinding, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
 	if !ok {
 		return model.Project{}, model.Application{}, model.GitProvider{}, model.RepositoryBinding{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -888,7 +888,7 @@ func (h *Handler) aiExecuteBindRepository(tc *aitool.ToolContext, in gitBindRepo
 	} else if createErr := tc.DB.Create(&binding).Error; createErr != nil {
 		return nil, aitool.BadRequest("git.repository_bind_failed", createErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "repository_binding.create", binding.ID, true, binding.Owner+"/"+binding.Repo, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "repository_binding.create", binding.ID, true, binding.Owner+"/"+binding.Repo, tc.Context())
 	binding.CredentialRef = ""
 	resp := repositoryBindingResponse{
 		RepositoryBinding:  binding,
@@ -917,7 +917,7 @@ func (h *Handler) prepareUpdateRepositoryBinding(tc *aitool.ToolContext, in gitU
 		return prep, aitool.BadRequest("argument_invalid", "cannot set webhookEnabled=false and reconfigureWebhook=true simultaneously")
 	}
 
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
 	if !ok {
 		return prep, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -1135,7 +1135,7 @@ func (h *Handler) aiExecuteUpdateRepositoryBinding(tc *aitool.ToolContext, in gi
 		}
 	}
 
-	h.auditWithContext(tc.User.ID, "repository_binding.update", prep.next.ID, true, prep.next.Owner+"/"+prep.next.Repo, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "repository_binding.update", prep.next.ID, true, prep.next.Owner+"/"+prep.next.Repo, tc.Context())
 	resp := repositoryBindingResponse{
 		RepositoryBinding:  prep.next,
 		WebhookCallbackURL: h.gitWebhookURL(tc.Gin, prep.next.ID),
@@ -1148,7 +1148,7 @@ func (h *Handler) aiExecuteUpdateRepositoryBinding(tc *aitool.ToolContext, in gi
 
 func (h *Handler) checkUnbindRepository(tc *aitool.ToolContext, in gitUnbindRepositoryInput) (model.Project, model.RepositoryBinding, error) {
 	h.syncGinUser(tc)
-	_, project, ok := h.authorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
+	_, project, ok := h.host.AuthorizeProjectRef(tc.Gin, in.Project, authz.ActionGitWrite)
 	if !ok {
 		return model.Project{}, model.RepositoryBinding{}, tc.AbortedError("project.forbidden", "project is not accessible")
 	}
@@ -1236,7 +1236,7 @@ func (h *Handler) aiExecuteUnbindRepository(tc *aitool.ToolContext, in gitUnbind
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "git.repository_unbind_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "repository_binding.delete", binding.ID, true, binding.Owner+"/"+binding.Repo, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "repository_binding.delete", binding.ID, true, binding.Owner+"/"+binding.Repo, tc.Context())
 	return map[string]any{
 		"id":            binding.ID,
 		"projectId":     project.ID,
@@ -1421,7 +1421,7 @@ func (h *Handler) prepareSaveGitProviderAdmin(tc *aitool.ToolContext, in adminSa
 	if err != nil {
 		return prep, err
 	}
-	existing.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceGitProvider, existing.ID, tc.Context())
+	existing.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceGitProvider, existing.ID, tc.Context())
 	next := existing
 
 	if in.Type != nil {
@@ -1581,12 +1581,12 @@ func (h *Handler) aiExecuteSaveGitProviderAdmin(tc *aitool.ToolContext, in admin
 			if err := tx.Create(&provider).Error; err != nil {
 				return err
 			}
-			return h.replaceScopedResourceProjectBindings(tx, scopedResourceGitProvider, provider.ID, sortedProjectIDs(provider.ProjectIDs), nil)
+			return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitProvider, provider.ID, sortedProjectIDs(provider.ProjectIDs), nil)
 		})
 		if txErr != nil {
 			return nil, aitool.BadRequest("git.provider_save_failed", txErr.Error())
 		}
-		h.auditWithContext(tc.User.ID, "git_provider.create", provider.ID, true, provider.Type, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "git_provider.create", provider.ID, true, provider.Type, tc.Context())
 		return map[string]any(gitProviderResponse(provider)), nil
 	}
 
@@ -1630,7 +1630,7 @@ func (h *Handler) aiExecuteSaveGitProviderAdmin(tc *aitool.ToolContext, in admin
 		if err := tx.Save(&locked).Error; err != nil {
 			return err
 		}
-		if err := h.replaceScopedResourceProjectBindings(tx, scopedResourceGitProvider, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
+		if err := h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceGitProvider, locked.ID, sortedProjectIDs(locked.ProjectIDs), nil); err != nil {
 			return err
 		}
 		updated = locked
@@ -1648,7 +1648,7 @@ func (h *Handler) aiExecuteSaveGitProviderAdmin(tc *aitool.ToolContext, in admin
 	if txErr != nil {
 		return nil, aitool.BadRequest("git.provider_save_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "git_provider.update", updated.ID, true, updated.Type, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "git_provider.update", updated.ID, true, updated.Type, tc.Context())
 	return map[string]any(gitProviderResponse(updated)), nil
 }
 
@@ -1752,7 +1752,7 @@ func (h *Handler) aiExecuteDeleteGitProviderAdmin(tc *aitool.ToolContext, in adm
 	if txErr != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "git.provider_delete_failed", txErr.Error())
 	}
-	h.auditWithContext(tc.User.ID, "git_provider.delete", provider.ID, true, provider.Type, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "git_provider.delete", provider.ID, true, provider.Type, tc.Context())
 	return map[string]any{
 		"id":      provider.ID,
 		"deleted": true,

@@ -40,13 +40,13 @@ type workloadNetworkPolicyObserver interface {
 
 func (h *Handlers) ObserveRuntimeClusterNetworkPolicies(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	// 只查活动集群：不存在与删除中统一返回 404，鉴权前不暴露集群状态。
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).Model(&model.RuntimeCluster{}).Where("id = ?", ctx.Param("clusterId")).Take(&cluster).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).Model(&model.RuntimeCluster{}).Where("id = ?", ctx.Param("clusterId")).Take(&cluster).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeErrorCode(ctx, http.StatusNotFound, "runtime_cluster.not_found", "runtime cluster not found")
 			return
@@ -54,7 +54,7 @@ func (h *Handlers) ObserveRuntimeClusterNetworkPolicies(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, "runtime cluster lookup failed")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权查看该运行集群的网络隔离状态") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权查看该运行集群的网络隔离状态") {
 		return
 	}
 	response := h.observeRuntimeClusterNetworkPolicies(ctx.Request.Context(), cluster)
@@ -78,7 +78,7 @@ func (h *Handlers) observeRuntimeClusterNetworkPolicies(ctx context.Context, clu
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return observeWorkloadNetworkPolicies(probeCtx, h.dbWithContext(probeCtx), cluster, client)
+	return observeWorkloadNetworkPolicies(probeCtx, h.host.DBWithContext(probeCtx), cluster, client)
 }
 
 func observeWorkloadNetworkPolicies(ctx context.Context, db *gorm.DB, cluster model.RuntimeCluster, observer workloadNetworkPolicyObserver) runtimeClusterNetworkPolicyResponse {

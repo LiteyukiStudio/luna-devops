@@ -785,7 +785,7 @@ func buildScopedChannelSaveDraft(
 		}
 
 		// Dry-run validate with overlay
-		if vErr := validateChannelDraftWithOverlay(tc.Context(), h.secrets(), draft, toSet, toClear, false); vErr != nil {
+		if vErr := validateChannelDraftWithOverlay(tc.Context(), h.host.Secrets(), draft, toSet, toClear, false); vErr != nil {
 			return model.NotificationChannel{}, nil, nil, nil, nil, vErr
 		}
 
@@ -848,7 +848,7 @@ func buildScopedChannelSaveDraft(
 		draft.Enabled = *enabled
 	}
 
-	if vErr := validateChannelDraftWithOverlay(tc.Context(), h.secrets(), draft, toSet, toClear, true); vErr != nil {
+	if vErr := validateChannelDraftWithOverlay(tc.Context(), h.host.Secrets(), draft, toSet, toClear, true); vErr != nil {
 		return model.NotificationChannel{}, nil, nil, nil, nil, vErr
 	}
 
@@ -1001,7 +1001,7 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 			return nil, err
 		}
 		draft.ProjectIDs = projectIDs
-		h.auditWithContext(user.ID, "notification.channel.create", draft.ID, true, "project", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.create", draft.ID, true, "project", tc.Context())
 		resp := notificationChannelResponseForWithPrivacy(draft, true)
 		resp.CanManage = true
 		return channelResponseWithProject(resp, project.ID), nil
@@ -1028,13 +1028,13 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, lockedRow.ID, finalProjects, nil)
 		}
 
-		secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
+		secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.host.Secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
 		if sErr != nil {
 			return sErr
 		}
 		applyUpdatedChannelFields(&lockedRow, draft, secretRefs, toClear)
 
-		if vErr := validateNotificationChannel(tc.Context(), lockedRow, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); vErr != nil {
+		if vErr := validateNotificationChannel(tc.Context(), lockedRow, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.host.Secrets()}); vErr != nil {
 			return errChannelValidation{err: vErr}
 		}
 		if compatErr := ensureChannelUpdateCompatibleWithRules(tx, lockedRow, "project", finalProjects); compatErr != nil {
@@ -1052,9 +1052,9 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 
 	savedChannel.ProjectIDs = finalProjects
 	if pureBindOnly {
-		h.auditWithContext(user.ID, "notification.channel.bind_project", savedChannel.ID, true, project.ID, tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.bind_project", savedChannel.ID, true, project.ID, tc.Context())
 	} else {
-		h.auditWithContext(user.ID, "notification.channel.update", savedChannel.ID, true, "project", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.update", savedChannel.ID, true, "project", tc.Context())
 	}
 	resp := notificationChannelResponseForWithPrivacy(savedChannel, true)
 	resp.CanManage = true
@@ -1187,7 +1187,7 @@ func (h *Handler) aiExecuteOpsUnbindProjectNotificationChannel(tc *aitool.ToolCo
 		return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_unbind_failed", txErr.Error())
 	}
 
-	h.auditWithContext(user.ID, "notification.channel.unbind_project", channel.ID, true, project.ID, tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.unbind_project", channel.ID, true, project.ID, tc.Context())
 	return map[string]any{
 		"id":        channel.ID,
 		"projectId": project.ID,
@@ -1316,12 +1316,12 @@ func (h *Handler) aiExecuteOpsDeleteProjectNotificationChannel(tc *aitool.ToolCo
 				continue
 			}
 			resource := "notification_channel:" + lockedRow.ID + ":" + key
-			if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); dErr != nil {
+			if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, resource); dErr != nil {
 				return dErr
 			}
 			if presetID := strings.TrimSpace(lockedRow.PresetID); presetID != "" {
 				legacy := "notification_channel:preset:" + presetID + ":" + key
-				if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, legacy); dErr != nil {
+				if dErr := h.host.Secrets().DeleteRefContextWithDB(tc.Context(), tx, ref, legacy); dErr != nil {
 					return dErr
 				}
 			}
@@ -1338,7 +1338,7 @@ func (h *Handler) aiExecuteOpsDeleteProjectNotificationChannel(tc *aitool.ToolCo
 		return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_delete_failed", txErr.Error())
 	}
 
-	h.auditWithContext(user.ID, "notification.channel.delete", channel.ID, true, "project", tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.channel.delete", channel.ID, true, "project", tc.Context())
 	return map[string]any{
 		"id":        channel.ID,
 		"projectId": project.ID,
@@ -1571,12 +1571,12 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationRule(tc *aitool.ToolContext
 		if err := createNotificationRule(db, &draft); err != nil {
 			return nil, aitool.NewError(http.StatusInternalServerError, "notification.rule_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.project_rule.create", draft.ID, true, project.ID, tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.project_rule.create", draft.ID, true, project.ID, tc.Context())
 	} else {
 		if err := db.Save(&draft).Error; err != nil {
 			return nil, aitool.NewError(http.StatusInternalServerError, "notification.rule_save_failed", err.Error())
 		}
-		h.auditWithContext(user.ID, "notification.project_rule.update", draft.ID, true, project.ID, tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.project_rule.update", draft.ID, true, project.ID, tc.Context())
 	}
 
 	return ruleResponseWithProject(draft, project.ID), nil
@@ -1637,7 +1637,7 @@ func (h *Handler) aiExecuteOpsDeleteProjectNotificationRule(tc *aitool.ToolConte
 	if res.RowsAffected == 0 {
 		return nil, aitool.NotFound("notification.rule_not_found", "notification rule was not found")
 	}
-	h.auditWithContext(user.ID, "notification.project_rule.delete", rule.ID, true, project.ID, tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.project_rule.delete", rule.ID, true, project.ID, tc.Context())
 
 	return map[string]any{
 		"id":        rule.ID,
@@ -1742,7 +1742,7 @@ func (h *Handler) aiExecuteOpsTestOrRetryProjectNotification(tc *aitool.ToolCont
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
-		if !h.allowPersonalNotificationTest(tc.Gin, user.ID) {
+		if !h.host.AllowPersonalNotificationTest(tc.Gin, user.ID) {
 			return nil, tc.AbortedError("notification.test_rate_limited", "notification test rate limit exceeded")
 		}
 		adapter, aErr := notification.DefaultRegistry().Adapter(channel.AdapterKind)
@@ -1753,11 +1753,11 @@ func (h *Handler) aiExecuteOpsTestOrRetryProjectNotification(tc *aitool.ToolCont
 		if recipient != "" {
 			testCtx = notification.WithTestRecipient(testCtx, recipient)
 		}
-		if tErr := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.secrets()); tErr != nil {
-			h.auditWithContext(user.ID, "notification.channel.test", channel.ID, false, tErr.Error(), tc.Context())
+		if tErr := adapter.Test(testCtx, json.RawMessage(channel.ConfigJSON), json.RawMessage(channel.SecretRefsJSON), h.host.Secrets()); tErr != nil {
+			h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, false, tErr.Error(), tc.Context())
 			return nil, aitool.NewError(http.StatusBadGateway, "notification.channel_test_failed", tErr.Error())
 		}
-		h.auditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", tc.Context())
+		h.host.AuditWithContext(user.ID, "notification.channel.test", channel.ID, true, "", tc.Context())
 		return map[string]any{
 			"projectId": project.ID,
 			"mode":      "test",
@@ -1788,7 +1788,7 @@ func (h *Handler) aiExecuteOpsTestOrRetryProjectNotification(tc *aitool.ToolCont
 	}
 	items := []model.NotificationDelivery{retried}
 	h.enrichNotificationDeliveries(items, true, tc.Context())
-	h.auditWithContext(user.ID, "notification.project_delivery.retry", retried.ID, true, project.ID, tc.Context())
+	h.host.AuditWithContext(user.ID, "notification.project_delivery.retry", retried.ID, true, project.ID, tc.Context())
 
 	return map[string]any{
 		"projectId":  project.ID,

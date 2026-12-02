@@ -17,16 +17,16 @@ import (
 )
 
 func (h *Handlers) ListBuildJobs(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionBuildRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead); !ok {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"createdAt": "created_at", "status": "status", "attempts": "attempts"}, "createdAt")
-	query := h.dbFor(ctx).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Where("project_id = ?", ctx.Param("projectId"))
 	if runID := strings.TrimSpace(ctx.Query("buildRunId")); runID != "" {
 		query = query.Where("build_run_id = ?", runID)
 	}
 	if applicationID := strings.TrimSpace(ctx.Query("applicationId")); applicationID != "" {
-		buildRuns := h.dbFor(ctx).Model(&model.BuildRun{}).Select("id").
+		buildRuns := h.host.DBFor(ctx).Model(&model.BuildRun{}).Select("id").
 			Where("project_id = ? and application_id = ?", ctx.Param("projectId"), applicationID)
 		query = query.Where("build_run_id in (?)", buildRuns)
 	}
@@ -49,11 +49,11 @@ func (h *Handlers) ListBuildJobs(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetBuildJob(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionBuildRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead); !ok {
 		return
 	}
 	var job model.BuildJob
-	if err := h.dbFor(ctx).First(&job, "id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&job, "id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build job not found")
 		return
 	}
@@ -61,11 +61,11 @@ func (h *Handlers) GetBuildJob(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetBuildJobLogs(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionBuildRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead); !ok {
 		return
 	}
 	var log model.BuildLog
-	if err := h.dbFor(ctx).First(&log, "build_job_id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&log, "build_job_id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build log not found")
 		return
 	}
@@ -73,16 +73,16 @@ func (h *Handlers) GetBuildJobLogs(ctx *gin.Context) {
 }
 
 func (h *Handlers) StreamBuildJobLogs(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionBuildRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionBuildRead)
 	if !ok {
 		return
 	}
 	var job model.BuildJob
-	if err := h.dbFor(ctx).First(&job, "id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&job, "id = ? and project_id = ?", ctx.Param("jobId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "build job not found")
 		return
 	}
-	binding, ok := h.requireContinuousAuthorizationBinding(ctx, user)
+	binding, ok := h.host.RequireContinuousAuthorizationBinding(ctx, user)
 	if !ok {
 		return
 	}
@@ -94,11 +94,11 @@ func (h *Handlers) StreamBuildJobLogs(ctx *gin.Context) {
 		streamCtx,
 		binding,
 		func(checkCtx context.Context, currentUser model.User) bool {
-			if !h.projectContinuousAuthorizationAllowed(checkCtx, currentUser, project.ID, authz.ActionBuildRead) {
+			if !h.host.ProjectContinuousAuthorizationAllowed(checkCtx, currentUser, project.ID, authz.ActionBuildRead) {
 				return false
 			}
 			var current model.BuildJob
-			return h.dbWithContext(checkCtx).Select("id").First(&current, "id = ? and project_id = ?", job.ID, project.ID).Error == nil
+			return h.host.DBWithContext(checkCtx).Select("id").First(&current, "id = ? and project_id = ?", job.ID, project.ID).Error == nil
 		},
 		cancelStream,
 	)
@@ -147,7 +147,7 @@ func (h *Handlers) StreamBuildJobLogs(ctx *gin.Context) {
 		case <-streamCtx.Done():
 			return
 		case <-ticker.C:
-			if err := h.dbFor(ctx).Select("status").First(&job, "id = ? and project_id = ?", job.ID, job.ProjectID).Error; err != nil {
+			if err := h.host.DBFor(ctx).Select("status").First(&job, "id = ? and project_id = ?", job.ID, job.ProjectID).Error; err != nil {
 				return
 			}
 		}
@@ -156,7 +156,7 @@ func (h *Handlers) StreamBuildJobLogs(ctx *gin.Context) {
 
 func (h *Handlers) writeBuildLogStreamChunk(ctx *gin.Context, job model.BuildJob, offset int) (int, bool, error) {
 	var log model.BuildLog
-	if err := h.dbFor(ctx).First(&log, "build_job_id = ? and project_id = ?", job.ID, job.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&log, "build_job_id = ? and project_id = ?", job.ID, job.ProjectID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return offset, false, nil
 		}

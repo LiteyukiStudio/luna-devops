@@ -89,14 +89,14 @@ type repoFileSnippet struct {
 // InferDeploymentTargetConfig handles POST /api/v1/projects/:projectId/applications/:applicationId/deployment-target-config-inference.
 func (h *Handlers) InferDeploymentTargetConfig(ctx *gin.Context) {
 	ctx.Header("Cache-Control", "no-store")
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentUpdate)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentUpdate)
 	if !ok {
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
-	app, ok := h.findApplication(ctx)
+	app, ok := h.host.FindApplication(ctx)
 	if !ok {
 		return
 	}
@@ -121,7 +121,7 @@ func (h *Handlers) InferDeploymentTargetConfig(ctx *gin.Context) {
 	}
 
 	var binding model.RepositoryBinding
-	if err := h.dbFor(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", bindingID, project.ID, app.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", bindingID, project.ID, app.ID).Error; err != nil {
 		writeErrorCode(ctx, http.StatusNotFound, "deployment_target.repository_binding_not_found", "repository binding not found")
 		return
 	}
@@ -193,7 +193,7 @@ func (h *Handlers) InferDeploymentTargetConfig(ctx *gin.Context) {
 	}
 
 	normalized := sanitizeInferredDeploymentConfig(rawOut, buildOptions, subpath, inspectedFiles)
-	h.auditWithContext(user.ID, "deployment_target.ai_infer_config", app.ID, true, binding.ID, reqCtx)
+	h.host.AuditWithContext(user.ID, "deployment_target.ai_infer_config", app.ID, true, binding.ID, reqCtx)
 	ctx.JSON(http.StatusOK, normalized)
 }
 

@@ -15,11 +15,11 @@ import (
 )
 
 func (h *Handlers) ListReleases(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead); !ok {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, map[string]string{"createdAt": "created_at", "status": "status", "revision": "revision"}, "createdAt")
-	query := h.dbFor(ctx).Model(&model.Release{}).Where("project_id = ?", ctx.Param("projectId"))
+	query := h.host.DBFor(ctx).Model(&model.Release{}).Where("project_id = ?", ctx.Param("projectId"))
 	if applicationID := strings.TrimSpace(ctx.Query("applicationId")); applicationID != "" {
 		query = query.Where("application_id = ?", applicationID)
 	}
@@ -45,13 +45,13 @@ func (h *Handlers) ListReleases(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	attachReleaseAIDiagnoses(h.dbFor(ctx), ctx.Param("projectId"), releases)
+	attachReleaseAIDiagnoses(h.host.DBFor(ctx), ctx.Param("projectId"), releases)
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, paginatedResponse(releases, total, pagination))
 }
 
 func (h *Handlers) GetRelease(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead); !ok {
 		return
 	}
 	release, ok := h.findRelease(ctx)
@@ -59,7 +59,7 @@ func (h *Handlers) GetRelease(ctx *gin.Context) {
 		return
 	}
 	releases := []model.Release{release}
-	attachReleaseAIDiagnoses(h.dbFor(ctx), release.ProjectID, releases)
+	attachReleaseAIDiagnoses(h.host.DBFor(ctx), release.ProjectID, releases)
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, releases[0])
 }
@@ -94,7 +94,7 @@ func attachReleaseAIDiagnoses(db *gorm.DB, projectID string, releases []model.Re
 }
 
 func (h *Handlers) CreateRelease(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRelease)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRelease)
 	if !ok {
 		return
 	}
@@ -103,7 +103,7 @@ func (h *Handlers) CreateRelease(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "request.idempotency_key_invalid", "Idempotency-Key must contain 8 to 128 characters")
 		return
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	var input releaseInput
@@ -127,11 +127,11 @@ func (h *Handlers) CreateRelease(ctx *gin.Context) {
 	if !h.validateReleaseForCreate(ctx, &release) {
 		return
 	}
-	if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	release.ID = id.New("rel")
-	if err := h.dbFor(ctx).Create(&release).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&release).Error; err != nil {
 		if idempotencyKey != "" {
 			existing, found, available := h.findReleaseByIdempotency(ctx, user.ID, project.ID, idempotencyKey, idempotencyRequestHash)
 			if !available {
@@ -161,7 +161,7 @@ func (h *Handlers) CreateRelease(ctx *gin.Context) {
 }
 
 func (h *Handlers) RollbackRelease(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionDeploymentRollback)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRollback)
 	if !ok {
 		return
 	}
@@ -184,7 +184,7 @@ func (h *Handlers) RollbackRelease(ctx *gin.Context) {
 			return
 		}
 	}
-	if !h.ensureProjectCanMutate(ctx, project) {
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
 		return
 	}
 	source, ok := h.findRelease(ctx)
@@ -192,14 +192,14 @@ func (h *Handlers) RollbackRelease(ctx *gin.Context) {
 		return
 	}
 	var sourceTarget model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&sourceTarget, "id = ? and project_id = ? and application_id = ?", source.DeploymentTargetID, source.ProjectID, source.ApplicationID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&sourceTarget, "id = ? and project_id = ? and application_id = ?", source.DeploymentTargetID, source.ProjectID, source.ApplicationID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "部署配置不存在或不可用")
 		return
 	}
-	if !h.ensureDeploymentTargetCanMutate(ctx, sourceTarget) {
+	if !h.host.EnsureDeploymentTargetCanMutate(ctx, sourceTarget) {
 		return
 	}
-	if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	target, ok := h.findPreviousSuccessfulRelease(ctx, source)
@@ -215,7 +215,7 @@ func (h *Handlers) RollbackRelease(ctx *gin.Context) {
 	release.IdempotencyKey = idempotencyKey
 	release.IdempotencyRequestHash = idempotencyRequestHash
 	release.ID = id.New("rel")
-	if err := h.dbFor(ctx).Create(&release).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&release).Error; err != nil {
 		if idempotencyKey != "" {
 			existing, found, available := h.findReleaseByIdempotency(ctx, user.ID, project.ID, idempotencyKey, idempotencyRequestHash)
 			if !available {
@@ -245,7 +245,7 @@ func (h *Handlers) RollbackRelease(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetReleaseLogs(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionDeploymentRead); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRead); !ok {
 		return
 	}
 	release, ok := h.findRelease(ctx)
@@ -253,7 +253,7 @@ func (h *Handlers) GetReleaseLogs(ctx *gin.Context) {
 		return
 	}
 	var log model.ReleaseLog
-	err := h.dbFor(ctx).First(&log, "release_id = ? and project_id = ?", release.ID, release.ProjectID).Error
+	err := h.host.DBFor(ctx).First(&log, "release_id = ? and project_id = ?", release.ID, release.ProjectID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		ctx.JSON(http.StatusOK, model.ReleaseLog{
 			ReleaseID: release.ID,
@@ -270,7 +270,7 @@ func (h *Handlers) GetReleaseLogs(ctx *gin.Context) {
 }
 
 func (h *Handlers) markReleaseDispatchFailed(ctx *gin.Context, release model.Release) error {
-	return markReleaseDispatchFailed(h.dbFor(ctx), release)
+	return markReleaseDispatchFailed(h.host.DBFor(ctx), release)
 }
 
 // markReleaseDispatchFailed terminates a release whose deploy task could not

@@ -85,11 +85,11 @@ type volumeDownload struct {
 }
 
 func (h *Handlers) CreateVolumeImport(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeImport)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeImport)
 	if !ok {
 		return
 	}
-	if !h.ensureBillingAllowsManagedVolumeChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsManagedVolumeChange(ctx, project.ID) {
 		return
 	}
 	if !h.ensureVolumeTransferConfigured(ctx) {
@@ -103,7 +103,7 @@ func (h *Handlers) CreateVolumeImport(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	if _, usable := h.runtimeClusterForProjectUse(ctx, user, project.ID, input.ClusterID); !usable {
+	if _, usable := h.host.RuntimeClusterForProjectUse(ctx, user, project.ID, input.ClusterID); !usable {
 		return
 	}
 	idempotencyKey, ok := volumeIdempotencyKey(ctx)
@@ -116,11 +116,11 @@ func (h *Handlers) CreateVolumeImport(ctx *gin.Context) {
 	}
 	projectVolume, transfer, err := h.volumeContent.CreateImport(ctx.Request.Context(), user, project, input, idempotencyKey)
 	if err != nil {
-		h.auditWithContext(user.ID, "volume_transfer.import_start", project.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.import_start", project.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "volume_transfer.import_start", transfer.ID, true, transfer.Format, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.import_start", transfer.ID, true, transfer.Format, ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, gin.H{
 		"volume":   projectVolumeResponseFor(projectVolume),
 		"transfer": volumeTransferResponseFor(transfer, true, h.volumeTransferMaxBytes),
@@ -128,7 +128,7 @@ func (h *Handlers) CreateVolumeImport(ctx *gin.Context) {
 }
 
 func (h *Handlers) UploadVolumeImportContent(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeImport)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeImport)
 	if !ok {
 		return
 	}
@@ -140,7 +140,7 @@ func (h *Handlers) UploadVolumeImportContent(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, volume.CodeInvalidInput, "Content-Length and application/octet-stream are required")
 		return
 	}
-	binding, ok := h.requireContinuousAuthorizationBinding(ctx, user)
+	binding, ok := h.host.RequireContinuousAuthorizationBinding(ctx, user)
 	if !ok {
 		return
 	}
@@ -215,10 +215,10 @@ type volumeImportAuthorizationReference struct {
 }
 
 func (h *Handlers) volumeImportAuthorizationAllowed(ctx context.Context, user model.User, reference volumeImportAuthorizationReference) bool {
-	if !h.projectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionVolumeImport) {
+	if !h.host.ProjectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionVolumeImport) {
 		return false
 	}
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	if db == nil {
 		return false
 	}
@@ -234,15 +234,15 @@ func (h *Handlers) volumeImportAuthorizationAllowed(ctx context.Context, user mo
 	if transfer.ActorID == user.ID {
 		return true
 	}
-	return h.projectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionVolumeExport)
+	return h.host.ProjectContinuousAuthorizationAllowed(ctx, user, reference.ProjectID, authz.ActionVolumeExport)
 }
 
 func (h *Handlers) CreateVolumeExport(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeExport)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeExport)
 	if !ok {
 		return
 	}
-	if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	if !h.ensureVolumeTransferConfigured(ctx) {
@@ -262,16 +262,16 @@ func (h *Handlers) CreateVolumeExport(ctx *gin.Context) {
 	}
 	transfer, err := h.volumeContent.CreateExport(ctx.Request.Context(), user, project, ctx.Param("volumeId"), input, idempotencyKey)
 	if err != nil {
-		h.auditWithContext(user.ID, "volume_transfer.export_start", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.export_start", ctx.Param("volumeId"), false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "volume_transfer.export_start", transfer.ID, true, transfer.Format, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.export_start", transfer.ID, true, transfer.Format, ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, volumeTransferResponseFor(transfer, true, h.volumeTransferMaxBytes))
 }
 
 func (h *Handlers) ListVolumeTransfers(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead)
 	if !ok {
 		return
 	}
@@ -292,7 +292,7 @@ func (h *Handlers) ListVolumeTransfers(ctx *gin.Context) {
 	privileged := authz.IsPlatformAdmin(user.Role)
 	if !privileged {
 		var available bool
-		privileged, available = h.projectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
+		privileged, available = h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
 		if !available {
 			return
 		}
@@ -309,7 +309,7 @@ func (h *Handlers) ListVolumeTransfers(ctx *gin.Context) {
 }
 
 func (h *Handlers) GetVolumeTransfer(ctx *gin.Context) {
-	user, project, ok := h.authorizeProject(ctx, authz.ActionVolumeRead)
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionVolumeRead)
 	if !ok {
 		return
 	}
@@ -321,7 +321,7 @@ func (h *Handlers) GetVolumeTransfer(ctx *gin.Context) {
 	privileged := authz.IsPlatformAdmin(user.Role)
 	if !privileged {
 		var available bool
-		privileged, available = h.projectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
+		privileged, available = h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
 		if !available {
 			return
 		}
@@ -338,10 +338,10 @@ func (h *Handlers) RetryVolumeTransfer(ctx *gin.Context) {
 		return
 	}
 	if transfer.Direction == model.VolumeTransferDirectionImport {
-		if !h.ensureBillingAllowsManagedVolumeChange(ctx, project.ID) {
+		if !h.host.EnsureBillingAllowsManagedVolumeChange(ctx, project.ID) {
 			return
 		}
-	} else if !h.ensureBillingAllowsDeployChange(ctx, project.ID) {
+	} else if !h.host.EnsureBillingAllowsDeployChange(ctx, project.ID) {
 		return
 	}
 	if !h.ensureVolumeTransferConfigured(ctx) {
@@ -357,11 +357,11 @@ func (h *Handlers) RetryVolumeTransfer(ctx *gin.Context) {
 	}
 	retried, err := h.volumeContent.RetryTransfer(ctx.Request.Context(), user, project, transfer, idempotencyKey)
 	if err != nil {
-		h.auditWithContext(user.ID, "volume_transfer.retry", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.retry", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "volume_transfer.retry", retried.ID, true, transfer.Direction, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.retry", retried.ID, true, transfer.Direction, ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, volumeTransferResponseFor(retried, true, h.volumeTransferMaxBytes))
 }
 
@@ -372,7 +372,7 @@ func (h *Handlers) CancelVolumeTransfer(ctx *gin.Context) {
 	}
 	if transfer.ActorID != user.ID {
 		if !authz.IsPlatformAdmin(user.Role) {
-			allowed, available := h.projectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
+			allowed, available := h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, authz.ActionVolumeExport)
 			if !available {
 				return
 			}
@@ -381,18 +381,18 @@ func (h *Handlers) CancelVolumeTransfer(ctx *gin.Context) {
 				return
 			}
 		}
-		if token, bearer := h.currentAccessTokenFromContext(ctx); bearer && !h.accessTokenAllows(token.Scope, string(authz.ActionVolumeDelete)) {
+		if token, bearer := h.host.CurrentAccessTokenFromContext(ctx); bearer && !h.host.AccessTokenAllows(token.Scope, string(authz.ActionVolumeDelete)) {
 			writeErrorCode(ctx, http.StatusForbidden, "auth.token.scope_insufficient", "volume:delete scope is required to cancel another user's transfer")
 			return
 		}
 	}
 	cancelled, err := h.volumes.TransitionVolumeTransfer(ctx.Request.Context(), project.ID, transfer.ID, model.VolumeTransferStateCancelled, "", "")
 	if err != nil {
-		h.auditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, true, transfer.Direction, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.cancel", transfer.ID, true, transfer.Direction, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, volumeTransferResponseFor(cancelled, true, h.volumeTransferMaxBytes))
 }
 
@@ -414,11 +414,11 @@ func (h *Handlers) AuthorizeVolumeTransferDownload(ctx *gin.Context) {
 	}
 	authorization, err := h.volumeContent.AuthorizeDownload(ctx.Request.Context(), user, project, transfer, binding)
 	if err != nil {
-		h.auditWithContext(user.ID, "volume_transfer.export_authorize", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "volume_transfer.export_authorize", transfer.ID, false, volumeAuditErrorCode(err), ctx.Request.Context())
 		writeVolumeError(ctx, err)
 		return
 	}
-	h.auditWithContext(user.ID, "volume_transfer.export_authorize", transfer.ID, true, transfer.Format, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "volume_transfer.export_authorize", transfer.ID, true, transfer.Format, ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, authorization)
 }
 
@@ -517,12 +517,12 @@ type volumeTransferDownloadAuthorizationReference struct {
 }
 
 func (h *Handlers) volumeTransferDownloadAuthorizationAllowed(ctx context.Context, user model.User, reference volumeTransferDownloadAuthorizationReference) bool {
-	db := h.dbWithContext(ctx)
+	db := h.host.DBWithContext(ctx)
 	if db == nil {
 		return false
 	}
 	var project model.Project
-	if err := db.First(&project, "id = ?", reference.ProjectID).Error; err != nil || !h.resourceCanMutateDuringDelete(project.DeleteStatus) {
+	if err := db.First(&project, "id = ?", reference.ProjectID).Error; err != nil || !h.host.ResourceCanMutateDuringDelete(project.DeleteStatus) {
 		return false
 	}
 	var transfer model.VolumeTransfer
@@ -541,7 +541,7 @@ func (h *Handlers) volumeTransferDownloadAuthorizationAllowed(ctx context.Contex
 	}
 
 	subject := authz.ProjectSubject{UserID: user.ID, PlatformRole: user.Role}
-	_, err := h.projectAuthorizer(ctx).AuthorizeProject(ctx, subject, reference.ProjectID, authz.ActionVolumeExport)
+	_, err := h.host.ProjectAuthorizer(ctx).AuthorizeProject(ctx, subject, reference.ProjectID, authz.ActionVolumeExport)
 	return err == nil
 }
 
@@ -607,11 +607,11 @@ func volumeDownloadStreamFailureReason(ctx context.Context, authorizationRevoked
 func (h *Handlers) auditVolumeTransferStreamOutcome(ctx context.Context, userID, action, transferID string, success bool, message string) {
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	h.auditWithContext(userID, action, transferID, success, message, auditCtx)
+	h.host.AuditWithContext(userID, action, transferID, success, message, auditCtx)
 }
 
 func (h *Handlers) volumeTransferForAction(ctx *gin.Context, action authz.Action) (model.User, model.Project, model.VolumeTransfer, bool) {
-	user, project, ok := h.authorizeProject(ctx, action)
+	user, project, ok := h.host.AuthorizeProject(ctx, action)
 	if !ok {
 		return model.User{}, model.Project{}, model.VolumeTransfer{}, false
 	}
@@ -637,7 +637,7 @@ func (h *Handlers) authorizeTransferDirection(ctx *gin.Context, user model.User,
 		action = authz.ActionVolumeExport
 	}
 	if !authz.IsPlatformAdmin(user.Role) {
-		allowed, available := h.projectMemberActionAllowed(ctx, project.ID, user.ID, action)
+		allowed, available := h.host.ProjectMemberActionAllowed(ctx, project.ID, user.ID, action)
 		if !available {
 			return false
 		}
@@ -646,7 +646,7 @@ func (h *Handlers) authorizeTransferDirection(ctx *gin.Context, user model.User,
 			return false
 		}
 	}
-	if token, bearer := h.currentAccessTokenFromContext(ctx); bearer && !h.accessTokenAllows(token.Scope, string(action)) {
+	if token, bearer := h.host.CurrentAccessTokenFromContext(ctx); bearer && !h.host.AccessTokenAllows(token.Scope, string(action)) {
 		writeErrorCode(ctx, http.StatusForbidden, "auth.token.scope_insufficient", "the original transfer operation scope is required")
 		return false
 	}

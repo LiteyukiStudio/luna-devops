@@ -64,12 +64,12 @@ var egressExceptionSortFields = map[string]string{"name": "name", "createdAt": "
 
 // managedRuntimeCluster 读取活动集群并要求调用者能维护它；出站例外只能由集群维护者管理。
 func (h *Handlers) managedRuntimeCluster(ctx *gin.Context) (model.User, model.RuntimeCluster, bool) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return model.User{}, model.RuntimeCluster{}, false
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).Model(&model.RuntimeCluster{}).Where("id = ?", ctx.Param("clusterId")).Take(&cluster).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).Model(&model.RuntimeCluster{}).Where("id = ?", ctx.Param("clusterId")).Take(&cluster).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeErrorCode(ctx, http.StatusNotFound, "runtime_cluster.not_found", "runtime cluster not found")
 		} else {
@@ -77,7 +77,7 @@ func (h *Handlers) managedRuntimeCluster(ctx *gin.Context) (model.User, model.Ru
 		}
 		return model.User{}, model.RuntimeCluster{}, false
 	}
-	if !h.canManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该运行集群的出站例外") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该运行集群的出站例外") {
 		return model.User{}, model.RuntimeCluster{}, false
 	}
 	return user, cluster, true
@@ -89,7 +89,7 @@ func (h *Handlers) ListRuntimeClusterEgressExceptions(ctx *gin.Context) {
 		return
 	}
 	pagination := paginationFromQueryWithSort(ctx, egressExceptionSortFields, "createdAt")
-	query := h.dbFor(ctx).Model(&model.NetworkEgressException{}).Where("runtime_cluster_id = ?", cluster.ID)
+	query := h.host.DBFor(ctx).Model(&model.NetworkEgressException{}).Where("runtime_cluster_id = ?", cluster.ID)
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, "egress exception lookup failed")
@@ -123,7 +123,7 @@ func (h *Handlers) CreateRuntimeClusterEgressException(ctx *gin.Context) {
 	if !h.applyEgressExceptionInput(ctx, cluster, &exception, input) {
 		return
 	}
-	if err := h.dbFor(ctx).Create(&exception).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&exception).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, "egress exception save failed")
 		return
 	}
@@ -148,7 +148,7 @@ func (h *Handlers) UpdateRuntimeClusterEgressException(ctx *gin.Context) {
 	if !h.applyEgressExceptionInput(ctx, cluster, &exception, input) {
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		// 用 Updates 并检查影响行数：并发删除后不能像 Save 那样回退为插入而“复活”例外。
 		result := tx.Model(&model.NetworkEgressException{}).Where("id = ? and runtime_cluster_id = ?", exception.ID, cluster.ID).Updates(map[string]any{
 			"name": exception.Name, "cidr": exception.CIDR, "ports": exception.Ports, "protocol": exception.Protocol,
@@ -188,7 +188,7 @@ func (h *Handlers) DeleteRuntimeClusterEgressException(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.dbFor(ctx).Delete(&model.NetworkEgressException{}, "id = ?", exception.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).Delete(&model.NetworkEgressException{}, "id = ?", exception.ID).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, "egress exception delete failed")
 		return
 	}
@@ -198,7 +198,7 @@ func (h *Handlers) DeleteRuntimeClusterEgressException(ctx *gin.Context) {
 
 func (h *Handlers) findEgressException(ctx *gin.Context, cluster model.RuntimeCluster) (model.NetworkEgressException, bool) {
 	var exception model.NetworkEgressException
-	err := h.dbFor(ctx).Preload("Grants").Where("id = ? and runtime_cluster_id = ?", ctx.Param("exceptionId"), cluster.ID).Take(&exception).Error
+	err := h.host.DBFor(ctx).Preload("Grants").Where("id = ? and runtime_cluster_id = ?", ctx.Param("exceptionId"), cluster.ID).Take(&exception).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeErrorCode(ctx, http.StatusNotFound, "runtime_cluster.egress_exception_not_found", "egress exception not found")
 		return exception, false
@@ -216,7 +216,7 @@ func (h *Handlers) finishEgressExceptionMutation(ctx *gin.Context, user model.Us
 	for _, grant := range exception.Grants {
 		includeBuilds = includeBuilds || grant.IncludeBuilds
 	}
-	h.auditWithContext(user.ID, "runtime_cluster.egress_exception."+action, exception.ID, true,
+	h.host.AuditWithContext(user.ID, "runtime_cluster.egress_exception."+action, exception.ID, true,
 		fmt.Sprintf("cluster=%s projects=%d includeBuilds=%t", cluster.ID, len(exception.Grants), includeBuilds), ctx.Request.Context())
 	h.host.EnqueueNetworkPolicyReconcile(ctx.Request.Context(), cluster.ID)
 }
@@ -281,7 +281,7 @@ func (h *Handlers) egressExceptionGrants(ctx *gin.Context, cluster model.Runtime
 	}
 	// 只能授权给实际能在该集群部署的项目空间。不存在、已删除与无权使用统一返回同一错误，避免借此探测项目 ID。
 	usable := func(projectID string) bool {
-		ok, err := runtimecluster.ProjectCanDeployToCluster(h.dbFor(ctx), cluster, projectID)
+		ok, err := runtimecluster.ProjectCanDeployToCluster(h.host.DBFor(ctx), cluster, projectID)
 		return err == nil && ok
 	}
 	seen := map[string]bool{}
@@ -301,7 +301,7 @@ func (h *Handlers) egressExceptionGrants(ctx *gin.Context, cluster model.Runtime
 		}
 		if len(targets) > 0 {
 			var count int64
-			if err := h.dbFor(ctx).Model(&model.DeploymentTarget{}).Where("project_id = ? and id in ?", projectID, targets).Count(&count).Error; err != nil || int(count) != len(targets) {
+			if err := h.host.DBFor(ctx).Model(&model.DeploymentTarget{}).Where("project_id = ? and id in ?", projectID, targets).Count(&count).Error; err != nil || int(count) != len(targets) {
 				return invalid(fmt.Sprintf("deployment targets must belong to project %s", projectID))
 			}
 		}
@@ -324,7 +324,7 @@ func (h *Handlers) egressExceptionResponses(ctx *gin.Context, cluster model.Runt
 	names := map[string]string{}
 	if len(projectIDs) > 0 {
 		var projects []model.Project
-		if err := h.dbFor(ctx).Select("id", "name").Where("id in ?", normalizeStringList(projectIDs)).Find(&projects).Error; err != nil {
+		if err := h.host.DBFor(ctx).Select("id", "name").Where("id in ?", normalizeStringList(projectIDs)).Find(&projects).Error; err != nil {
 			return nil, err
 		}
 		for _, project := range projects {
@@ -334,7 +334,7 @@ func (h *Handlers) egressExceptionResponses(ctx *gin.Context, cluster model.Runt
 	// 只统计提供方部署配置位于本集群的共享，其他集群的共享不会转发本集群的例外。
 	shares := map[string]int{}
 	if len(projectIDs) > 0 {
-		query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.dbFor(ctx), cluster)
+		query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.host.DBFor(ctx), cluster)
 		if err != nil {
 			return nil, err
 		}

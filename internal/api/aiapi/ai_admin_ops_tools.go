@@ -494,10 +494,10 @@ func (h *Handler) executeAdminSaveAIModel(tc *aitool.ToolContext, in adminSaveAI
 		}
 		created, err := svc.Create(tc.Context(), writeIn)
 		if err != nil {
-			h.auditWithContext(tc.User.ID, "ai.model.create", writeIn.Name, false, aimodelAuditCode(err, "ai.model_write_failed"), tc.Context())
+			h.host.AuditWithContext(tc.User.ID, "ai.model.create", writeIn.Name, false, aimodelAuditCode(err, "ai.model_write_failed"), tc.Context())
 			return nil, mapAIModelError(err, "ai.model_write_failed")
 		}
-		h.auditWithContext(tc.User.ID, "ai.model.create", created.ID, true, "AI model created", tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "ai.model.create", created.ID, true, "AI model created", tc.Context())
 		return aiModelToMap(created), nil
 	}
 
@@ -536,10 +536,10 @@ func (h *Handler) executeAdminSaveAIModel(tc *aitool.ToolContext, in adminSaveAI
 
 	updated, err := svc.Update(tc.Context(), existing.ID, writeIn)
 	if err != nil {
-		h.auditWithContext(tc.User.ID, "ai.model.update", existing.ID, false, aimodelAuditCode(err, "ai.model_write_failed"), tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "ai.model.update", existing.ID, false, aimodelAuditCode(err, "ai.model_write_failed"), tc.Context())
 		return nil, mapAIModelError(err, "ai.model_write_failed")
 	}
-	h.auditWithContext(tc.User.ID, "ai.model.update", updated.ID, true, "AI model updated", tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "ai.model.update", updated.ID, true, "AI model updated", tc.Context())
 	return aiModelToMap(updated), nil
 }
 
@@ -624,13 +624,13 @@ func (h *Handler) executeAdminDeleteAIModel(tc *aitool.ToolContext, in adminDele
 	deleted, err := svc.Delete(tc.Context(), existing.ID)
 	if err != nil {
 		code := aimodelAuditCode(err, "ai.model_delete_failed")
-		h.auditWithContext(tc.User.ID, "ai.model.delete", existing.ID, false, code, tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "ai.model.delete", existing.ID, false, code, tc.Context())
 		if errors.Is(err, aimodel.ErrLastEnabled) {
 			return nil, aitool.Conflict("ai.last_model_cannot_be_deleted", "at least one enabled AI model must remain")
 		}
 		return nil, mapAIModelError(err, "ai.model_delete_failed")
 	}
-	h.auditWithContext(tc.User.ID, "ai.model.delete", deleted.ID, true, "AI model deleted", tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "ai.model.delete", deleted.ID, true, "AI model deleted", tc.Context())
 	return map[string]any{
 		"id":      deleted.ID,
 		"name":    deleted.Name,
@@ -731,7 +731,7 @@ func (h *Handler) executeAdminTestAIIntegration(tc *aitool.ToolContext, in admin
 			Body:        []byte(`{}`),
 		})
 		if err != nil {
-			h.auditWithContext(tc.User.ID, "ai.provider.test", "ai.provider", false, "Agent connection test failed", tc.Context())
+			h.host.AuditWithContext(tc.User.ID, "ai.provider.test", "ai.provider", false, "Agent connection test failed", tc.Context())
 			return nil, aitool.NewError(http.StatusServiceUnavailable, "ai.provider_unavailable", "AI Provider test failed")
 		}
 		defer resp.Body.Close()
@@ -741,7 +741,7 @@ func (h *Handler) executeAdminTestAIIntegration(tc *aitool.ToolContext, in admin
 			rawBody, _ = io.ReadAll(io.LimitReader(resp.Body, aiErrorBodyLimitBytes))
 		}
 		okStatus := resp.StatusCode >= 200 && resp.StatusCode < 300
-		h.auditWithContext(tc.User.ID, "ai.provider.test", "ai.provider", okStatus, "AI Provider connection tested through Agent", tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "ai.provider.test", "ai.provider", okStatus, "AI Provider connection tested through Agent", tc.Context())
 
 		if !okStatus {
 			code := extractControlledAIErrorCode(rawBody)
@@ -778,7 +778,7 @@ func (h *Handler) executeAdminTestAIIntegration(tc *aitool.ToolContext, in admin
 			return nil, aitool.BadRequest("ai.observability.config_invalid", cErr.Error())
 		}
 		result, testErr := client.Test(tc.Context())
-		h.auditWithContext(tc.User.ID, "ai.observability.test", string(src), testErr == nil, "Agent observability source tested", tc.Context())
+		h.host.AuditWithContext(tc.User.ID, "ai.observability.test", string(src), testErr == nil, "Agent observability source tested", tc.Context())
 		return map[string]any{
 			"target":        "observability_source",
 			"source":        result.Source,
@@ -804,7 +804,7 @@ func (h *Handler) resolveObservabilityTestParams(in adminTestAIIntegrationInput)
 		return "", "", "", nil, aitool.BadRequest("ai.observability.source_invalid", "source must be prometheus, loki, or tempo")
 	}
 
-	cfgVals := h.allConfigValues()
+	cfgVals := h.host.AllConfigValues()
 	effectiveURL := strings.TrimSpace(derefAIStr(in.URL))
 	if effectiveURL == "" {
 		effectiveURL = strings.TrimSpace(cfgVals[keys.URL])

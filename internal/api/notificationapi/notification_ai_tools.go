@@ -51,7 +51,7 @@ func (h *Handler) aiActor(tc *aitool.ToolContext) (model.User, error) {
 		return tc.User, nil
 	}
 	if tc.Gin != nil {
-		if user, ok := h.currentUser(tc.Gin); ok && strings.TrimSpace(user.ID) != "" {
+		if user, ok := h.host.CurrentUser(tc.Gin); ok && strings.TrimSpace(user.ID) != "" {
 			return user, nil
 		}
 	}
@@ -77,9 +77,9 @@ func (h *Handler) aiDB(tc *aitool.ToolContext) *gorm.DB {
 		return tc.DB
 	}
 	if tc != nil && tc.Gin != nil {
-		return h.dbFor(tc.Gin)
+		return h.host.DBFor(tc.Gin)
 	}
-	return h.dbWithContext(tc.Context())
+	return h.host.DBWithContext(tc.Context())
 }
 
 func notifProjectScopeMismatch(detail string) *aitool.ToolError {

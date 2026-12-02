@@ -124,12 +124,12 @@ func (h *Handlers) ensureGatewayRouteBackendAvailable(ctx *gin.Context, route mo
 		return true
 	}
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.deployment_target_missing", "部署配置不存在，不能创建访问入口")
 		return false
 	}
 	var project model.Project
-	if err := h.dbFor(ctx).First(&project, "id = ?", route.ProjectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&project, "id = ?", route.ProjectID).Error; err != nil {
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.project_missing", "项目空间不存在，不能创建访问入口")
 		return false
 	}
@@ -152,8 +152,8 @@ func (h *Handlers) ensureGatewayRouteBackendAvailable(ctx *gin.Context, route mo
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.runtime_cluster_kubeconfig_invalid", "运行集群 kubeconfig 无效，无法检查访问入口后端服务")
 		return false
 	}
-	namespace := h.runtimeProjectNamespace(project)
-	serviceName := h.deploymentTargetResourceName(target)
+	namespace := h.host.RuntimeProjectNamespace(project)
+	serviceName := h.host.DeploymentTargetResourceName(target)
 	snapshot, err := client.GetServiceBackendSnapshot(ctx.Request.Context(), namespace, serviceName, int32(route.ServicePort))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusBadGateway, "gateway_route.backend_check_failed", "访问入口后端服务检查失败，请确认运行集群连接和权限")
@@ -194,7 +194,7 @@ func (h *Handlers) gatewayRouteAdvancedConfig(ctx *gin.Context, projectID string
 	projectAdmin := user.Role == authz.PlatformRoleAdmin
 	if !projectAdmin {
 		var available bool
-		projectAdmin, available = h.projectMemberActionAllowed(ctx, projectID, user.ID, authz.ActionProjectManage)
+		projectAdmin, available = h.host.ProjectMemberActionAllowed(ctx, projectID, user.ID, authz.ActionProjectManage)
 		if !available {
 			return gatewayRouteAdvancedConfig{}, false
 		}
@@ -291,7 +291,7 @@ func deploymentTargetHasServicePort(target model.DeploymentTarget, port int) boo
 
 func (h *Handlers) gatewayRouteTargetContext(ctx *gin.Context, projectID string, input gatewayRouteInput) (model.DeploymentTarget, model.Application, model.RuntimeCluster, bool) {
 	var target model.DeploymentTarget
-	if err := h.dbFor(ctx).First(&target, "id = ? and project_id = ? and enabled = ?", strings.TrimSpace(input.DeploymentTargetID), projectID, true).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&target, "id = ? and project_id = ? and enabled = ?", strings.TrimSpace(input.DeploymentTargetID), projectID, true).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "部署配置不存在或不属于当前项目空间")
 		return model.DeploymentTarget{}, model.Application{}, model.RuntimeCluster{}, false
 	}
@@ -300,11 +300,11 @@ func (h *Handlers) gatewayRouteTargetContext(ctx *gin.Context, projectID string,
 		return model.DeploymentTarget{}, model.Application{}, model.RuntimeCluster{}, false
 	}
 	var application model.Application
-	if err := h.dbFor(ctx).First(&application, "id = ? and project_id = ?", target.ApplicationID, projectID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&application, "id = ? and project_id = ?", target.ApplicationID, projectID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "应用不存在或不属于当前项目空间")
 		return model.DeploymentTarget{}, model.Application{}, model.RuntimeCluster{}, false
 	}
-	if !h.applicationCanMutate(application) {
+	if !h.host.ApplicationCanMutate(application) {
 		writeErrorCode(ctx, http.StatusConflict, "application.delete_in_progress", "应用正在删除中，不能维护访问入口")
 		return model.DeploymentTarget{}, model.Application{}, model.RuntimeCluster{}, false
 	}
@@ -318,7 +318,7 @@ func (h *Handlers) gatewayRouteTargetContext(ctx *gin.Context, projectID string,
 
 func (h *Handlers) runtimeClusterForGatewayRoute(route model.GatewayRoute, ctx context.Context) (model.RuntimeCluster, error) {
 	var target model.DeploymentTarget
-	if err := h.dbWithContext(ctx).First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, route.ProjectID).Error; err != nil {
 		return model.RuntimeCluster{}, err
 	}
 	return h.runtimeClusterForDeploymentTargetValue(target, ctx)

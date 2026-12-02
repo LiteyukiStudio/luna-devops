@@ -20,7 +20,7 @@ import (
 
 func (h *Handlers) ListRuntimeClusters(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -31,9 +31,9 @@ func (h *Handlers) ListRuntimeClusters(ctx *gin.Context) {
 	projectID := strings.TrimSpace(ctx.Query("projectId"))
 
 	var clusters []model.RuntimeCluster
-	query := h.dbFor(ctx).Model(&model.RuntimeCluster{})
+	query := h.host.DBFor(ctx).Model(&model.RuntimeCluster{})
 	var visible bool
-	query, visible = h.applyScopedResourceListVisibility(ctx, query, scopedResourceRuntimeCluster, user, projectID, visibility)
+	query, visible = h.host.ApplyScopedResourceListVisibility(ctx, query, scopedResourceRuntimeCluster, user, projectID, visibility)
 	if !visible {
 		return
 	}
@@ -67,7 +67,7 @@ func (h *Handlers) ListRuntimeClusters(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateRuntimeCluster(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -98,12 +98,12 @@ func (h *Handlers) CreateRuntimeCluster(ctx *gin.Context) {
 }
 
 func (h *Handlers) UpdateRuntimeCluster(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var existing model.RuntimeCluster
-	if err := h.dbFor(ctx).First(&existing, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
@@ -111,7 +111,7 @@ func (h *Handlers) UpdateRuntimeCluster(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusConflict, "runtime_cluster.not_active", "runtime cluster is not active")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, existing.Scope, existing.OwnerRef, scopedResourceRuntimeCluster, existing.ID, "无权维护该运行集群") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, existing.Scope, existing.OwnerRef, scopedResourceRuntimeCluster, existing.ID, "无权维护该运行集群") {
 		return
 	}
 	var input runtimeClusterInput
@@ -206,23 +206,23 @@ func runtimeClusterPersistenceAuditMessage(_ error) string {
 }
 
 func (h *Handlers) DeleteRuntimeCluster(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := h.dbFor(ctx).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该运行集群") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该运行集群") {
 		return
 	}
-	if !h.deleteStatusCanStart(cluster.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(cluster.DeleteStatus) {
 		writeErrorCode(ctx, http.StatusConflict, "runtime_cluster.delete_in_progress", "runtime cluster deletion is already in progress")
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.RuntimeCluster
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", cluster.ID).Error; err != nil {
 			return err
@@ -234,7 +234,7 @@ func (h *Handlers) DeleteRuntimeCluster(ctx *gin.Context) {
 		if targetCount > 0 || volumeCount > 0 {
 			return errRuntimeClusterInUse
 		}
-		return h.markResourceDeleting(tx, &model.RuntimeCluster{}, locked.ID)
+		return h.host.MarkResourceDeleting(tx, &model.RuntimeCluster{}, locked.ID)
 	}); err != nil {
 		if errors.Is(err, errRuntimeClusterInUse) {
 			writeErrorCode(ctx, http.StatusConflict, "runtime_cluster.in_use", "runtime cluster is referenced by active deployment targets or project volumes")
@@ -247,13 +247,13 @@ func (h *Handlers) DeleteRuntimeCluster(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !h.enqueueResourceCleanup(ctx.Request.Context(), "runtime_cluster", cluster.ID, "", user.ID) {
-		_ = h.markResourceDeleteFailed(h.dbFor(ctx), &model.RuntimeCluster{}, cluster.ID, "资源清理任务投递失败，请稍后重试")
-		h.auditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
+	if !h.host.EnqueueResourceCleanup(ctx.Request.Context(), "runtime_cluster", cluster.ID, "", user.ID) {
+		_ = h.host.MarkResourceDeleteFailed(h.host.DBFor(ctx), &model.RuntimeCluster{}, cluster.ID, "资源清理任务投递失败，请稍后重试")
+		h.host.AuditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusServiceUnavailable, "runtime_cluster.cleanup_enqueue_failed", "failed to enqueue runtime cluster cleanup")
 		return
 	}
-	h.auditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, true, "cleanup_queued", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, true, "cleanup_queued", ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -283,16 +283,16 @@ func runtimeClusterReferenceCounts(db *gorm.DB, cluster model.RuntimeCluster) (i
 
 func (h *Handlers) TestRuntimeCluster(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
+	if !h.host.CanUseScopedResourceByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()) {
 		writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.forbidden", "无权测试该运行集群")
 		return
 	}
@@ -309,7 +309,7 @@ func (h *Handlers) TestRuntimeCluster(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadGateway, cluster.ObservationCode, "无法连接运行集群")
 	default:
 		// 连接正常时，集群维护者顺带重新探测 NetworkPolicy 执行能力；Worker 对同一集群 10 分钟内只探测一次。
-		if canManage, err := h.canInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()); err == nil && canManage {
+		if canManage, err := h.host.CanInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context()); err == nil && canManage {
 			h.host.EnqueueNetworkPolicyProbe(ctx.Request.Context(), cluster.ID)
 		}
 		ctx.JSON(http.StatusOK, cluster)
@@ -317,16 +317,16 @@ func (h *Handlers) TestRuntimeCluster(ctx *gin.Context) {
 }
 
 func (h *Handlers) DeleteRuntimeClusterResource(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", ctx.Param("clusterId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return
 	}
-	if !h.canManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该集群资源") {
+	if !h.host.CanManageScopedResourceByID(ctx, user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, "无权维护该集群资源") {
 		return
 	}
 	kubeconfig := h.secrets.ResolveContext(ctx.Request.Context(), cluster.KubeconfigRef)
@@ -364,6 +364,6 @@ func (h *Handlers) DeleteRuntimeClusterResource(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadGateway, "集群资源删除失败，请确认资源仍存在且归属平台管理")
 		return
 	}
-	h.auditWithContext(user.ID, "runtime_cluster_resource.delete", cluster.ID, true, strings.Join([]string{kind, namespace, name}, "/"), ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "runtime_cluster_resource.delete", cluster.ID, true, strings.Join([]string{kind, namespace, name}, "/"), ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }

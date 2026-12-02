@@ -153,7 +153,7 @@ func (h *Handler) aiOpsListInbox(tc *aitool.ToolContext, in opsListInboxInput) (
 	if err != nil {
 		return nil, err
 	}
-	svc := h.inboxService()
+	svc := h.host.InboxService()
 	if svc == nil {
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "inbox.service_unavailable", "inbox service is unavailable")
 	}
@@ -231,7 +231,7 @@ func (h *Handler) aiOpsMarkInboxRead(tc *aitool.ToolContext, in opsMarkInboxRead
 	if err != nil {
 		return nil, err
 	}
-	svc := h.inboxService()
+	svc := h.host.InboxService()
 	if svc == nil {
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "inbox.service_unavailable", "inbox service is unavailable")
 	}
@@ -286,7 +286,7 @@ func (h *Handler) aiPreviewOpsArchiveInboxMessage(tc *aitool.ToolContext, in ops
 	if err != nil {
 		return nil, err
 	}
-	svc := h.inboxService()
+	svc := h.host.InboxService()
 	if svc == nil {
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "inbox.service_unavailable", "inbox service is unavailable")
 	}
@@ -321,7 +321,7 @@ func (h *Handler) aiExecuteOpsArchiveInboxMessage(tc *aitool.ToolContext, in ops
 	if err != nil {
 		return nil, err
 	}
-	svc := h.inboxService()
+	svc := h.host.InboxService()
 	if svc == nil {
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "inbox.service_unavailable", "inbox service is unavailable")
 	}
@@ -337,7 +337,7 @@ func (h *Handler) aiExecuteOpsArchiveInboxMessage(tc *aitool.ToolContext, in ops
 		return nil, mapInboxToolError(err)
 	}
 	defaultInboxBroker.Notify(user.ID, msgID)
-	h.auditWithContext(user.ID, "inbox.message.archive", msgID, true, "", tc.Context())
+	h.host.AuditWithContext(user.ID, "inbox.message.archive", msgID, true, "", tc.Context())
 
 	return map[string]any{
 		"id":       msgID,
@@ -350,10 +350,10 @@ func (h *Handler) validateInboxDecisionState(tc *aitool.ToolContext, user model.
 	if (decision != "accept" && decision != "reject") || in.ExpectedVersion < 1 {
 		return model.InboxActionRequest{}, aitool.BadRequest("inbox.decision_invalid", "decision must be accept or reject and expectedVersion must be >= 1")
 	}
-	if !h.inboxDecisionAvailable() {
+	if !h.host.InboxDecisionAvailable() {
 		return model.InboxActionRequest{}, aitool.NewError(http.StatusServiceUnavailable, "inbox.decision_unavailable", "inbox decision handler is unavailable")
 	}
-	svc := h.inboxService()
+	svc := h.host.InboxService()
 	if svc == nil {
 		return model.InboxActionRequest{}, aitool.NewError(http.StatusServiceUnavailable, "inbox.service_unavailable", "inbox service is unavailable")
 	}
@@ -446,10 +446,10 @@ func (h *Handler) aiExecuteOpsDecideInboxAction(tc *aitool.ToolContext, in opsDe
 		}
 	}
 
-	if err := h.decideInboxAction(tc.Context(), user, requestID, decision, expectedVersion); err != nil {
+	if err := h.host.DecideInboxAction(tc.Context(), user, requestID, decision, expectedVersion); err != nil {
 		return nil, mapInboxToolError(err)
 	}
-	actionReq, err := h.inboxService().GetActionRequest(tc.Context(), user.ID, requestID)
+	actionReq, err := h.host.InboxService().GetActionRequest(tc.Context(), user.ID, requestID)
 	if err != nil {
 		return nil, mapInboxToolError(err)
 	}

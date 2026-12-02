@@ -31,7 +31,7 @@ func (h *Handlers) deploymentTargetFromInput(ctx *gin.Context, user model.User, 
 			return model.DeploymentTarget{}, nil, runtimeapi.RuntimeSecretMutationInput{}, false
 		}
 		var binding model.RepositoryBinding
-		if err := h.dbFor(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", repositoryBindingID, app.ProjectID, app.ID).Error; err != nil {
+		if err := h.host.DBFor(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", repositoryBindingID, app.ProjectID, app.ID).Error; err != nil {
 			writeErrorCode(ctx, http.StatusBadRequest, "deployment_target.repository_binding_not_found", "代码仓库绑定不存在")
 			return model.DeploymentTarget{}, nil, runtimeapi.RuntimeSecretMutationInput{}, false
 		}
@@ -125,7 +125,7 @@ func (h *Handlers) deploymentTargetFromInput(ctx *gin.Context, user model.User, 
 	}
 	clusterID := strings.TrimSpace(input.ClusterID)
 	targetRegistryID := strings.TrimSpace(input.TargetRegistryID)
-	if _, ok := h.runtimeClusterForProjectUse(ctx, user, app.ProjectID, clusterID); !ok {
+	if _, ok := h.host.RuntimeClusterForProjectUse(ctx, user, app.ProjectID, clusterID); !ok {
 		return model.DeploymentTarget{}, nil, runtimeapi.RuntimeSecretMutationInput{}, false
 	}
 	targetRepository, targetTag, ok = h.applyRegistryCredentialImageTemplate(ctx, user, app, sourceType, targetRegistryID, targetRepository, targetTag, model.DeploymentTarget{
@@ -159,7 +159,7 @@ func (h *Handlers) deploymentTargetFromInput(ctx *gin.Context, user model.User, 
 	if !ok {
 		return model.DeploymentTarget{}, nil, runtimeapi.RuntimeSecretMutationInput{}, false
 	}
-	secretFiles, ok := h.runtimeSecretFilesFromInput(ctx, user, targetID, input.SecretFiles, existingSecretFiles)
+	secretFiles, ok := h.host.RuntimeSecretFilesFromInput(ctx, user, targetID, input.SecretFiles, existingSecretFiles)
 	if !ok {
 		return model.DeploymentTarget{}, nil, runtimeapi.RuntimeSecretMutationInput{}, false
 	}
@@ -275,7 +275,7 @@ func deploymentTargetInputStopsWorkload(input deploymentTargetInput) bool {
 
 func (h *Handlers) projectNamespaceForDeploymentTarget(ctx *gin.Context, projectID string) (string, bool) {
 	var project model.Project
-	if err := h.dbFor(ctx).Select("id", "kubernetes_namespace").First(&project, "id = ?", strings.TrimSpace(projectID)).Error; err != nil {
+	if err := h.host.DBFor(ctx).Select("id", "kubernetes_namespace").First(&project, "id = ?", strings.TrimSpace(projectID)).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "project not found")
 		return "", false
 	}

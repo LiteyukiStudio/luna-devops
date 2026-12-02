@@ -10,7 +10,7 @@ import (
 )
 
 func (h *Handler) ListBillingLedgerEntries(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -39,7 +39,7 @@ func (h *Handler) ListBillingLedgerEntries(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, paginatedResponse([]billingLedgerEntryItem{}, 0, pagination))
 		return
 	}
-	query := h.dbFor(ctx).Table("billing_ledger_entries as ledger").
+	query := h.host.DBFor(ctx).Table("billing_ledger_entries as ledger").
 		Joins("LEFT JOIN billing_usage_records AS usage ON usage.id = ledger.usage_record_id")
 	if scope.ProjectScoped {
 		query = query.Where("ledger.project_id in ? AND ledger.type = ?", scope.ProjectIDs, "debit")
@@ -116,7 +116,7 @@ func (h *Handler) ListBillingLedgerEntries(ctx *gin.Context) {
 }
 
 func (h *Handler) ListBillingUsageRecords(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -138,7 +138,7 @@ func (h *Handler) ListBillingUsageRecords(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, paginatedResponse([]billingUsageRecordItem{}, 0, pagination))
 		return
 	}
-	query := h.dbFor(ctx).Table("billing_usage_records as usage")
+	query := h.host.DBFor(ctx).Table("billing_usage_records as usage")
 	if scope.ProjectScoped {
 		query = query.Where("usage.project_id in ?", scope.ProjectIDs)
 	} else {
@@ -201,7 +201,7 @@ func (h *Handler) ListBillingUsageRecords(ctx *gin.Context) {
 }
 
 func (h *Handler) ListBillingDeploymentSpend(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -224,7 +224,7 @@ func (h *Handler) ListBillingDeploymentSpend(ctx *gin.Context) {
 
 	deploymentTargetIDSQL := billingDeploymentTargetIDSQL()
 	spendGroupSQL := billingSpendGroupSQL()
-	grouped := h.dbFor(ctx).Table("billing_usage_records as usage").
+	grouped := h.host.DBFor(ctx).Table("billing_usage_records as usage").
 		Select("usage.project_id, usage.application_id, "+deploymentTargetIDSQL+" AS deployment_target_id, "+spendGroupSQL+" AS spend_group").
 		Joins("JOIN projects ON projects.id = usage.project_id").
 		Joins("LEFT JOIN build_runs ON build_runs.id = usage.resource_id AND usage.resource_type = ?", billing.ResourceTypeBuildRun).
@@ -248,13 +248,13 @@ func (h *Handler) ListBillingDeploymentSpend(ctx *gin.Context) {
 	grouped = applyBillingOccurredPeriod(grouped, "usage.period_start", period).
 		Group("usage.project_id, usage.application_id, " + deploymentTargetIDSQL + ", " + spendGroupSQL)
 	var total int64
-	if err := h.dbFor(ctx).Table("(?) as grouped", grouped).Count(&total).Error; err != nil {
+	if err := h.host.DBFor(ctx).Table("(?) as grouped", grouped).Count(&total).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
 
 	var items []billingDeploymentSpendItem
-	query := h.dbFor(ctx).Table("billing_usage_records as usage").
+	query := h.host.DBFor(ctx).Table("billing_usage_records as usage").
 		Select(`
 			usage.project_id,
 			projects.name AS project_name,

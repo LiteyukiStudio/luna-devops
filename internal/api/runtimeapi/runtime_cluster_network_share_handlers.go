@@ -22,7 +22,7 @@ func (h *Handlers) ListRuntimeClusterNetworkShareApprovals(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.dbFor(ctx), cluster)
+	query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.host.DBFor(ctx), cluster)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
@@ -40,7 +40,7 @@ func (h *Handlers) ListRuntimeClusterNetworkShareApprovals(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
 	}
-	items, err := projectapi.NetworkServiceShareResponses(h.dbFor(ctx), shares)
+	items, err := projectapi.NetworkServiceShareResponses(h.host.DBFor(ctx), shares)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
@@ -55,7 +55,7 @@ func (h *Handlers) ApproveRuntimeClusterNetworkShare(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.dbFor(ctx), cluster)
+	query, err := runtimecluster.ServiceSharesOnCluster(ctx.Request.Context(), h.host.DBFor(ctx), cluster)
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return
@@ -71,7 +71,7 @@ func (h *Handlers) ApproveRuntimeClusterNetworkShare(ctx *gin.Context) {
 	}
 	// 批准只对本集群有效；部署配置迁到其他持有例外的集群后需要那里的维护者重新批准。
 	now := time.Now().UTC()
-	result := h.dbFor(ctx).Model(&model.NetworkServiceShare{}).Where("id = ?", share.ID).
+	result := h.host.DBFor(ctx).Model(&model.NetworkServiceShare{}).Where("id = ?", share.ID).
 		Updates(map[string]any{"approved_runtime_cluster_id": cluster.ID, "approved_at": now, "approved_by": user.ID, "updated_at": now})
 	if result.Error != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share save failed")
@@ -82,10 +82,10 @@ func (h *Handlers) ApproveRuntimeClusterNetworkShare(ctx *gin.Context) {
 		return
 	}
 	share.ApprovedRuntimeClusterID, share.ApprovedAt, share.ApprovedBy, share.UpdatedAt = cluster.ID, &now, user.ID, now
-	h.auditWithContext(user.ID, "runtime_cluster.network_share.approve", share.ID, true,
+	h.host.AuditWithContext(user.ID, "runtime_cluster.network_share.approve", share.ID, true,
 		fmt.Sprintf("cluster=%s target=%s provider=%s consumer=%s", cluster.ID, share.DeploymentTargetID, share.ProviderProjectID, share.ConsumerProjectID), ctx.Request.Context())
 	h.host.EnqueueNetworkPolicyReconcile(ctx.Request.Context(), cluster.ID)
-	items, err := projectapi.NetworkServiceShareResponses(h.dbFor(ctx), []model.NetworkServiceShare{share})
+	items, err := projectapi.NetworkServiceShareResponses(h.host.DBFor(ctx), []model.NetworkServiceShare{share})
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, "network share lookup failed")
 		return

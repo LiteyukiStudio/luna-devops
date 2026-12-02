@@ -623,7 +623,7 @@ func (h *Handler) executeAdminUpdateBillingRateRules(tc *aitool.ToolContext, in 
 	for _, u := range updates {
 		meters = append(meters, u.Meter)
 	}
-	h.auditWithContext(tc.User.ID, "billing.rate_rules.update", "billing.rate_rules", true, "updated meters: "+strings.Join(meters, ","), tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "billing.rate_rules.update", "billing.rate_rules", true, "updated meters: "+strings.Join(meters, ","), tc.Context())
 	return map[string]any{
 		"rules": rules,
 		"items": rules,
@@ -822,7 +822,7 @@ func (h *Handler) executeAdminAdjustUserWallet(tc *aitool.ToolContext, in adminA
 		return nil, aitool.BadRequest("billing.transaction_invalid", err.Error())
 	}
 
-	h.auditWithContext(tc.User.ID, "billing.wallet_transaction", entry.ID, true, desc, tc.Context())
+	h.host.AuditWithContext(tc.User.ID, "billing.wallet_transaction", entry.ID, true, desc, tc.Context())
 	return map[string]any{
 		"id":                  entry.ID,
 		"userId":              entry.UserID,
@@ -905,7 +905,7 @@ func (h *Handler) buildGatewayTrafficSummary(tc *aitool.ToolContext) (gatewayTra
 		}, nil
 	}
 
-	h.observeSystemComponentInstallations(tc.Context(), installations)
+	h.host.ObserveSystemComponentInstallations(tc.Context(), installations)
 	runtimeStatus, observationCode, observedAt := summarizeGatewayTrafficProbeObservations(installations)
 
 	var latestUsage model.BillingUsageRecord
@@ -954,7 +954,7 @@ func (h *Handler) buildGatewayTrafficSummary(tc *aitool.ToolContext) (gatewayTra
 
 func (h *Handler) configuredLowBalanceLimit() decimal.Decimal {
 	limit := decimal.RequireFromString("100")
-	raw := strings.TrimSpace(h.configValues([]string{"billing.lowBalanceThresholdCredits"})["billing.lowBalanceThresholdCredits"])
+	raw := strings.TrimSpace(h.host.ConfigValues([]string{"billing.lowBalanceThresholdCredits"})["billing.lowBalanceThresholdCredits"])
 	if parsed, err := decimal.NewFromString(raw); err == nil && !parsed.IsNegative() {
 		limit = parsed
 	}

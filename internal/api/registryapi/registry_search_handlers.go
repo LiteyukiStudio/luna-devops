@@ -72,9 +72,9 @@ func (h *Handler) ListRegistryRepositoryTags(ctx *gin.Context) {
 func (h *Handler) registryCredentialInput(ctx context.Context, user model.User, registry model.ArtifactRegistry) registryprovider.Credential {
 	credentialInput := registryprovider.Credential{}
 	if credential, ok := h.registryCredentialFor(user, registry, ctx); ok {
-		credentialInput.Secret = h.resolveSecret(ctx, credential.TokenRef)
+		credentialInput.Secret = h.host.ResolveSecret(ctx, credential.TokenRef)
 		if credentialInput.Secret == "" {
-			credentialInput.Secret = h.resolveSecret(ctx, credential.PasswordRef)
+			credentialInput.Secret = h.host.ResolveSecret(ctx, credential.PasswordRef)
 		}
 		credentialInput.Username = credential.Username
 	}

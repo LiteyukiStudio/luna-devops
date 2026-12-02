@@ -361,7 +361,7 @@ func (h *Handler) execListConfigSetsAI(tc *aitool.ToolContext, in aiListConfigSe
 	}
 	page, pageSize := aitool.NormalizePagination(in.Page, in.PageSize, 20, 50)
 
-	query := h.dbWithContext(tc.Context()).Model(&model.ProjectRuntimeConfigSet{}).Where("project_id = ?", project.ID)
+	query := h.host.DBWithContext(tc.Context()).Model(&model.ProjectRuntimeConfigSet{}).Where("project_id = ?", project.ID)
 	if in.Search != nil && strings.TrimSpace(*in.Search) != "" {
 		pattern := escapeLikePattern(*in.Search)
 		query = query.Where(
@@ -397,7 +397,7 @@ func (h *Handler) execGetConfigSetAI(tc *aitool.ToolContext, in aiGetConfigSetIn
 	if err != nil {
 		return nil, err
 	}
-	set, err := h.resolveConfigSetForAI(h.dbWithContext(tc.Context()), project.ID, in.ConfigSet)
+	set, err := h.resolveConfigSetForAI(h.host.DBWithContext(tc.Context()), project.ID, in.ConfigSet)
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +731,7 @@ func (h *Handler) execCreateConfigSetAI(tc *aitool.ToolContext, in aiCreateConfi
 		CreatedBy:    user.ID,
 	}
 
-	if err := h.dbWithContext(tc.Context()).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBWithContext(tc.Context()).Transaction(func(tx *gorm.DB) error {
 		secretFileRefs := make(map[string]string, len(patch.setSecretFiles))
 		for filePath, content := range patch.setSecretFiles {
 			ref, storeErr := h.secrets.StoreContextWithDB(tc.Context(), tx, content, user.ID, "runtime_config:"+setID+":file:"+filePath)
@@ -763,7 +763,7 @@ func (h *Handler) execCreateConfigSetAI(tc *aitool.ToolContext, in aiCreateConfi
 		return nil, aitool.NewError(http.StatusInternalServerError, "runtime_config.create_failed", err.Error())
 	}
 
-	h.auditWithContext(user.ID, "runtime_config.create", set.ID, true, set.Name, tc.Context())
+	h.host.AuditWithContext(user.ID, "runtime_config.create", set.ID, true, set.Name, tc.Context())
 	return h.configSetDetailMap(set, 0), nil
 }
 
@@ -1193,7 +1193,7 @@ func (h *Handler) previewConfigureConfigSetAI(tc *aitool.ToolContext, in aiConfi
 	if err := h.ensureAIProjectMutatable(tc, project); err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	existing, err := h.resolveConfigSetForAI(db, project.ID, in.ConfigSet)
 	if err != nil {
 		return nil, err
@@ -1274,7 +1274,7 @@ func (h *Handler) execConfigureConfigSetAI(tc *aitool.ToolContext, in aiConfigur
 	if err := h.ensureAIProjectMutatable(tc, project); err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	resolved, err := h.resolveConfigSetForAI(db, project.ID, in.ConfigSet)
 	if err != nil {
 		return nil, err
@@ -1382,7 +1382,7 @@ func (h *Handler) execConfigureConfigSetAI(tc *aitool.ToolContext, in aiConfigur
 		return nil, aitool.NewError(http.StatusInternalServerError, "runtime_config.update_failed", err.Error())
 	}
 
-	h.auditWithContext(user.ID, "runtime_config.update", updated.ID, true, updated.Name, tc.Context())
+	h.host.AuditWithContext(user.ID, "runtime_config.update", updated.ID, true, updated.Name, tc.Context())
 	resp := h.configSetDetailMap(updated, affectedCount)
 	resp["requiresRelease"] = true
 	return resp, nil
@@ -1413,12 +1413,12 @@ func (h *Handler) previewDeleteConfigSetAI(tc *aitool.ToolContext, in aiDeleteCo
 	if err := h.ensureAIProjectMutatable(tc, project); err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	set, err := h.resolveConfigSetForAI(db, project.ID, in.ConfigSet)
 	if err != nil {
 		return nil, err
 	}
-	if !h.deleteStatusCanStart(set.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(set.DeleteStatus) {
 		return nil, aitool.Conflict("runtime_config.delete_in_progress", "runtime config set deletion is already in progress")
 	}
 	affected, err := h.listLiveAffectedTargetsForConfigSet(db, project.ID, set.ID)
@@ -1457,27 +1457,27 @@ func (h *Handler) execDeleteConfigSetAI(tc *aitool.ToolContext, in aiDeleteConfi
 	if err := h.ensureAIProjectMutatable(tc, project); err != nil {
 		return nil, err
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	set, err := h.resolveConfigSetForAI(db, project.ID, in.ConfigSet)
 	if err != nil {
 		return nil, err
 	}
-	if !h.deleteStatusCanStart(set.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(set.DeleteStatus) {
 		return nil, aitool.Conflict("runtime_config.delete_in_progress", "runtime config set deletion is already in progress")
 	}
 	affectedCount := h.countRuntimeConfigSetDeploymentTargets(project.ID, set.ID, tc.Context())
-	if err := h.markResourceDeleting(db, &model.ProjectRuntimeConfigSet{}, set.ID); err != nil {
+	if err := h.host.MarkResourceDeleting(db, &model.ProjectRuntimeConfigSet{}, set.ID); err != nil {
 		if h.host.ResourceDeleteAlreadyStarted(err) {
 			return nil, aitool.Conflict("runtime_config.delete_in_progress", "runtime config set deletion is already in progress")
 		}
 		return nil, aitool.NewError(http.StatusInternalServerError, "runtime_config.delete_failed", err.Error())
 	}
-	if !h.enqueueResourceCleanup(tc.Context(), "runtime_config", set.ID, set.ProjectID, user.ID) {
-		_ = h.markResourceDeleteFailed(db, &model.ProjectRuntimeConfigSet{}, set.ID, "资源清理任务投递失败，请稍后重试")
-		h.auditWithContext(user.ID, "runtime_config.delete", set.ID, false, "cleanup_enqueue_failed", tc.Context())
+	if !h.host.EnqueueResourceCleanup(tc.Context(), "runtime_config", set.ID, set.ProjectID, user.ID) {
+		_ = h.host.MarkResourceDeleteFailed(db, &model.ProjectRuntimeConfigSet{}, set.ID, "资源清理任务投递失败，请稍后重试")
+		h.host.AuditWithContext(user.ID, "runtime_config.delete", set.ID, false, "cleanup_enqueue_failed", tc.Context())
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "runtime_config.cleanup_enqueue_failed", "failed to enqueue runtime config cleanup")
 	}
-	h.auditWithContext(user.ID, "runtime_config.delete", set.ID, true, "cleanup_queued", tc.Context())
+	h.host.AuditWithContext(user.ID, "runtime_config.delete", set.ID, true, "cleanup_queued", tc.Context())
 	return map[string]any{
 		"id":                            set.ID,
 		"projectId":                     project.ID,

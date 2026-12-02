@@ -169,13 +169,13 @@ func (h *Handlers) GetGitRepositoryBuildOptions(ctx *gin.Context) {
 
 func (h *Handlers) ListRepositoryBindings(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, _, ok := h.authorizeProject(ctx, authz.ActionGitRead)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGitRead)
 	if !ok {
 		return
 	}
 
 	var bindings []repositoryBindingResponse
-	query := h.dbFor(ctx).Table("repository_bindings").
+	query := h.host.DBFor(ctx).Table("repository_bindings").
 		Select("repository_bindings.*, git_providers.name as provider_name, git_providers.type as provider_type, git_accounts.username as account_username, users.email as account_owner_email, users.name as account_owner_name, applications.name as application_name").
 		Joins("join git_providers on git_providers.id = repository_bindings.git_provider_id and git_providers.deleted_at is null").
 		Joins("join git_accounts on git_accounts.id = repository_bindings.git_account_id and git_accounts.deleted_at is null").
@@ -211,7 +211,7 @@ func (h *Handlers) ListRepositoryBindings(ctx *gin.Context) {
 }
 
 func (h *Handlers) CreateRepositoryBinding(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionGitWrite)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGitWrite)
 	if !ok {
 		return
 	}
@@ -234,7 +234,7 @@ func (h *Handlers) CreateRepositoryBinding(ctx *gin.Context) {
 			writeRepositoryWebhookError(ctx, err)
 			return
 		}
-	} else if err := h.dbFor(ctx).Create(&binding).Error; err != nil {
+	} else if err := h.host.DBFor(ctx).Create(&binding).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -246,13 +246,13 @@ func (h *Handlers) CreateRepositoryBinding(ctx *gin.Context) {
 }
 
 func (h *Handlers) UpdateRepositoryBinding(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionGitWrite)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGitWrite)
 	if !ok {
 		return
 	}
 
 	var existing model.RepositoryBinding
-	if err := h.dbFor(ctx).First(&existing, "id = ? and project_id = ?", ctx.Param("bindingId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ? and project_id = ?", ctx.Param("bindingId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "repository binding not found")
 		return
 	}
@@ -271,7 +271,7 @@ func (h *Handlers) UpdateRepositoryBinding(ctx *gin.Context) {
 	}
 	if strings.TrimSpace(existing.ApplicationID) != "" && existing.ApplicationID != binding.ApplicationID {
 		var targetCount int64
-		if err := h.dbFor(ctx).Model(&model.DeploymentTarget{}).
+		if err := h.host.DBFor(ctx).Model(&model.DeploymentTarget{}).
 			Where("project_id = ? and application_id = ? and repository_binding_id = ?", existing.ProjectID, existing.ApplicationID, existing.ID).
 			Count(&targetCount).Error; err != nil {
 			writeError(ctx, http.StatusInternalServerError, err.Error())
@@ -315,7 +315,7 @@ func (h *Handlers) UpdateRepositoryBinding(ctx *gin.Context) {
 			return
 		}
 	} else {
-		err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 			var locked model.RepositoryBinding
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and project_id = ?", existing.ID, existing.ProjectID).Error; err != nil {
 				return err
@@ -363,11 +363,11 @@ func (h *Handlers) UpdateRepositoryBinding(ctx *gin.Context) {
 }
 
 func (h *Handlers) DeleteRepositoryBinding(ctx *gin.Context) {
-	if _, _, ok := h.authorizeProject(ctx, authz.ActionGitWrite); !ok {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGitWrite); !ok {
 		return
 	}
 
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.RepositoryBinding
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and project_id = ?", ctx.Param("bindingId"), ctx.Param("projectId")).Error; err != nil {
 			return err
@@ -410,12 +410,12 @@ func (h *Handlers) ReconfigureRepositoryWebhook(ctx *gin.Context) {
 }
 
 func (h *Handlers) configureRepositoryWebhookFromRequest(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionGitWrite)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGitWrite)
 	if !ok {
 		return
 	}
 	var binding model.RepositoryBinding
-	if err := h.dbFor(ctx).First(&binding, "id = ? and project_id = ?", ctx.Param("bindingId"), ctx.Param("projectId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&binding, "id = ? and project_id = ?", ctx.Param("bindingId"), ctx.Param("projectId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "repository binding not found")
 		return
 	}
@@ -434,7 +434,7 @@ func (h *Handlers) configureRepositoryWebhookFromRequest(ctx *gin.Context) {
 
 func (h *Handlers) ReceiveGitWebhook(ctx *gin.Context) {
 	var binding model.RepositoryBinding
-	if err := h.dbFor(ctx).First(&binding, "id = ?", ctx.Param("bindingId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&binding, "id = ?", ctx.Param("bindingId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "repository binding not found")
 		return
 	}
@@ -457,7 +457,7 @@ func (h *Handlers) ReceiveGitWebhook(ctx *gin.Context) {
 	binding.LastEvent = event
 	binding.LastCommitSHA = commitSHA
 	binding.LastWebhookAt = &now
-	if err := h.dbFor(ctx).Save(&binding).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&binding).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -516,7 +516,7 @@ func (h *Handlers) repositoryBindingFromInput(ctx *gin.Context, user model.User,
 	if !ok {
 		return model.RepositoryBinding{}, false
 	}
-	if !h.gitAccountUsableInProject(h.dbFor(ctx), user, account, projectID, ctx.Request.Context()) {
+	if !h.gitAccountUsableInProject(h.host.DBFor(ctx), user, account, projectID, ctx.Request.Context()) {
 		writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该 Git 凭据")
 		return model.RepositoryBinding{}, false
 	}
@@ -524,7 +524,7 @@ func (h *Handlers) repositoryBindingFromInput(ctx *gin.Context, user model.User,
 	if !ok {
 		return model.RepositoryBinding{}, false
 	}
-	if !h.gitProviderUsableInProject(h.dbFor(ctx), user, provider, projectID, ctx.Request.Context()) {
+	if !h.gitProviderUsableInProject(h.host.DBFor(ctx), user, provider, projectID, ctx.Request.Context()) {
 		writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该 Git Provider")
 		return model.RepositoryBinding{}, false
 	}
@@ -593,7 +593,7 @@ func (h *Handlers) repositoryBindingFromInput(ctx *gin.Context, user model.User,
 }
 
 func (h *Handlers) ensureRepositoryBindingUnique(ctx *gin.Context, binding model.RepositoryBinding, excludeID string) bool {
-	query := h.dbFor(ctx).Model(&model.RepositoryBinding{}).
+	query := h.host.DBFor(ctx).Model(&model.RepositoryBinding{}).
 		Where("project_id = ? and application_id = ? and git_provider_id = ? and lower(owner) = ? and lower(repo) = ?",
 			binding.ProjectID,
 			binding.ApplicationID,
@@ -652,7 +652,7 @@ func writeRepositoryWebhookError(ctx *gin.Context, err error) {
 func (h *Handlers) auditRepositoryWebhook(ctx context.Context, userID, bindingID string, success bool, message string) {
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repositoryWebhookAuditTimeout)
 	defer cancel()
-	h.auditWithContext(userID, "git_webhook.create", bindingID, success, message, auditCtx)
+	h.host.AuditWithContext(userID, "git_webhook.create", bindingID, success, message, auditCtx)
 }
 
 func (h *Handlers) configureRepositoryWebhook(ctx *gin.Context, user model.User, binding *model.RepositoryBinding, writeClientErrors bool) error {
@@ -677,7 +677,7 @@ func (h *Handlers) configureRepositoryWebhookWithGuard(ctx *gin.Context, user mo
 	}
 	resource := "repository_binding:" + binding.ID + ":webhook"
 	candidate := *binding
-	err = h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err = h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var persisted model.RepositoryBinding
 		var lookupErr error
 		if requireExisting {
@@ -744,7 +744,7 @@ func (h *Handlers) gitClientForUserBinding(ctx *gin.Context, user model.User, bi
 		if !ok {
 			return gitprovider.Client{}, fmt.Errorf("%w: git account unavailable", errGitClientResponseWritten)
 		}
-		if !h.gitAccountUsableInProject(h.dbFor(ctx), user, account, projectID, ctx.Request.Context()) {
+		if !h.gitAccountUsableInProject(h.host.DBFor(ctx), user, account, projectID, ctx.Request.Context()) {
 			writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该 Git 凭据")
 			return gitprovider.Client{}, fmt.Errorf("%w: git account forbidden in project", errGitClientResponseWritten)
 		}
@@ -752,7 +752,7 @@ func (h *Handlers) gitClientForUserBinding(ctx *gin.Context, user model.User, bi
 		if !ok {
 			return gitprovider.Client{}, fmt.Errorf("%w: git provider unavailable", errGitClientResponseWritten)
 		}
-		if !h.gitProviderUsableInProject(h.dbFor(ctx), user, provider, projectID, ctx.Request.Context()) {
+		if !h.gitProviderUsableInProject(h.host.DBFor(ctx), user, provider, projectID, ctx.Request.Context()) {
 			writeError(ctx, http.StatusForbidden, "无权在当前项目空间使用该 Git Provider")
 			return gitprovider.Client{}, fmt.Errorf("%w: git provider forbidden in project", errGitClientResponseWritten)
 		}
@@ -775,20 +775,20 @@ func (h *Handlers) gitClientForUserBinding(ctx *gin.Context, user model.User, bi
 	}
 
 	var account model.GitAccount
-	if err := h.dbFor(ctx).First(&account, "id = ?", strings.TrimSpace(binding.GitAccountID)).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&account, "id = ?", strings.TrimSpace(binding.GitAccountID)).Error; err != nil {
 		return gitprovider.Client{}, fmt.Errorf("%w: git account lookup: %v", errRepositoryWebhookPersistence, err)
 	}
-	if !h.gitAccountUsableInProject(h.dbFor(ctx), user, account, projectID, ctx.Request.Context()) {
+	if !h.gitAccountUsableInProject(h.host.DBFor(ctx), user, account, projectID, ctx.Request.Context()) {
 		return gitprovider.Client{}, fmt.Errorf("git account forbidden")
 	}
 	var provider model.GitProvider
-	if err := h.dbFor(ctx).First(&provider, "id = ? and enabled = ?", strings.TrimSpace(binding.GitProviderID), true).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&provider, "id = ? and enabled = ?", strings.TrimSpace(binding.GitProviderID), true).Error; err != nil {
 		return gitprovider.Client{}, fmt.Errorf("%w: git provider lookup: %v", errRepositoryWebhookPersistence, err)
 	}
 	if account.ProviderID != provider.ID {
 		return gitprovider.Client{}, fmt.Errorf("git provider mismatch")
 	}
-	if !h.gitProviderUsableInProject(h.dbFor(ctx), user, provider, projectID, ctx.Request.Context()) {
+	if !h.gitProviderUsableInProject(h.host.DBFor(ctx), user, provider, projectID, ctx.Request.Context()) {
 		return gitprovider.Client{}, fmt.Errorf("git provider forbidden")
 	}
 	token := h.secrets.ResolveContext(ctx.Request.Context(), account.AccessTokenRef)
@@ -803,7 +803,7 @@ func (h *Handlers) gitClientForUserBinding(ctx *gin.Context, user model.User, bi
 const anonymousGitAccountID = "anonymous"
 
 func (h *Handlers) gitClientForCurrentUserAccount(ctx *gin.Context, accountID string) (gitprovider.Client, bool) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return gitprovider.Client{}, false
 	}

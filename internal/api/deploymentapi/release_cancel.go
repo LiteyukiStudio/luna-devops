@@ -21,7 +21,7 @@ var errReleaseNotCancelable = errors.New("release is not cancelable")
 // before applying the workload or while waiting for the rollout. Repeating the
 // request for an already canceled release returns the same canceled state.
 func (h *Handlers) CancelRelease(ctx *gin.Context) {
-	user, _, ok := h.authorizeProject(ctx, authz.ActionDeploymentRelease)
+	user, _, ok := h.host.AuthorizeProject(ctx, authz.ActionDeploymentRelease)
 	if !ok {
 		return
 	}
@@ -30,7 +30,7 @@ func (h *Handlers) CancelRelease(ctx *gin.Context) {
 		return
 	}
 	canceled := false
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.Release
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ? and project_id = ?", release.ID, release.ProjectID).Error; err != nil {
 			return err
@@ -64,7 +64,7 @@ func (h *Handlers) CancelRelease(ctx *gin.Context) {
 		return
 	}
 	if canceled {
-		h.auditWithContext(user.ID, "release.cancel", release.ID, true, "", ctx.Request.Context())
+		h.host.AuditWithContext(user.ID, "release.cancel", release.ID, true, "", ctx.Request.Context())
 	}
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, release)

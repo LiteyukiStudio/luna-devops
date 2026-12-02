@@ -68,7 +68,7 @@ func (h *Handlers) UpdateAuthAdmissionPolicy(ctx *gin.Context) {
 	policy.InvitedEmails = strings.Join(normalizeList(input.InvitedEmails, false), ",")
 	policy.DefaultRole = normalizeUserRole(input.DefaultRole)
 
-	if err := h.dbFor(ctx).Save(&policy).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&policy).Error; err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "auth.admission_policy_update_failed", err.Error())
 		return
 	}
@@ -114,7 +114,7 @@ func (h *Handlers) evaluateAdmission(claims oidcIdentityClaims, ctx context.Cont
 
 func (h *Handlers) ensureAdmissionPolicy(ctx context.Context) (model.AuthAdmissionPolicy, error) {
 	var policy model.AuthAdmissionPolicy
-	err := h.dbWithContext(ctx).First(&policy, "id = ?", defaultAdmissionPolicyID).Error
+	err := h.host.DBWithContext(ctx).First(&policy, "id = ?", defaultAdmissionPolicyID).Error
 	if err == nil {
 		return policy, nil
 	}
@@ -129,9 +129,9 @@ func (h *Handlers) ensureAdmissionPolicy(ctx context.Context) (model.AuthAdmissi
 		RequireVerifiedOIDCEmail: true,
 		DefaultRole:              authz.PlatformRoleUser,
 	}
-	if err := h.dbWithContext(ctx).Create(&policy).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Create(&policy).Error; err != nil {
 		var existing model.AuthAdmissionPolicy
-		if reloadErr := h.dbWithContext(ctx).First(&existing, "id = ?", defaultAdmissionPolicyID).Error; reloadErr == nil {
+		if reloadErr := h.host.DBWithContext(ctx).First(&existing, "id = ?", defaultAdmissionPolicyID).Error; reloadErr == nil {
 			return existing, nil
 		}
 		return model.AuthAdmissionPolicy{}, fmt.Errorf("initialize authentication admission policy: %w", err)
@@ -177,7 +177,7 @@ func (h *Handlers) auditWithContext(userID, action, resource string, success boo
 		"message":    message,
 		"created_at": time.Now(),
 	}
-	if err := h.dbWithContext(ctx).Model(&model.AuditLog{}).Create(entry).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Model(&model.AuditLog{}).Create(entry).Error; err != nil {
 		// Database diagnostics can contain resource values or driver-provided SQL
 		// details. Keep this terminal boundary correlated by its stable code without
 		// copying the upstream error text into logs or spans.
@@ -224,7 +224,7 @@ func (h *Handler) auditWithSafeMetadata(userID, action, resource string, success
 		ID: id.New("aud"), UserID: strings.TrimSpace(userID), Action: action, Resource: resource,
 		Success: success, Message: message, Metadata: &value, CreatedAt: time.Now(),
 	}
-	if err := h.dbWithContext(ctx).Create(&entry).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).Create(&entry).Error; err != nil {
 		telemetry.LogError(ctx, "Audit write failed", "audit.write.failed",
 			"audit.write", "database.audit_write.failed", errors.New("audit write failed"),
 			slog.String("audit.action", action), slog.String("resource.type", auditResourceType(action)),

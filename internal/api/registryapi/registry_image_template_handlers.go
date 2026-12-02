@@ -14,12 +14,12 @@ func (h *Handler) GetRegistryImageTemplateDefault(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	_, project, ok := h.authorizeProjectByID(ctx, strings.TrimSpace(ctx.Query("projectId")), authz.ActionRegistryUse)
+	_, project, ok := h.host.AuthorizeProjectByID(ctx, strings.TrimSpace(ctx.Query("projectId")), authz.ActionRegistryUse)
 	if !ok {
 		return
 	}
 	var app model.Application
-	if err := h.dbFor(ctx).First(&app, "id = ? and project_id = ?", strings.TrimSpace(ctx.Query("applicationId")), project.ID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&app, "id = ? and project_id = ?", strings.TrimSpace(ctx.Query("applicationId")), project.ID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "应用不存在")
 		return
 	}

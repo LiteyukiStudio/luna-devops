@@ -14,7 +14,7 @@ import (
 )
 
 func (h *Handlers) runtimeClusterForDeploymentTarget(ctx *gin.Context, target model.DeploymentTarget) (model.RuntimeCluster, bool) {
-	cluster, err := runtimecluster.ResolveForTarget(h.dbFor(ctx), target.ClusterID)
+	cluster, err := runtimecluster.ResolveForTarget(h.host.DBFor(ctx), target.ClusterID)
 	if err != nil {
 		writeError(ctx, http.StatusNotFound, "runtime cluster not found")
 		return cluster, false
@@ -28,11 +28,11 @@ func (h *Handlers) runtimeClusterForProjectUse(ctx *gin.Context, user model.User
 		return model.RuntimeCluster{}, true
 	}
 	var cluster model.RuntimeCluster
-	if err := runtimecluster.ActiveScope(h.dbFor(ctx)).First(&cluster, "id = ?", clusterID).Error; err != nil {
+	if err := runtimecluster.ActiveScope(h.host.DBFor(ctx)).First(&cluster, "id = ?", clusterID).Error; err != nil {
 		writeError(ctx, http.StatusBadRequest, "运行集群不存在")
 		return cluster, false
 	}
-	if canUseRuntimeClusterForProject(user, cluster, projectID, h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context())) {
+	if canUseRuntimeClusterForProject(user, cluster, projectID, h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, ctx.Request.Context())) {
 		return cluster, true
 	}
 	writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.forbidden", "无权使用该运行集群")
@@ -42,7 +42,7 @@ func (h *Handlers) runtimeClusterForProjectUse(ctx *gin.Context, user model.User
 // defaultRuntimeClusterID is the cluster an empty deployment target cluster
 // reference resolves to; empty when none applies.
 func (h *Handlers) defaultRuntimeClusterID(ctx context.Context) string {
-	cluster, err := runtimecluster.ResolveForTarget(h.dbWithContext(ctx), "")
+	cluster, err := runtimecluster.ResolveForTarget(h.host.DBWithContext(ctx), "")
 	if err != nil {
 		return ""
 	}
@@ -77,11 +77,11 @@ func runtimeProjectNamespace(project model.Project) string {
 }
 
 func (h *Handlers) runtimeClusterResponseForUser(user model.User, cluster model.RuntimeCluster, ctx context.Context) (model.RuntimeCluster, error) {
-	cluster.ProjectIDs = h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, ctx)
+	cluster.ProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, ctx)
 	cluster.GatewayDomainSuffixes = runtimecluster.DecodeGatewayDomainSuffixes(cluster.GatewayDomainSuffixesRaw)
 	cluster.KubeconfigSet = cluster.KubeconfigRef != ""
 	cluster.Kubeconfig = ""
-	canInspect, err := h.canInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx)
+	canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx)
 	if err != nil {
 		return model.RuntimeCluster{}, err
 	}
@@ -99,7 +99,7 @@ func (h *Handlers) canInspectClusterResourceProject(ctx *gin.Context, user model
 	if user.Role == authz.PlatformRoleAdmin {
 		return true
 	}
-	if _, ok := h.findProjectForCurrentUserByID(ctx, projectID); ok {
+	if _, ok := h.host.FindProjectForCurrentUserByID(ctx, projectID); ok {
 		return true
 	}
 	return false
@@ -124,7 +124,7 @@ func (h *Handlers) canManageClusterResourceSnapshot(ctx *gin.Context, user model
 		writeError(ctx, http.StatusForbidden, "无权维护无项目空间归属的集群资源")
 		return false
 	}
-	if _, _, ok := h.authorizeProjectByID(ctx, item.ProjectID, authz.ActionClusterManage); ok {
+	if _, _, ok := h.host.AuthorizeProjectByID(ctx, item.ProjectID, authz.ActionClusterManage); ok {
 		return true
 	}
 	return false
@@ -139,7 +139,7 @@ func (h *Handlers) filterClusterResourceSnapshots(ctx *gin.Context, user model.U
 	if projectID != "" {
 		allowed[projectID] = true
 	} else {
-		for _, visibleProjectID := range h.projectIDsForUser(ctx.Request.Context(), user.ID) {
+		for _, visibleProjectID := range h.host.ProjectIDsForUser(ctx.Request.Context(), user.ID) {
 			allowed[visibleProjectID] = true
 		}
 	}

@@ -164,7 +164,7 @@ func (h *Handler) PreviewProjectAIActionProposal(ctx *gin.Context) {
 	h.host.SetCurrentUser(ctx, user)
 	tc := aitool.NewToolContext(
 		ctx,
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		user,
 		actorSessionID,
 		"proposal",
@@ -321,7 +321,7 @@ func (h *Handler) ExecuteProjectAIActionProposal(ctx *gin.Context) {
 	h.host.SetCurrentUser(ctx, user)
 	tc := aitool.NewToolContext(
 		ctx,
-		h.dbFor(ctx),
+		h.host.DBFor(ctx),
 		user,
 		actorSessionID,
 		"proposal",
@@ -334,7 +334,7 @@ func (h *Handler) ExecuteProjectAIActionProposal(ctx *gin.Context) {
 	)
 
 	out, execErr := tool.Execute(tc, effectiveArgs)
-	h.auditWithContext(
+	h.host.AuditWithContext(
 		user.ID,
 		"ai.proposal.execute."+tool.Catalog.OperationID,
 		project.ID,

@@ -85,7 +85,7 @@ func (h *Handlers) UpdateAuthRegistrationSettings(ctx *gin.Context) {
 	settings.AllowOIDCRegistration = input.AllowOIDCRegistration
 	settings.AllowExternalIdentityPassword = input.AllowExternalIdentityPassword
 	if settings.AllowEmailRegistration {
-		mailSettings, err := platformmail.Get(ctx.Request.Context(), h.dbFor(ctx))
+		mailSettings, err := platformmail.Get(ctx.Request.Context(), h.host.DBFor(ctx))
 		if err != nil {
 			writeErrorCode(ctx, http.StatusInternalServerError, "registration.mail_settings_failed", err.Error())
 			return
@@ -95,7 +95,7 @@ func (h *Handlers) UpdateAuthRegistrationSettings(ctx *gin.Context) {
 			return
 		}
 	}
-	if err := h.dbFor(ctx).Save(&settings).Error; err != nil {
+	if err := h.host.DBFor(ctx).Save(&settings).Error; err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "registration.settings_update_failed", err.Error())
 		return
 	}
@@ -125,7 +125,7 @@ func (h *Handlers) RequestEmailRegistrationCode(ctx *gin.Context) {
 		return
 	}
 	var count int64
-	if err := h.dbFor(ctx).Model(&model.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
+	if err := h.host.DBFor(ctx).Model(&model.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "registration.lookup_failed", err.Error())
 		return
 	}
@@ -150,12 +150,12 @@ func (h *Handlers) RequestEmailRegistrationCode(ctx *gin.Context) {
 		Language:  normalizeLanguage(input.Language),
 		ExpiresAt: time.Now().Add(emailRegistrationCodeTTL),
 	}
-	if err := h.dbFor(ctx).Create(&challenge).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&challenge).Error; err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "registration.challenge_failed", err.Error())
 		return
 	}
 	if err := h.sendRegistrationEmail(ctx.Request.Context(), challenge, code); err != nil {
-		_ = h.dbFor(ctx).Delete(&challenge).Error
+		_ = h.host.DBFor(ctx).Delete(&challenge).Error
 		writeErrorCode(ctx, http.StatusBadGateway, "registration.email_send_failed", err.Error())
 		return
 	}
@@ -192,7 +192,7 @@ func (h *Handlers) CompleteEmailRegistration(ctx *gin.Context) {
 		Language: normalizeLanguage(input.Language),
 		Password: string(passwordHash),
 	}
-	err = h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err = h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var challenge model.EmailRegistrationChallenge
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&challenge, "id = ?", strings.TrimSpace(input.ChallengeID)).Error; err != nil {
 			return err
@@ -270,7 +270,7 @@ func (h *Handlers) UpdateMyPassword(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "password.update_failed", err.Error())
 		return
 	}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.User{}).Where("id = ?", user.ID).Update("password", string(hash)).Error; err != nil {
 			return err
 		}
@@ -291,14 +291,14 @@ var (
 
 func (h *Handlers) ensureAuthRegistrationSettings(ctx context.Context) model.AuthRegistrationSettings {
 	var settings model.AuthRegistrationSettings
-	if err := h.dbWithContext(ctx).First(&settings, "id = ?", authRegistrationSettingsID).Error; err == nil {
+	if err := h.host.DBWithContext(ctx).First(&settings, "id = ?", authRegistrationSettingsID).Error; err == nil {
 		return settings
 	}
 	settings = model.AuthRegistrationSettings{
 		ID:                    authRegistrationSettingsID,
 		AllowOIDCRegistration: true,
 	}
-	_ = h.dbWithContext(ctx).Create(&settings).Error
+	_ = h.host.DBWithContext(ctx).Create(&settings).Error
 	return settings
 }
 
@@ -336,7 +336,7 @@ type platformMailSendFunc func(
 ) (notification.SendResult, error)
 
 func (h *Handlers) sendRegistrationEmail(ctx context.Context, challenge model.EmailRegistrationChallenge, code string) error {
-	return sendRegistrationEmailWith(ctx, h.dbWithContext(ctx), h.secrets, challenge, code, platformmail.Send)
+	return sendRegistrationEmailWith(ctx, h.host.DBWithContext(ctx), h.secrets, challenge, code, platformmail.Send)
 }
 
 func sendRegistrationEmailWith(

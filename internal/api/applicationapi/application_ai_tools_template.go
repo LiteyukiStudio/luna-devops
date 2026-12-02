@@ -77,7 +77,7 @@ func (h *Handler) resolveRuntimeClusterByRef(tc *aitool.ToolContext, user model.
 	if clusterRef == "" {
 		clusterID := h.defaultRuntimeClusterID(tc.Context())
 		c, rec := newAIToolGin(tc)
-		cl, ok := h.runtimeClusterForProjectUse(c, user, projectID, clusterID)
+		cl, ok := h.host.RuntimeClusterForProjectUse(c, user, projectID, clusterID)
 		if !ok {
 			return model.RuntimeCluster{}, aiToolErrorFromRecorder(rec, "runtime_cluster.not_available", "no default runtime cluster is available for this project")
 		}
@@ -87,7 +87,7 @@ func (h *Handler) resolveRuntimeClusterByRef(tc *aitool.ToolContext, user model.
 	var byID model.RuntimeCluster
 	if err := tc.DB.First(&byID, "id = ? AND delete_status <> ?", clusterRef, "deleted").Error; err == nil {
 		c, rec := newAIToolGin(tc)
-		cl, ok := h.runtimeClusterForProjectUse(c, user, projectID, byID.ID)
+		cl, ok := h.host.RuntimeClusterForProjectUse(c, user, projectID, byID.ID)
 		if !ok {
 			return model.RuntimeCluster{}, aiToolErrorFromRecorder(rec, "runtime_cluster.access_denied", "runtime cluster is not available for this project")
 		}
@@ -104,7 +104,7 @@ func (h *Handler) resolveRuntimeClusterByRef(tc *aitool.ToolContext, user model.
 	usable := make([]model.RuntimeCluster, 0, len(candidates))
 	for _, cand := range candidates {
 		c, _ := newAIToolGin(tc)
-		if cl, ok := h.runtimeClusterForProjectUse(c, user, projectID, cand.ID); ok {
+		if cl, ok := h.host.RuntimeClusterForProjectUse(c, user, projectID, cand.ID); ok {
 			usable = append(usable, cl)
 		}
 	}
@@ -257,7 +257,7 @@ func (h *Handler) prepareAITemplateInstall(
 	var clusterID string
 	if locked != nil && strings.TrimSpace(locked.ClusterID) != "" {
 		c, rec := newAIToolGin(tc)
-		cl, ok := h.runtimeClusterForProjectUse(c, user, project.ID, locked.ClusterID)
+		cl, ok := h.host.RuntimeClusterForProjectUse(c, user, project.ID, locked.ClusterID)
 		if !ok {
 			return model.User{}, model.Project{}, appstore.Template{}, templateInstallPlan{}, installTemplateLockedPayload{}, nil,
 				aiToolErrorFromRecorder(rec, "runtime_cluster.access_denied", "locked runtime cluster is no longer usable")
@@ -697,37 +697,37 @@ func (h *Handler) registerDeliveryTemplateAITools(reg *aitool.Registry) {
 				return nil
 			}); txErr != nil {
 				for _, changes := range mountChanges {
-					h.auditDeploymentVolumeMountFailure(tc.Context(), user.ID, changes, txErr)
+					h.host.AuditDeploymentVolumeMountFailure(tc.Context(), user.ID, changes, txErr)
 				}
-				h.auditWithContext(user.ID, "app_template.install", plan.Installation.ID, false, appTemplateInstallErrorCode(txErr), tc.Context())
+				h.host.AuditWithContext(user.ID, "app_template.install", plan.Installation.ID, false, appTemplateInstallErrorCode(txErr), tc.Context())
 				c, rec := newAIToolGin(tc)
 				h.writeTemplateInstallError(c, txErr)
 				return nil, aiToolErrorFromRecorder(rec, appTemplateInstallErrorCode(txErr), "template installation failed")
 			}
 
 			for _, entry := range plan.SecretValues {
-				h.auditWithContext(user.ID, "secret.write", entry.ID, true, entry.Resource, tc.Context())
+				h.host.AuditWithContext(user.ID, "secret.write", entry.ID, true, entry.Resource, tc.Context())
 			}
 			for _, binding := range plan.ServiceBindings {
-				h.auditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
+				h.host.AuditWithContext(user.ID, "service_binding.create", binding.ID, true, binding.SourceDeploymentTargetID, tc.Context())
 			}
 			for index, component := range plan.Components {
-				h.auditDeploymentVolumeMountChanges(tc.Context(), user.ID, component.DeploymentTarget, mountChanges[index])
+				h.host.AuditDeploymentVolumeMountChanges(tc.Context(), user.ID, component.DeploymentTarget, mountChanges[index])
 			}
-			h.auditWithContext(user.ID, "app_template.install", plan.Installation.ID, true, tpl.ID, tc.Context())
+			h.host.AuditWithContext(user.ID, "app_template.install", plan.Installation.ID, true, tpl.ID, tc.Context())
 
 			if len(plan.ServiceBindings) > 0 {
 				h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), project.ID)
 			}
 
 			for _, component := range plan.Components {
-				if component.Release == nil || h.enqueueDeployRun(tc.Context(), *component.Release) {
+				if component.Release == nil || h.host.EnqueueDeployRun(tc.Context(), *component.Release) {
 					continue
 				}
 				if err := markTemplateReleaseDispatchFailed(tc.DB, component.Release); err != nil {
 					return nil, aitool.NewError(http.StatusInternalServerError, "app_template.release_dispatch_failed", err.Error())
 				}
-				h.auditWithContext(user.ID, "app_template.deploy_enqueue", plan.Installation.ID, false, model.ReleaseFailureDispatchFailed, tc.Context())
+				h.host.AuditWithContext(user.ID, "app_template.deploy_enqueue", plan.Installation.ID, false, model.ReleaseFailureDispatchFailed, tc.Context())
 			}
 
 			componentsOut := make([]aiInstalledComponentSummary, 0, len(plan.Components))
@@ -1757,7 +1757,7 @@ func (h *Handler) registerAdminPlatformTemplateAITools(reg *aitool.Registry) {
 					}
 				}
 			}
-			h.auditWithContext(user.ID, auditAction, record.ID, true, auditMsg, tc.Context())
+			h.host.AuditWithContext(user.ID, auditAction, record.ID, true, auditMsg, tc.Context())
 
 			resp, err := platformAppTemplateResponseFrom(record)
 			if err != nil {
@@ -1856,7 +1856,7 @@ func (h *Handler) registerAdminPlatformTemplateAITools(reg *aitool.Registry) {
 			if err := tc.DB.Delete(&model.PlatformAppTemplate{}, "id = ?", existing.ID).Error; err != nil {
 				return nil, aitool.NewError(http.StatusInternalServerError, "database.write_failed", err.Error())
 			}
-			h.auditWithContext(user.ID, "platform_app_template.delete", existing.ID, true, fmt.Sprintf("slug=%s", existing.Slug), tc.Context())
+			h.host.AuditWithContext(user.ID, "platform_app_template.delete", existing.ID, true, fmt.Sprintf("slug=%s", existing.Slug), tc.Context())
 			return map[string]any{
 				"id":      existing.ID,
 				"slug":    existing.Slug,

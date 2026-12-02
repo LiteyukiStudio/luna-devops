@@ -16,11 +16,11 @@ import (
 
 func (h *Handler) ListArtifactRegistries(ctx *gin.Context) {
 	markLiveObservationResponse(ctx)
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
-	visibility, ok := h.resolveListVisibility(ctx, user)
+	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
 		return
 	}
@@ -28,9 +28,9 @@ func (h *Handler) ListArtifactRegistries(ctx *gin.Context) {
 	projectID := strings.TrimSpace(ctx.Query("projectId"))
 
 	var registries []model.ArtifactRegistry
-	query := h.dbFor(ctx).Model(&model.ArtifactRegistry{})
+	query := h.host.DBFor(ctx).Model(&model.ArtifactRegistry{})
 	var visible bool
-	query, visible = h.applyScopedResourceListVisibility(ctx, query, scopedResourceArtifactRegistry, user, projectID, visibility)
+	query, visible = h.host.ApplyScopedResourceListVisibility(ctx, query, scopedResourceArtifactRegistry, user, projectID, visibility)
 	if !visible {
 		return
 	}
@@ -53,14 +53,14 @@ func (h *Handler) ListArtifactRegistries(ctx *gin.Context) {
 	h.observeArtifactRegistries(ctx.Request.Context(), user, registries)
 	responses, err := h.registryResponsesForUser(user, registries, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, paginatedResponse(responses, total, pagination))
 }
 
 func (h *Handler) CreateArtifactRegistry(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -81,19 +81,19 @@ func (h *Handler) CreateArtifactRegistry(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry.create", registry.ID, true, registry.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry.create", registry.ID, true, registry.Scope, ctx.Request.Context())
 	h.observeArtifactRegistry(ctx.Request.Context(), user, &registry)
 	ctx.JSON(http.StatusCreated, registryResponseWithManage(registry, true))
 }
 
 func (h *Handler) UpdateArtifactRegistry(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 
 	var existing model.ArtifactRegistry
-	if err := h.dbFor(ctx).First(&existing, "id = ?", ctx.Param("registryId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&existing, "id = ?", ctx.Param("registryId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "artifact registry not found")
 		return
 	}
@@ -111,7 +111,7 @@ func (h *Handler) UpdateArtifactRegistry(ctx *gin.Context) {
 		return
 	}
 	var updated model.ArtifactRegistry
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.ArtifactRegistry
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", existing.ID).Error; err != nil {
 			return err
@@ -150,26 +150,26 @@ func (h *Handler) UpdateArtifactRegistry(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry.update", updated.ID, true, updated.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry.update", updated.ID, true, updated.Scope, ctx.Request.Context())
 	h.observeArtifactRegistry(ctx.Request.Context(), user, &updated)
 	ctx.JSON(http.StatusOK, registryResponseWithManage(updated, true))
 }
 
 func (h *Handler) DeleteArtifactRegistry(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 
 	var registry model.ArtifactRegistry
-	if err := h.dbFor(ctx).First(&registry, "id = ?", ctx.Param("registryId")).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&registry, "id = ?", ctx.Param("registryId")).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "artifact registry not found")
 		return
 	}
 	if !h.canManageRegistry(ctx, user, registry) {
 		return
 	}
-	err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.ArtifactRegistry
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", registry.ID).Error; err != nil {
 			return err
@@ -191,10 +191,10 @@ func (h *Handler) DeleteArtifactRegistry(ctx *gin.Context) {
 		credentialIDs := make([]string, 0, len(credentials))
 		for _, cred := range credentials {
 			credentialIDs = append(credentialIDs, cred.ID)
-			if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, cred.PasswordRef, "registry_credential:"+cred.RegistryID+":password"); err != nil {
+			if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, cred.PasswordRef, "registry_credential:"+cred.RegistryID+":password"); err != nil {
 				return err
 			}
-			if err := h.deleteSecretRefWithDB(ctx.Request.Context(), tx, cred.TokenRef, "registry_credential:"+cred.RegistryID+":token"); err != nil {
+			if err := h.host.DeleteSecretRefWithDB(ctx.Request.Context(), tx, cred.TokenRef, "registry_credential:"+cred.RegistryID+":token"); err != nil {
 				return err
 			}
 		}
@@ -223,7 +223,7 @@ func (h *Handler) DeleteArtifactRegistry(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "registry.delete", registry.ID, true, registry.Scope, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "registry.delete", registry.ID, true, registry.Scope, ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
 }
 
@@ -301,12 +301,12 @@ func ensureRegistryScopeCompatibleTx(tx *gorm.DB, registry model.ArtifactRegistr
 }
 
 func (h *Handler) GetDefaultArtifactRegistry(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 	projectID := strings.TrimSpace(ctx.Param("projectId"))
-	if _, ok := h.findProjectForCurrentUserByID(ctx, projectID); !ok {
+	if _, ok := h.host.FindProjectForCurrentUserByID(ctx, projectID); !ok {
 		return
 	}
 
@@ -318,7 +318,7 @@ func (h *Handler) GetDefaultArtifactRegistry(ctx *gin.Context) {
 	h.observeArtifactRegistry(ctx.Request.Context(), user, &registry)
 	responses, err := h.registryResponsesForUser(user, []model.ArtifactRegistry{registry}, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, responses[0])
@@ -331,9 +331,9 @@ func (h *Handler) TestArtifactRegistry(ctx *gin.Context) {
 	}
 
 	result := h.pingRegistry(ctx.Request.Context(), user, registry)
-	canInspect, err := h.canInspectScopedResourceConfigByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx.Request.Context())
+	canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, registry.Scope, registry.OwnerRef, scopedResourceArtifactRegistry, registry.ID, ctx.Request.Context())
 	if err != nil {
-		h.writeProjectAuthorizationError(ctx, err)
+		h.host.WriteProjectAuthorizationError(ctx, err)
 		return
 	}
 	if !canInspect {
@@ -343,7 +343,7 @@ func (h *Handler) TestArtifactRegistry(ctx *gin.Context) {
 }
 
 func (h *Handler) registryFromInput(ctx *gin.Context, user model.User, input artifactRegistryInput, registryID string) (model.ArtifactRegistry, bool) {
-	scope, ownerRef, projectIDs, ok := h.normalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局镜像站")
+	scope, ownerRef, projectIDs, ok := h.host.NormalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局镜像站")
 	if !ok {
 		return model.ArtifactRegistry{}, false
 	}
@@ -375,7 +375,7 @@ func (h *Handler) registryFromInput(ctx *gin.Context, user model.User, input art
 }
 
 func (h *Handler) saveRegistryWithDefault(registry *model.ArtifactRegistry, ctx context.Context) error {
-	return h.dbWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return h.saveRegistryWithDefaultTx(tx, registry)
 	})
 }
@@ -410,5 +410,5 @@ func (h *Handler) saveRegistryWithDefaultTx(tx *gorm.DB, registry *model.Artifac
 	if err := tx.Save(registry).Error; err != nil {
 		return err
 	}
-	return h.replaceScopedResourceProjectBindings(tx, scopedResourceArtifactRegistry, registry.ID, projectIDs, defaultProjectIDs)
+	return h.host.ReplaceScopedResourceProjectBindings(tx, scopedResourceArtifactRegistry, registry.ID, projectIDs, defaultProjectIDs)
 }

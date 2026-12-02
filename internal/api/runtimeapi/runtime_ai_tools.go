@@ -94,7 +94,7 @@ func (h *Handler) authorizeAIProject(tc *aitool.ToolContext, projectRef string, 
 		return model.User{}, model.Project{}, aitool.BadRequest("project.required", "project is required")
 	}
 	sub, rec := newSubGin(tc)
-	user, project, ok := h.authorizeProjectRef(sub, projectRef, action)
+	user, project, ok := h.host.AuthorizeProjectRef(sub, projectRef, action)
 	if !ok {
 		return model.User{}, model.Project{}, abortedToolError(rec, "project.forbidden", "project authorization failed")
 	}
@@ -106,7 +106,7 @@ func (h *Handler) authorizeAIProject(tc *aitool.ToolContext, projectRef string, 
 
 func (h *Handler) ensureAIProjectMutatable(tc *aitool.ToolContext, project model.Project) error {
 	sub, rec := newSubGin(tc)
-	if !h.ensureProjectCanMutate(sub, project) {
+	if !h.host.EnsureProjectCanMutate(sub, project) {
 		return abortedToolError(rec, "project.not_mutable", "project cannot be mutated right now")
 	}
 	return nil
@@ -114,7 +114,7 @@ func (h *Handler) ensureAIProjectMutatable(tc *aitool.ToolContext, project model
 
 func (h *Handler) ensureAIConfigSetMutatable(tc *aitool.ToolContext, set model.ProjectRuntimeConfigSet) error {
 	sub, rec := newSubGin(tc)
-	if !h.ensureRuntimeConfigSetCanMutate(sub, set) {
+	if !h.host.EnsureRuntimeConfigSetCanMutate(sub, set) {
 		return abortedToolError(rec, "runtime_config.not_mutable", "runtime config set cannot be mutated right now")
 	}
 	return nil
@@ -169,7 +169,7 @@ func (h *Handler) resolveClusterForAI(tc *aitool.ToolContext, ref string, projec
 	if ref == "" {
 		return model.RuntimeCluster{}, aitool.BadRequest("runtime_cluster.required", "cluster is required")
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	baseQuery := db.Model(&model.RuntimeCluster{})
 	if !allowNonActive {
 		baseQuery = runtimecluster.ActiveScope(db).Model(&model.RuntimeCluster{})
@@ -188,7 +188,7 @@ func (h *Handler) resolveClusterForAI(tc *aitool.ToolContext, ref string, projec
 		visibility = projectservice.ListVisibilityAll
 	}
 	sub, rec := newSubGin(tc)
-	visibleQuery, visible := h.applyScopedResourceListVisibility(sub, baseQuery.Session(&gorm.Session{}), scopedResourceRuntimeCluster, tc.User, strings.TrimSpace(projectID), visibility)
+	visibleQuery, visible := h.host.ApplyScopedResourceListVisibility(sub, baseQuery.Session(&gorm.Session{}), scopedResourceRuntimeCluster, tc.User, strings.TrimSpace(projectID), visibility)
 	if !visible {
 		return model.RuntimeCluster{}, abortedToolError(rec, "runtime_cluster.forbidden", "cluster visibility check failed")
 	}
@@ -208,7 +208,7 @@ func (h *Handler) resolveClusterForAI(tc *aitool.ToolContext, ref string, projec
 
 func (h *Handler) requireClusterManageForAI(tc *aitool.ToolContext, cluster model.RuntimeCluster, message string) error {
 	sub, rec := newSubGin(tc)
-	if !h.canManageScopedResourceByID(sub, tc.User, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, message) {
+	if !h.host.CanManageScopedResourceByID(sub, tc.User, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, message) {
 		return abortedToolError(rec, "runtime_cluster.forbidden", message)
 	}
 	return nil

@@ -14,12 +14,12 @@ import (
 )
 
 func (h *Handler) ListBillingRateRules(ctx *gin.Context) {
-	_, ok := h.currentUser(ctx)
+	_, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
 
-	rules, err := (billing.Service{DB: h.dbFor(ctx)}).ListRateRules()
+	rules, err := (billing.Service{DB: h.host.DBFor(ctx)}).ListRateRules()
 	if err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
@@ -28,7 +28,7 @@ func (h *Handler) ListBillingRateRules(ctx *gin.Context) {
 }
 
 func (h *Handler) UpdateBillingRateRules(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -59,7 +59,7 @@ func (h *Handler) UpdateBillingRateRules(ctx *gin.Context) {
 			Enabled:        rule.Enabled,
 		})
 	}
-	rules, err := (billing.Service{DB: h.dbFor(ctx)}).UpdateRateRules(updates)
+	rules, err := (billing.Service{DB: h.host.DBFor(ctx)}).UpdateRateRules(updates)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		writeErrorCode(ctx, http.StatusBadRequest, "billing.rate_rule_unknown", "unknown billing rate rule meter")
 		return
@@ -72,7 +72,7 @@ func (h *Handler) UpdateBillingRateRules(ctx *gin.Context) {
 }
 
 func (h *Handler) CreateBillingWalletTransaction(ctx *gin.Context) {
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -90,7 +90,7 @@ func (h *Handler) CreateBillingWalletTransaction(ctx *gin.Context) {
 		return
 	}
 	var targetUser model.User
-	if err := h.dbFor(ctx).First(&targetUser, "id = ?", userID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&targetUser, "id = ?", userID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "user not found")
 		return
 	}
@@ -103,7 +103,7 @@ func (h *Handler) CreateBillingWalletTransaction(ctx *gin.Context) {
 	if transactionType == "" {
 		transactionType = "credit"
 	}
-	entry, err := (billing.Service{DB: h.dbFor(ctx)}).ApplyWalletTransaction(billing.WalletTransactionInput{
+	entry, err := (billing.Service{DB: h.host.DBFor(ctx)}).ApplyWalletTransaction(billing.WalletTransactionInput{
 		UserID:        targetUser.ID,
 		AmountCredits: amount,
 		Type:          transactionType,
@@ -114,7 +114,7 @@ func (h *Handler) CreateBillingWalletTransaction(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "billing.transaction_invalid", err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "billing.wallet_transaction", entry.ID, true, "", ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "billing.wallet_transaction", entry.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, entry)
 }
 
@@ -123,7 +123,7 @@ func (h *Handler) CreateExternalBillingTransaction(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusUnauthorized, "billing.bearer_token_required", "external billing API requires a bearer access token")
 		return
 	}
-	user, ok := h.currentUser(ctx)
+	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
 		return
 	}
@@ -146,7 +146,7 @@ func (h *Handler) CreateExternalBillingTransaction(ctx *gin.Context) {
 		return
 	}
 	var targetUser model.User
-	if err := h.dbFor(ctx).First(&targetUser, "id = ?", userID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&targetUser, "id = ?", userID).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "user not found")
 		return
 	}
@@ -163,7 +163,7 @@ func (h *Handler) CreateExternalBillingTransaction(ctx *gin.Context) {
 	if transactionType == "adjustment" {
 		reason = billing.ReasonExternalAdjust
 	}
-	entry, err := (billing.Service{DB: h.dbFor(ctx)}).ApplyWalletTransaction(billing.WalletTransactionInput{
+	entry, err := (billing.Service{DB: h.host.DBFor(ctx)}).ApplyWalletTransaction(billing.WalletTransactionInput{
 		UserID:         targetUser.ID,
 		AmountCredits:  amount,
 		Type:           transactionType,
@@ -176,6 +176,6 @@ func (h *Handler) CreateExternalBillingTransaction(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusBadRequest, "billing.transaction_invalid", err.Error())
 		return
 	}
-	h.auditWithContext(user.ID, "billing.external_transaction", entry.ID, true, idempotencyKey, ctx.Request.Context())
+	h.host.AuditWithContext(user.ID, "billing.external_transaction", entry.ID, true, idempotencyKey, ctx.Request.Context())
 	ctx.JSON(http.StatusOK, entry)
 }

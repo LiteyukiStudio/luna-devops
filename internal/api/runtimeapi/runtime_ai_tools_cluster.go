@@ -378,14 +378,14 @@ func (h *Handler) execListClustersAI(tc *aitool.ToolContext, in aiListClustersIn
 		visibility = projectservice.ListVisibilityAll
 	}
 
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	sub, rec := newSubGin(tc)
 	if in.Search != nil && strings.TrimSpace(*in.Search) != "" {
 		q := sub.Request.URL.Query()
 		q.Set("search", strings.TrimSpace(*in.Search))
 		sub.Request.URL.RawQuery = q.Encode()
 	}
-	query, visible := h.applyScopedResourceListVisibility(sub, db.Model(&model.RuntimeCluster{}), scopedResourceRuntimeCluster, user, resolvedProjectID, visibility)
+	query, visible := h.host.ApplyScopedResourceListVisibility(sub, db.Model(&model.RuntimeCluster{}), scopedResourceRuntimeCluster, user, resolvedProjectID, visibility)
 	if !visible {
 		return nil, abortedToolError(rec, "runtime_cluster.forbidden", "cluster list authorization failed")
 	}
@@ -655,7 +655,7 @@ type preparedClusterSave struct {
 
 func (h *Handler) prepareClusterSaveForAI(tc *aitool.ToolContext, in aiSaveClusterInput) (preparedClusterSave, error) {
 	user := tc.User
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	isAdmin := authz.IsPlatformAdmin(user.Role)
 
 	addProjectIDs, err := resolveProjectRefList(db, in.AddProjects)
@@ -688,7 +688,7 @@ func (h *Handler) prepareClusterSaveForAI(tc *aitool.ToolContext, in aiSaveClust
 		if err := h.requireClusterManageForAI(tc, existing, "无权维护该运行集群"); err != nil {
 			return preparedClusterSave{}, err
 		}
-		existingProjectIDs = h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, existing.ID, tc.Context())
+		existingProjectIDs = h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, existing.ID, tc.Context())
 		if err := enforceScopedClusterSessionInvariant(tc, existing.Scope, existing.OwnerRef, existingProjectIDs); err != nil {
 			return preparedClusterSave{}, err
 		}
@@ -770,7 +770,7 @@ func (h *Handler) prepareClusterSaveForAI(tc *aitool.ToolContext, in aiSaveClust
 	}
 
 	sub, rec := newSubGin(tc)
-	normScope, normOwnerRef, normProjectIDs, ok := h.normalizeScopedOwnerWithProjects(sub, user, targetScope, candidateOwnerRef, candidateProjectIDs, "只有平台管理员可以维护全局运行集群")
+	normScope, normOwnerRef, normProjectIDs, ok := h.host.NormalizeScopedOwnerWithProjects(sub, user, targetScope, candidateOwnerRef, candidateProjectIDs, "只有平台管理员可以维护全局运行集群")
 	if !ok {
 		return preparedClusterSave{}, abortedToolError(rec, "runtime_cluster.scope_forbidden", "cluster scope validation failed")
 	}
@@ -1215,7 +1215,7 @@ func (h *Handler) execSaveClusterAI(tc *aitool.ToolContext, in aiSaveClusterInpu
 }
 
 func (h *Handler) validateClusterUsableInSessionForAI(tc *aitool.ToolContext, cluster model.RuntimeCluster) error {
-	if !h.canUseScopedResourceByID(tc.User, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
+	if !h.host.CanUseScopedResourceByID(tc.User, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()) {
 		return aitool.Forbidden("runtime_cluster.forbidden", "you do not have permission to test this runtime cluster")
 	}
 	convProjID := strings.TrimSpace(tc.ConversationProjectID)
@@ -1223,10 +1223,10 @@ func (h *Handler) validateClusterUsableInSessionForAI(tc *aitool.ToolContext, cl
 		return nil
 	}
 	sub, rec := newSubGin(tc)
-	if _, _, ok := h.authorizeProjectByID(sub, convProjID, authz.ActionClusterUse); !ok {
+	if _, _, ok := h.host.AuthorizeProjectByID(sub, convProjID, authz.ActionClusterUse); !ok {
 		return abortedToolError(rec, "project.forbidden", "project authorization failed")
 	}
-	boundProjectIDs := h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
+	boundProjectIDs := h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
 	switch normalizeOwnerScope(cluster.Scope) {
 	case "global":
 		return nil
@@ -1280,16 +1280,16 @@ func (h *Handler) execTestClusterAI(tc *aitool.ToolContext, in aiTestClusterInpu
 	cluster = h.observeRuntimeCluster(tc.Context(), cluster)
 	switch cluster.Status {
 	case observation.StatusNotConfigured:
-		h.auditWithContext(user.ID, "runtime_cluster.test", cluster.ID, false, cluster.ObservationCode, tc.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.test", cluster.ID, false, cluster.ObservationCode, tc.Context())
 		return nil, aitool.BadRequest(cluster.ObservationCode, "runtime cluster does not have a usable kubeconfig")
 	case observation.StatusUnavailable:
-		h.auditWithContext(user.ID, "runtime_cluster.test", cluster.ID, false, cluster.ObservationCode, tc.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.test", cluster.ID, false, cluster.ObservationCode, tc.Context())
 		return nil, aitool.NewError(http.StatusBadGateway, cluster.ObservationCode, "failed to connect to runtime cluster API server")
 	default:
-		if canManage, mErr := h.canInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()); mErr == nil && canManage {
+		if canManage, mErr := h.host.CanInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, tc.Context()); mErr == nil && canManage {
 			h.host.EnqueueNetworkPolicyProbe(tc.Context(), cluster.ID)
 		}
-		h.auditWithContext(user.ID, "runtime_cluster.test", cluster.ID, true, "ready", tc.Context())
+		h.host.AuditWithContext(user.ID, "runtime_cluster.test", cluster.ID, true, "ready", tc.Context())
 		dto := structuredRuntimeClusterDTO(cluster, nil, authz.IsPlatformAdmin(user.Role))
 		if convProj := strings.TrimSpace(tc.ConversationProjectID); convProj != "" {
 			dto["projectId"] = convProj
@@ -1306,14 +1306,14 @@ func (h *Handler) previewDeleteClusterAI(tc *aitool.ToolContext, in aiDeleteClus
 	if err := h.requireClusterManageForAI(tc, cluster, "无权维护该运行集群"); err != nil {
 		return nil, err
 	}
-	boundProjectIDs := h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
+	boundProjectIDs := h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
 	if err := enforceScopedClusterSessionInvariant(tc, cluster.Scope, cluster.OwnerRef, boundProjectIDs); err != nil {
 		return nil, err
 	}
-	if !h.deleteStatusCanStart(cluster.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(cluster.DeleteStatus) {
 		return nil, aitool.Conflict("runtime_cluster.delete_in_progress", "runtime cluster deletion is already in progress")
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	targetCount, volumeCount, err := runtimeClusterReferenceCounts(db, cluster)
 	if err != nil {
 		return nil, aitool.NewError(http.StatusInternalServerError, "database.query_failed", err.Error())
@@ -1348,14 +1348,14 @@ func (h *Handler) execDeleteClusterAI(tc *aitool.ToolContext, in aiDeleteCluster
 	if err := h.requireClusterManageForAI(tc, cluster, "无权维护该运行集群"); err != nil {
 		return nil, err
 	}
-	boundProjectIDs := h.scopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
+	boundProjectIDs := h.host.ScopedResourceProjectIDs(scopedResourceRuntimeCluster, cluster.ID, tc.Context())
 	if err := enforceScopedClusterSessionInvariant(tc, cluster.Scope, cluster.OwnerRef, boundProjectIDs); err != nil {
 		return nil, err
 	}
-	if !h.deleteStatusCanStart(cluster.DeleteStatus) {
+	if !h.host.DeleteStatusCanStart(cluster.DeleteStatus) {
 		return nil, aitool.Conflict("runtime_cluster.delete_in_progress", "runtime cluster deletion is already in progress")
 	}
-	db := h.dbWithContext(tc.Context())
+	db := h.host.DBWithContext(tc.Context())
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		var locked model.RuntimeCluster
 		if lockErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", cluster.ID).Error; lockErr != nil {
@@ -1368,7 +1368,7 @@ func (h *Handler) execDeleteClusterAI(tc *aitool.ToolContext, in aiDeleteCluster
 		if targetCount > 0 || volumeCount > 0 {
 			return errRuntimeClusterInUse
 		}
-		return h.markResourceDeleting(tx, &model.RuntimeCluster{}, locked.ID)
+		return h.host.MarkResourceDeleting(tx, &model.RuntimeCluster{}, locked.ID)
 	}); err != nil {
 		if errors.Is(err, errRuntimeClusterInUse) {
 			return nil, aitool.Conflict("runtime_cluster.in_use", "runtime cluster is referenced by active deployment targets or project volumes")
@@ -1378,12 +1378,12 @@ func (h *Handler) execDeleteClusterAI(tc *aitool.ToolContext, in aiDeleteCluster
 		}
 		return nil, aitool.NewError(http.StatusInternalServerError, "runtime_cluster.delete_failed", err.Error())
 	}
-	if !h.enqueueResourceCleanup(tc.Context(), "runtime_cluster", cluster.ID, "", user.ID) {
-		_ = h.markResourceDeleteFailed(db, &model.RuntimeCluster{}, cluster.ID, "资源清理任务投递失败，请稍后重试")
-		h.auditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, false, "cleanup_enqueue_failed", tc.Context())
+	if !h.host.EnqueueResourceCleanup(tc.Context(), "runtime_cluster", cluster.ID, "", user.ID) {
+		_ = h.host.MarkResourceDeleteFailed(db, &model.RuntimeCluster{}, cluster.ID, "资源清理任务投递失败，请稍后重试")
+		h.host.AuditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, false, "cleanup_enqueue_failed", tc.Context())
 		return nil, aitool.NewError(http.StatusServiceUnavailable, "runtime_cluster.cleanup_enqueue_failed", "failed to enqueue runtime cluster cleanup")
 	}
-	h.auditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, true, "cleanup_queued", tc.Context())
+	h.host.AuditWithContext(user.ID, "runtime_cluster.delete", cluster.ID, true, "cleanup_queued", tc.Context())
 	resp := map[string]any{
 		"id":           cluster.ID,
 		"deleteStatus": "deleting",

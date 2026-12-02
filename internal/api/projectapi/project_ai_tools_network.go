@@ -383,7 +383,7 @@ func (h *Handler) aiExecuteWorkspaceConfigureNetworkPolicy(tc *aitool.ToolContex
 	if allowlistRaw != "" {
 		entriesCount = strings.Count(allowlistRaw, "\n") + 1
 	}
-	h.auditWithContext(user.ID, "project.network_policy.update", project.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_policy.update", project.ID, true,
 		fmt.Sprintf("ingress=%s egress=%s allowlistEntries=%d", ingressMode, egressMode, entriesCount), tc.Context())
 	h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), project.ID)
 
@@ -625,7 +625,7 @@ func (h *Handler) aiExecuteWorkspaceCreateNetworkShare(tc *aitool.ToolContext, i
 	if err != nil || len(items) == 0 {
 		return nil, aitool.NewError(http.StatusInternalServerError, "network_share.lookup_failed", "network share lookup failed")
 	}
-	h.auditWithContext(user.ID, "project.network_share.create", share.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_share.create", share.ID, true,
 		fmt.Sprintf("target=%s consumer=%s approvalRequired=%t %s", share.DeploymentTargetID, share.ConsumerProjectID, items[0].ApprovalRequired, runtimecluster.EgressExceptionAuditMarker(db, project.ID)), tc.Context())
 
 	return shareResponseToMap(items[0], project.ID, "provided"), nil
@@ -712,7 +712,7 @@ func (h *Handler) aiExecuteWorkspaceAcceptNetworkShare(tc *aitool.ToolContext, i
 			share.AcceptedAt = &now
 			share.AcceptedBy = user.ID
 			share.UpdatedAt = now
-			h.auditWithContext(user.ID, "project.network_share.accept", share.ID, true,
+			h.host.AuditWithContext(user.ID, "project.network_share.accept", share.ID, true,
 				fmt.Sprintf("target=%s provider=%s", share.DeploymentTargetID, share.ProviderProjectID), tc.Context())
 			h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), share.ProviderProjectID)
 			h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), share.ConsumerProjectID)
@@ -802,7 +802,7 @@ func (h *Handler) aiExecuteWorkspaceDeleteNetworkShare(tc *aitool.ToolContext, i
 		role = "provider"
 		direction = "provided"
 	}
-	h.auditWithContext(user.ID, "project.network_share.delete", share.ID, true,
+	h.host.AuditWithContext(user.ID, "project.network_share.delete", share.ID, true,
 		fmt.Sprintf("target=%s provider=%s consumer=%s role=%s", share.DeploymentTargetID, share.ProviderProjectID, share.ConsumerProjectID, role), tc.Context())
 	h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), share.ProviderProjectID)
 	h.host.EnqueueNetworkPolicyProjectReconcile(tc.Context(), share.ConsumerProjectID)

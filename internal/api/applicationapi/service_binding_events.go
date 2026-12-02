@@ -15,8 +15,8 @@ import (
 func (h *Handlers) emitServiceBindingEvent(ctx context.Context, user model.User, project model.Project, binding model.ServiceBinding, status, severity string) {
 	var sourceApplication model.Application
 	var sourceTarget model.DeploymentTarget
-	_ = h.dbWithContext(ctx).WithContext(ctx).First(&sourceApplication, "id = ?", binding.SourceApplicationID).Error
-	_ = h.dbWithContext(ctx).WithContext(ctx).First(&sourceTarget, "id = ?", binding.SourceDeploymentTargetID).Error
+	_ = h.host.DBWithContext(ctx).WithContext(ctx).First(&sourceApplication, "id = ?", binding.SourceApplicationID).Error
+	_ = h.host.DBWithContext(ctx).WithContext(ctx).First(&sourceTarget, "id = ?", binding.SourceDeploymentTargetID).Error
 
 	links := map[string]string{}
 	if base := strings.TrimRight(strings.TrimSpace(h.host.PublicBaseURL()), "/"); base != "" {
@@ -26,7 +26,7 @@ func (h *Handlers) emitServiceBindingEvent(ctx context.Context, user model.User,
 		links = nil
 	}
 	event := serviceBindingNotificationEvent(user, project, binding, sourceApplication, sourceTarget, links, status, severity)
-	if _, err := (notification.Service{DB: h.dbWithContext(ctx), Enqueuer: h.host.NotificationEnqueuer()}).Emit(ctx, event); err != nil {
+	if _, err := (notification.Service{DB: h.host.DBWithContext(ctx), Enqueuer: h.host.NotificationEnqueuer()}).Emit(ctx, event); err != nil {
 		telemetry.RecordError(ctx, "notification.event_emit_failed", err,
 			slog.String("notification.event_type", event.Type))
 	}

@@ -32,7 +32,7 @@ func (h *Handlers) currentUser(ctx *gin.Context) (model.User, bool) {
 	if user, ok := currentUserFromContext(ctx); ok {
 		return user, true
 	}
-	if user, handled := h.currentAIPlatformUser(ctx); handled {
+	if user, handled := h.host.CurrentAIPlatformUser(ctx); handled {
 		return user, user.ID != ""
 	}
 	if strings.HasPrefix(strings.ToLower(ctx.GetHeader("Authorization")), "bearer ") {
@@ -50,7 +50,7 @@ func (h *Handlers) currentUser(ctx *gin.Context) (model.User, bool) {
 	}
 
 	var session model.UserSession
-	err = h.dbFor(ctx).First(&session, "token_hash = ? and expires_at > ?", hashToken(plainToken), time.Now()).Error
+	err = h.host.DBFor(ctx).First(&session, "token_hash = ? and expires_at > ?", hashToken(plainToken), time.Now()).Error
 	if err != nil {
 		clearSessionCookie(ctx)
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.session.expired")
@@ -58,7 +58,7 @@ func (h *Handlers) currentUser(ctx *gin.Context) (model.User, bool) {
 	}
 
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", session.UserID, false).Error; err != nil {
 		clearSessionCookie(ctx)
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return model.User{}, false
@@ -94,9 +94,9 @@ func (h *Handlers) platformAdminMiddleware() gin.HandlerFunc {
 }
 
 func (h *Handlers) currentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool) {
-	if userID, sessionID, ok := h.currentAIPlatformSession(ctx); ok && userID != "" && sessionID != "" {
+	if userID, sessionID, ok := h.host.CurrentAIPlatformSession(ctx); ok && userID != "" && sessionID != "" {
 		var session model.UserSession
-		err := h.dbFor(ctx).First(
+		err := h.host.DBFor(ctx).First(
 			&session,
 			"id = ? and user_id = ? and expires_at > ?",
 			sessionID,
@@ -111,7 +111,7 @@ func (h *Handlers) currentSessionFromCookie(ctx *gin.Context) (model.UserSession
 	}
 
 	var session model.UserSession
-	err = h.dbFor(ctx).First(&session, "token_hash = ? and expires_at > ?", hashToken(plainToken), time.Now()).Error
+	err = h.host.DBFor(ctx).First(&session, "token_hash = ? and expires_at > ?", hashToken(plainToken), time.Now()).Error
 	if err != nil {
 		return model.UserSession{}, false
 	}
@@ -127,7 +127,7 @@ func (h *Handlers) currentUserFromAccessToken(ctx *gin.Context) (model.User, boo
 
 	plainToken := strings.TrimSpace(header[len("Bearer "):])
 	var token model.AccessToken
-	err := h.dbFor(ctx).First(
+	err := h.host.DBFor(ctx).First(
 		&token,
 		"token_hash = ? and source in ? and revoked_at is null and (expires_at is null or expires_at > ?)",
 		hashToken(plainToken),
@@ -159,7 +159,7 @@ func (h *Handlers) currentUserFromAccessToken(ctx *gin.Context) (model.User, boo
 		return model.User{}, false
 	}
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", token.UserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", token.UserID, false).Error; err != nil {
 		writeErrorKey(ctx, http.StatusUnauthorized, requestLanguage(ctx), "auth.account.disabled")
 		return model.User{}, false
 	}
@@ -179,7 +179,7 @@ func (h *Handlers) authenticateMCPBearerToken(ctx *gin.Context) (model.User, mod
 	}
 	now := time.Now()
 	var token model.AccessToken
-	err := h.dbFor(ctx).First(
+	err := h.host.DBFor(ctx).First(
 		&token,
 		"token_hash = ? and source in ? and revoked_at is null and (expires_at is null or expires_at > ?)",
 		hashToken(plainToken),
@@ -195,7 +195,7 @@ func (h *Handlers) authenticateMCPBearerToken(ctx *gin.Context) (model.User, mod
 		}
 	}
 	var user model.User
-	if err := h.dbFor(ctx).First(&user, "id = ? and disabled = ?", token.UserID, false).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&user, "id = ? and disabled = ?", token.UserID, false).Error; err != nil {
 		return model.User{}, model.AccessToken{}, false
 	}
 	ctx.Set(currentAccessTokenContextKey, token)
@@ -208,11 +208,11 @@ func (h *Handlers) loadActiveOAuthTokenAuthority(ctx *gin.Context, token model.A
 		return model.OAuthApplication{}, false
 	}
 	var application model.OAuthApplication
-	if err := h.dbFor(ctx).First(&application, "id = ? and revoked_at is null", token.OAuthApplicationID).Error; err != nil {
+	if err := h.host.DBFor(ctx).First(&application, "id = ? and revoked_at is null", token.OAuthApplicationID).Error; err != nil {
 		return model.OAuthApplication{}, false
 	}
 	var grant model.OAuthGrant
-	if err := h.dbFor(ctx).First(
+	if err := h.host.DBFor(ctx).First(
 		&grant,
 		"id = ? and application_id = ? and user_id = ? and revoked_at is null",
 		token.OAuthGrantID,
@@ -272,7 +272,7 @@ func (h *Handlers) createSession(ctx *gin.Context, userID string) bool {
 
 func (h *Handlers) createSessionWithImpersonation(ctx *gin.Context, userID string, impersonatorID string) bool {
 	session, plainToken := newUserSession(userID, impersonatorID, time.Now())
-	if err := h.dbFor(ctx).Create(&session).Error; err != nil {
+	if err := h.host.DBFor(ctx).Create(&session).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return false
 	}
@@ -302,7 +302,7 @@ func revokeUserAuthentication(tx *gorm.DB, userID string) error {
 
 // revokeCurrentSession 删除当前浏览器的会话（退出登录）。
 func (h *Handlers) revokeCurrentSession(plainToken string, ctx context.Context) error {
-	return h.dbWithContext(ctx).Where("token_hash = ?", hashToken(plainToken)).Delete(&model.UserSession{}).Error
+	return h.host.DBWithContext(ctx).Where("token_hash = ?", hashToken(plainToken)).Delete(&model.UserSession{}).Error
 }
 
 func setSessionCookie(ctx *gin.Context, token string, secure bool, persistent bool) {

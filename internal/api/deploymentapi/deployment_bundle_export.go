@@ -25,7 +25,7 @@ func (h *Handlers) buildDeploymentTargetBundle(ctx context.Context, project mode
 	}
 	mounts := mountsByTarget[targetWithHooks.ID]
 
-	buildEnvironment, buildEnvironmentErr := h.findBuildEnvironmentConfig(h.dbWithContext(ctx), model.BuildEnvironmentScopeDeployment, targetWithHooks.ID)
+	buildEnvironment, buildEnvironmentErr := h.host.FindBuildEnvironmentConfig(h.host.DBWithContext(ctx), model.BuildEnvironmentScopeDeployment, targetWithHooks.ID)
 	if buildEnvironmentErr != nil && !errors.Is(buildEnvironmentErr, gorm.ErrRecordNotFound) {
 		return deploymentTargetBundle{}, buildEnvironmentErr
 	}
@@ -140,12 +140,12 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 	if normalizeDeploymentSourceType(target.SourceType) == "repository" {
 		descriptor := deploymentBundleReferenceDescriptor{}
 		var binding model.RepositoryBinding
-		if err := h.dbWithContext(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", target.RepositoryBindingID, target.ProjectID, target.ApplicationID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&binding, "id = ? and project_id = ? and application_id = ?", target.RepositoryBindingID, target.ProjectID, target.ApplicationID).Error; err == nil {
 			descriptor.Name = strings.TrimSpace(binding.Owner + "/" + binding.Repo)
 			descriptor.Owner = binding.Owner
 			descriptor.Repository = binding.Repo
 			var provider model.GitProvider
-			if providerErr := h.dbWithContext(ctx).First(&provider, "id = ?", binding.GitProviderID).Error; providerErr == nil {
+			if providerErr := h.host.DBWithContext(ctx).First(&provider, "id = ?", binding.GitProviderID).Error; providerErr == nil {
 				descriptor.Type = provider.Type
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -156,7 +156,7 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 	if strings.TrimSpace(target.ClusterID) != "" {
 		descriptor := deploymentBundleReferenceDescriptor{}
 		var cluster model.RuntimeCluster
-		if err := h.dbWithContext(ctx).First(&cluster, "id = ?", target.ClusterID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&cluster, "id = ?", target.ClusterID).Error; err == nil {
 			descriptor.Name = cluster.Name
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
@@ -167,7 +167,7 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 		descriptor := deploymentBundleReferenceDescriptor{}
 		if strings.TrimSpace(target.TargetRegistryID) != "" {
 			var registry model.ArtifactRegistry
-			if err := h.dbWithContext(ctx).First(&registry, "id = ?", target.TargetRegistryID).Error; err == nil {
+			if err := h.host.DBWithContext(ctx).First(&registry, "id = ?", target.TargetRegistryID).Error; err == nil {
 				descriptor.Name = registry.Name
 				descriptor.Type = registry.Provider
 				descriptor.Namespace = registry.Namespace
@@ -181,7 +181,7 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 	for index, setID := range buildVariableSetIDs(target.BuildVariableSetIDs) {
 		descriptor := deploymentBundleReferenceDescriptor{}
 		var set model.BuildVariableSet
-		if err := h.dbWithContext(ctx).First(&set, "id = ?", setID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&set, "id = ?", setID).Error; err == nil {
 			descriptor.Name = set.Name
 			descriptor.Scope = set.Scope
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -192,7 +192,7 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 	for index, ref := range model.DecodeDeploymentRuntimeConfigRefs(target.RuntimeConfigRefs) {
 		descriptor := deploymentBundleReferenceDescriptor{Mode: model.RuntimeConfigRefMode(ref.Mode)}
 		var set model.ProjectRuntimeConfigSet
-		if err := h.dbWithContext(ctx).First(&set, "id = ? and project_id = ?", ref.SetID, target.ProjectID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&set, "id = ? and project_id = ?", ref.SetID, target.ProjectID).Error; err == nil {
 			descriptor.Name = set.Name
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
@@ -202,7 +202,7 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 	for index, binding := range target.BuildHookBindings {
 		descriptor := deploymentBundleReferenceDescriptor{Phase: binding.Phase, RunOrder: binding.RunOrder}
 		var hook model.ProjectHookConfig
-		if err := h.dbWithContext(ctx).First(&hook, "id = ? and project_id = ?", binding.HookConfigID, target.ProjectID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&hook, "id = ? and project_id = ?", binding.HookConfigID, target.ProjectID).Error; err == nil {
 			descriptor.Name = hook.Name
 			descriptor.Type = hook.Shell
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -222,13 +222,13 @@ func (h *Handlers) deploymentBundleReferences(ctx context.Context, target model.
 			ReadOnly:    mount.ReadOnly,
 		}
 		var projectVolume model.ProjectVolume
-		if err := h.dbWithContext(ctx).First(&projectVolume, "id = ? and project_id = ?", *mount.ProjectVolumeID, target.ProjectID).Error; err == nil {
+		if err := h.host.DBWithContext(ctx).First(&projectVolume, "id = ? and project_id = ?", *mount.ProjectVolumeID, target.ProjectID).Error; err == nil {
 			descriptor.Name = projectVolume.DisplayName
 			descriptor.AccessMode = projectVolume.AccessMode
 			descriptor.VolumeMode = projectVolume.VolumeMode
 			descriptor.StorageClassName = projectVolume.StorageClassName
 			var cluster model.RuntimeCluster
-			if clusterErr := h.dbWithContext(ctx).First(&cluster, "id = ?", projectVolume.ClusterID).Error; clusterErr == nil {
+			if clusterErr := h.host.DBWithContext(ctx).First(&cluster, "id = ?", projectVolume.ClusterID).Error; clusterErr == nil {
 				descriptor.ClusterName = cluster.Name
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -278,7 +278,7 @@ func shouldResetGeneratedTargetRepository(ctx context.Context, h *Handlers, proj
 		return false
 	}
 	var registry model.ArtifactRegistry
-	if err := h.dbWithContext(ctx).First(&registry, "id = ?", target.TargetRegistryID).Error; err != nil {
+	if err := h.host.DBWithContext(ctx).First(&registry, "id = ?", target.TargetRegistryID).Error; err != nil {
 		return false
 	}
 	return isDefaultImageRepository(registry, project, app, target.TargetRepository)
