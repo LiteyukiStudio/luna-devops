@@ -8,26 +8,19 @@ import (
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/billing"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
-	"gorm.io/gorm"
 )
 
 type stubBillingHost struct {
-	db     *gorm.DB
-	user   model.User
+	*apihosttest.TestHost
 	config map[string]string
 }
 
-func (s *stubBillingHost) DBFor(_ *gin.Context) *gorm.DB            { return s.db }
-func (s *stubBillingHost) DBWithContext(_ context.Context) *gorm.DB { return s.db }
-func (s *stubBillingHost) CurrentUser(_ *gin.Context) (model.User, bool) {
-	return s.user, s.user.ID != ""
-}
-func (s *stubBillingHost) AuditWithContext(_, _, _ string, _ bool, _ string, _ context.Context) {}
 func (s *stubBillingHost) ConfigValues(keys []string) map[string]string {
 	out := make(map[string]string, len(keys))
 	for _, k := range keys {

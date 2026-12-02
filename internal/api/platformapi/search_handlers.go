@@ -593,560 +593,479 @@ func projectVisibilityClause(column string, execScope searchExecutionScope) (whe
 	return fmt.Sprintf("%s IN ?", column), "TRUE", []any{execScope.relatedProjectIDs}, nil, true
 }
 
+type searchSQLSpec struct {
+	itemType         string
+	kindOrder        int
+	idExpr           string
+	titleExpr        string
+	subtitleExpr     string
+	identifierExpr   string
+	scopeExpr        string
+	statusExpr       string
+	isRelatedExpr    string
+	projectIDExpr    string
+	projectNameExpr  string
+	projectIdentExpr string
+	appIDExpr        string
+	appNameExpr      string
+	updatedAtExpr    string
+	rankExactCols    []string
+	rankPrefixCols   []string
+	rankArgs         []any // optional override; if nil, derived from exact/prefix
+	fromJoinSQL      string
+	whereSQL         string
+	args             []any // args for fromJoinSQL + whereSQL (before matchFilter + limit)
+	relatedArgs      []any
+	matchFilter      string
+	matchArgs        []any
+	limit            int
+}
+
+func sqlOrDefault(expr string) string {
+	if expr == "" {
+		return "CAST('' AS TEXT)"
+	}
+	return expr
+}
+
+func buildMatchRankClause(exactCols, prefixCols []string) string {
+	exactParts := make([]string, len(exactCols))
+	for i, c := range exactCols {
+		exactParts[i] = "LOWER(" + c + ") = ?"
+	}
+	prefixParts := make([]string, len(prefixCols))
+	for i, c := range prefixCols {
+		prefixParts[i] = `LOWER(` + c + `) LIKE ? ESCAPE '\'`
+	}
+	return fmt.Sprintf("CASE WHEN %s THEN 0 WHEN %s THEN 1 ELSE 2 END",
+		strings.Join(exactParts, " OR "),
+		strings.Join(prefixParts, " OR "),
+	)
+}
+
+func buildLikeMatchFilter(idCol string, idMatched bool, prefix, contains string, containsCols []string, extraPrefixCols ...string) (string, []any) {
+	if idMatched {
+		return `LOWER(` + idCol + `) LIKE ? ESCAPE '\'`, []any{prefix}
+	}
+	parts := make([]string, 0, len(containsCols)+len(extraPrefixCols)+1)
+	args := make([]any, 0, len(containsCols)+len(extraPrefixCols)+1)
+	for _, c := range extraPrefixCols {
+		parts = append(parts, `LOWER(`+c+`) LIKE ? ESCAPE '\'`)
+		args = append(args, prefix)
+	}
+	for _, c := range containsCols {
+		parts = append(parts, `LOWER(`+c+`) LIKE ? ESCAPE '\'`)
+		args = append(args, contains)
+	}
+	if idCol != "" {
+		parts = append(parts, `LOWER(`+idCol+`) LIKE ? ESCAPE '\'`)
+		args = append(args, prefix)
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", args
+}
+
+func renderStandardSearchBranch(spec searchSQLSpec, exact, prefix string) searchSQLBranch {
+	rankArgs := spec.rankArgs
+	if rankArgs == nil {
+		rankArgs = make([]any, 0, len(spec.rankExactCols)+len(spec.rankPrefixCols))
+		for range spec.rankExactCols {
+			rankArgs = append(rankArgs, exact)
+		}
+		for range spec.rankPrefixCols {
+			rankArgs = append(rankArgs, prefix)
+		}
+	}
+	args := make([]any, 0, len(spec.relatedArgs)+len(rankArgs)+len(spec.args)+len(spec.matchArgs)+1)
+	args = append(args, spec.relatedArgs...)
+	args = append(args, rankArgs...)
+	args = append(args, spec.args...)
+	args = append(args, spec.matchArgs...)
+	args = append(args, spec.limit)
+
+	sql := fmt.Sprintf(`
+		SELECT
+			CAST('%s' AS TEXT) AS item_type,
+			%s AS id,
+			%s AS title,
+			%s AS subtitle,
+			%s AS identifier,
+			%s AS scope,
+			%s AS status,
+			%s AS is_related,
+			%s AS project_id,
+			%s AS project_name,
+			%s AS project_identifier,
+			%s AS application_id,
+			%s AS application_name,
+			%s AS updated_at,
+			%s AS match_rank,
+			%d AS kind_order
+		FROM %s
+		WHERE %s AND %s
+		ORDER BY is_related DESC, match_rank ASC, %s DESC
+		LIMIT ?`,
+		spec.itemType,
+		spec.idExpr,
+		spec.titleExpr,
+		sqlOrDefault(spec.subtitleExpr),
+		sqlOrDefault(spec.identifierExpr),
+		sqlOrDefault(spec.scopeExpr),
+		sqlOrDefault(spec.statusExpr),
+		spec.isRelatedExpr,
+		sqlOrDefault(spec.projectIDExpr),
+		sqlOrDefault(spec.projectNameExpr),
+		sqlOrDefault(spec.projectIdentExpr),
+		sqlOrDefault(spec.appIDExpr),
+		sqlOrDefault(spec.appNameExpr),
+		spec.updatedAtExpr,
+		buildMatchRankClause(spec.rankExactCols, spec.rankPrefixCols),
+		spec.kindOrder,
+		spec.fromJoinSQL,
+		spec.whereSQL,
+		spec.matchFilter,
+		spec.updatedAtExpr,
+	)
+	return searchSQLBranch{sql: sql, args: args}
+}
+
+type scopedLateralSearchSpec struct {
+	itemType       string
+	kindOrder      int
+	resourceType   string
+	table          string
+	alias          string
+	allowUserScope bool
+	projectIDs     []string
+	extraWhere     string
+	innerCols      string
+	subtitleExpr   string
+	identifierExpr string
+	containsCols   []string
+}
+
+func buildScopedLateralSearchBranch(spec scopedLateralSearchSpec, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
+	visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
+		spec.alias, spec.resourceType, execScope.user.ID, spec.projectIDs, spec.allowUserScope, execScope.allProjects,
+	)
+	matchFilter, matchArgs := buildLikeMatchFilter(spec.alias+".id", parsed.idMatchedType == spec.itemType, prefix, contains, spec.containsCols)
+
+	lateralProjectFilter := ""
+	lateralArgs := []any{model.ActiveDeleteStatuses, spec.resourceType}
+	if !execScope.allProjects && len(spec.projectIDs) > 0 {
+		lateralProjectFilter = "AND b.project_id IN ?"
+		lateralArgs = append(lateralArgs, spec.projectIDs)
+	}
+
+	args := make([]any, 0, len(relatedArgs)+4+len(visArgs)+len(matchArgs)+1+len(lateralArgs))
+	args = append(args, relatedArgs...)
+	args = append(args, exact, exact, prefix, prefix)
+	args = append(args, visArgs...)
+	args = append(args, matchArgs...)
+	args = append(args, execScope.limitPerType)
+	args = append(args, lateralArgs...)
+
+	whereParts := []string{spec.alias + ".deleted_at IS NULL"}
+	if spec.extraWhere != "" {
+		whereParts = append(whereParts, spec.extraWhere)
+	}
+	whereParts = append(whereParts, visWhere, matchFilter)
+
+	sql := fmt.Sprintf(`
+		SELECT
+			CAST('%s' AS TEXT) AS item_type,
+			matched.id AS id,
+			matched.name AS title,
+			%s AS subtitle,
+			%s AS identifier,
+			matched.scope AS scope,
+			CASE WHEN matched.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END AS status,
+			matched.is_related AS is_related,
+			COALESCE(bp.id, CAST('' AS TEXT)) AS project_id,
+			COALESCE(bp.name, CAST('' AS TEXT)) AS project_name,
+			COALESCE(bp.identifier, CAST('' AS TEXT)) AS project_identifier,
+			CAST('' AS TEXT) AS application_id,
+			CAST('' AS TEXT) AS application_name,
+			matched.updated_at AS updated_at,
+			matched.match_rank AS match_rank,
+			%d AS kind_order
+		FROM (
+			SELECT
+				%s,
+				%s AS is_related,
+				%s AS match_rank
+			FROM %s %s
+			WHERE %s
+			ORDER BY is_related DESC, match_rank ASC, %s.updated_at DESC
+			LIMIT ?
+		) AS matched
+		LEFT JOIN LATERAL (
+			SELECT p.id, p.name, p.identifier
+			FROM scoped_resource_project_bindings b
+			JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
+			WHERE b.resource_type = ? AND b.resource_id = matched.id %s
+			ORDER BY b.is_default DESC, b.project_id ASC
+			LIMIT 1
+		) bp ON matched.scope = 'project'`,
+		spec.itemType,
+		sqlOrDefault(spec.subtitleExpr),
+		spec.identifierExpr,
+		spec.kindOrder,
+		spec.innerCols,
+		relatedExpr,
+		buildMatchRankClause([]string{spec.alias + ".id", spec.alias + ".name"}, []string{spec.alias + ".id", spec.alias + ".name"}),
+		spec.table, spec.alias,
+		strings.Join(whereParts, " AND "),
+		spec.alias,
+		lateralProjectFilter,
+	)
+	return searchSQLBranch{sql: sql, args: args}, true
+}
+
 func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
 	kindOrder := allowedSearchTypeSet[itemType]
 	exact := parsed.lowerTerm
 	prefix := parsed.escapedLower + "%"
 	contains := "%" + parsed.escapedLower + "%"
 
+	withProject := func(spec searchSQLSpec, fromJoin string, extraWhere string, leadingArgs ...any) (searchSQLBranch, bool) {
+		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
+		if !ok {
+			return searchSQLBranch{}, false
+		}
+		spec.itemType = itemType
+		spec.kindOrder = kindOrder
+		spec.isRelatedExpr = relatedExpr
+		spec.projectIDExpr = "p.id"
+		spec.projectNameExpr = "p.name"
+		spec.projectIdentExpr = "p.identifier"
+		spec.fromJoinSQL = fromJoin
+		spec.whereSQL = extraWhere + " AND " + projWhere
+		spec.relatedArgs = relatedArgs
+		spec.args = append(leadingArgs, whereArgs...)
+		spec.limit = execScope.limitPerType
+		return renderStandardSearchBranch(spec, exact, prefix), true
+	}
+
 	switch itemType {
 	case SearchTypeProject:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 12)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, exact, prefix, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-		if parsed.idMatchedType == SearchTypeProject {
-			sql := fmt.Sprintf(`
-				SELECT
-					CAST('project' AS TEXT) AS item_type,
-					p.id AS id,
-					p.name AS title,
-					p.kubernetes_namespace AS subtitle,
-					p.identifier AS identifier,
-					CAST('' AS TEXT) AS scope,
-					CAST('' AS TEXT) AS status,
-					%s AS is_related,
-					p.id AS project_id,
-					p.name AS project_name,
-					p.identifier AS project_identifier,
-					CAST('' AS TEXT) AS application_id,
-					CAST('' AS TEXT) AS application_name,
-					p.updated_at AS updated_at,
-					CASE
-						WHEN LOWER(p.id) = ? OR LOWER(p.name) = ? OR LOWER(p.identifier) = ? THEN 0
-						WHEN LOWER(p.id) LIKE ? ESCAPE '\' OR LOWER(p.name) LIKE ? ESCAPE '\' OR LOWER(p.identifier) LIKE ? ESCAPE '\' THEN 1
-						ELSE 2
-					END AS match_rank,
-					%d AS kind_order
-				FROM projects p
-				WHERE p.deleted_at IS NULL AND p.delete_status IN ? AND %s
-					AND LOWER(p.id) LIKE ? ESCAPE '\'
-				ORDER BY is_related DESC, match_rank ASC, p.updated_at DESC
-				LIMIT ?`, relatedExpr, kindOrder, projWhere)
-			args = append(args, prefix, execScope.limitPerType)
-			return searchSQLBranch{sql: sql, args: args}, true
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('project' AS TEXT) AS item_type,
-				p.id AS id,
-				p.name AS title,
-				p.kubernetes_namespace AS subtitle,
-				p.identifier AS identifier,
-				CAST('' AS TEXT) AS scope,
-				CAST('' AS TEXT) AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				CAST('' AS TEXT) AS application_id,
-				CAST('' AS TEXT) AS application_name,
-				p.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(p.id) = ? OR LOWER(p.name) = ? OR LOWER(p.identifier) = ? THEN 0
-					WHEN LOWER(p.id) LIKE ? ESCAPE '\' OR LOWER(p.name) LIKE ? ESCAPE '\' OR LOWER(p.identifier) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM projects p
-			WHERE p.deleted_at IS NULL AND p.delete_status IN ? AND %s
-				AND (
-					LOWER(p.name) LIKE ? ESCAPE '\'
-					OR LOWER(p.identifier) LIKE ? ESCAPE '\'
-					OR LOWER(p.kubernetes_namespace) LIKE ? ESCAPE '\'
-					OR LOWER(p.id) LIKE ? ESCAPE '\'
-				)
-			ORDER BY is_related DESC, match_rank ASC, p.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere)
-		args = append(args, contains, contains, contains, prefix, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+		mf, ma := buildLikeMatchFilter("p.id", parsed.idMatchedType == SearchTypeProject, prefix, contains,
+			[]string{"p.name", "p.identifier", "p.kubernetes_namespace"})
+		return withProject(searchSQLSpec{
+			idExpr: "p.id", titleExpr: "p.name", subtitleExpr: "p.kubernetes_namespace", identifierExpr: "p.identifier",
+			updatedAtExpr:  "p.updated_at",
+			rankExactCols:  []string{"p.id", "p.name", "p.identifier"},
+			rankPrefixCols: []string{"p.id", "p.name", "p.identifier"},
+			matchFilter:    mf, matchArgs: ma,
+		}, "projects p", "p.deleted_at IS NULL AND p.delete_status IN ?", model.ActiveDeleteStatuses)
 
 	case SearchTypeApplication:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 14)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, exact, prefix, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-		matchFilter := `(LOWER(a.name) LIKE ? ESCAPE '\' OR LOWER(a.identifier) LIKE ? ESCAPE '\' OR LOWER(a.id) LIKE ? ESCAPE '\')`
-		matchArgs := []any{contains, contains, prefix}
-		if parsed.idMatchedType == SearchTypeApplication {
-			matchFilter = `LOWER(a.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('application' AS TEXT) AS item_type,
-				a.id AS id,
-				a.name AS title,
-				CAST('' AS TEXT) AS subtitle,
-				a.identifier AS identifier,
-				CAST('' AS TEXT) AS scope,
-				CAST('' AS TEXT) AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				a.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(a.id) = ? OR LOWER(a.name) = ? OR LOWER(a.identifier) = ? THEN 0
-					WHEN LOWER(a.id) LIKE ? ESCAPE '\' OR LOWER(a.name) LIKE ? ESCAPE '\' OR LOWER(a.identifier) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM applications a
-			JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE a.deleted_at IS NULL AND a.delete_status IN ? AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, a.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+		mf, ma := buildLikeMatchFilter("a.id", parsed.idMatchedType == SearchTypeApplication, prefix, contains,
+			[]string{"a.name", "a.identifier"})
+		return withProject(searchSQLSpec{
+			idExpr: "a.id", titleExpr: "a.name", identifierExpr: "a.identifier",
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "a.updated_at",
+			rankExactCols:  []string{"a.id", "a.name", "a.identifier"},
+			rankPrefixCols: []string{"a.id", "a.name", "a.identifier"},
+			matchFilter:    mf, matchArgs: ma,
+		}, "applications a JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?",
+			"a.deleted_at IS NULL AND a.delete_status IN ?", model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeDeploymentTarget:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 18)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, exact, exact, prefix, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-		matchFilter := `(
-			LOWER(dt.name) LIKE ? ESCAPE '\'
-			OR LOWER(dt.stage) LIKE ? ESCAPE '\'
-			OR LOWER(dt.kubernetes_name) LIKE ? ESCAPE '\'
-			OR LOWER(dt.image_ref) LIKE ? ESCAPE '\'
-			OR LOWER(dt.id) LIKE ? ESCAPE '\'
-		)`
-		matchArgs := []any{contains, contains, contains, contains, prefix}
-		if parsed.idMatchedType == SearchTypeDeploymentTarget {
-			matchFilter = `LOWER(dt.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('deployment_target' AS TEXT) AS item_type,
-				dt.id AS id,
-				dt.name AS title,
-				CASE WHEN dt.image_ref <> '' THEN dt.image_ref ELSE dt.kubernetes_name END AS subtitle,
-				dt.stage AS identifier,
-				dt.workload_type AS scope,
-				CAST('' AS TEXT) AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				dt.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(dt.id) = ? OR LOWER(dt.name) = ? OR LOWER(dt.kubernetes_name) = ? OR LOWER(dt.stage) = ? THEN 0
-					WHEN LOWER(dt.id) LIKE ? ESCAPE '\' OR LOWER(dt.name) LIKE ? ESCAPE '\' OR LOWER(dt.kubernetes_name) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM deployment_targets dt
+		mf, ma := buildLikeMatchFilter("dt.id", parsed.idMatchedType == SearchTypeDeploymentTarget, prefix, contains,
+			[]string{"dt.name", "dt.stage", "dt.kubernetes_name", "dt.image_ref"})
+		return withProject(searchSQLSpec{
+			idExpr: "dt.id", titleExpr: "dt.name",
+			subtitleExpr:   "CASE WHEN dt.image_ref <> '' THEN dt.image_ref ELSE dt.kubernetes_name END",
+			identifierExpr: "dt.stage", scopeExpr: "dt.workload_type",
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "dt.updated_at",
+			rankExactCols:  []string{"dt.id", "dt.name", "dt.kubernetes_name", "dt.stage"},
+			rankPrefixCols: []string{"dt.id", "dt.name", "dt.kubernetes_name"},
+			matchFilter:    mf, matchArgs: ma,
+		}, `deployment_targets dt
 			JOIN applications a ON a.id = dt.application_id AND a.deleted_at IS NULL AND a.delete_status IN ?
-			JOIN projects p ON p.id = dt.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE dt.deleted_at IS NULL AND dt.delete_status IN ? AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, dt.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+			JOIN projects p ON p.id = dt.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?`,
+			"dt.deleted_at IS NULL AND dt.delete_status IN ?",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeGatewayRoute:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
 		hostExact := exact
 		if parsed.urlHostLower != "" {
 			hostExact = parsed.urlHostLower
 		}
-		args := make([]any, 0, 18)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, hostExact, prefix, escapeSQLLikeLiteral(hostExact)+"%")
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-
-		matchFilter := `(
-			LOWER(gr.host) LIKE ? ESCAPE '\'
-			OR LOWER(gr.path) LIKE ? ESCAPE '\'
-			OR LOWER(gr.hostname_aliases) LIKE ? ESCAPE '\'
-			OR LOWER(gr.id) LIKE ? ESCAPE '\'
-		)`
-		matchArgs := []any{contains, contains, contains, prefix}
+		mf, ma := buildLikeMatchFilter("gr.id", parsed.idMatchedType == SearchTypeGatewayRoute, prefix, contains,
+			[]string{"gr.host", "gr.path", "gr.hostname_aliases"})
 		if parsed.urlHostLower != "" {
 			urlHostContains := "%" + escapeSQLLikeLiteral(parsed.urlHostLower) + "%"
-			matchFilter = `(
-				LOWER(gr.host) = ?
-				OR LOWER(gr.host) LIKE ? ESCAPE '\'
-				OR LOWER(gr.hostname_aliases) LIKE ? ESCAPE '\'
-			)`
-			matchArgs = []any{parsed.urlHostLower, urlHostContains, urlHostContains}
-		} else if parsed.idMatchedType == SearchTypeGatewayRoute {
-			matchFilter = `LOWER(gr.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
+			mf = `(LOWER(gr.host) = ? OR LOWER(gr.host) LIKE ? ESCAPE '\' OR LOWER(gr.hostname_aliases) LIKE ? ESCAPE '\')`
+			ma = []any{parsed.urlHostLower, urlHostContains, urlHostContains}
 		}
-
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('gateway_route' AS TEXT) AS item_type,
-				gr.id AS id,
-				CASE WHEN gr.path <> '' AND gr.path <> '/' THEN gr.host || gr.path ELSE gr.host END AS title,
-				gr.tls_mode AS subtitle,
-				gr.path AS identifier,
-				CAST('' AS TEXT) AS scope,
-				CASE WHEN gr.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				gr.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(gr.id) = ? OR LOWER(gr.host) = ? THEN 0
-					WHEN LOWER(gr.id) LIKE ? ESCAPE '\' OR LOWER(gr.host) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM gateway_routes gr
+		return withProject(searchSQLSpec{
+			idExpr: "gr.id",
+			titleExpr: `CASE WHEN gr.path <> '' AND gr.path <> '/' THEN gr.host || gr.path ELSE gr.host END`,
+			subtitleExpr: "gr.tls_mode", identifierExpr: "gr.path",
+			statusExpr: `CASE WHEN gr.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END`,
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "gr.updated_at",
+			rankExactCols:  []string{"gr.id", "gr.host"},
+			rankPrefixCols: []string{"gr.id", "gr.host"},
+			rankArgs:       []any{exact, hostExact, prefix, escapeSQLLikeLiteral(hostExact) + "%"},
+			matchFilter:    mf, matchArgs: ma,
+		}, `gateway_routes gr
 			JOIN applications a ON a.id = gr.application_id AND a.deleted_at IS NULL AND a.delete_status IN ?
-			JOIN projects p ON p.id = gr.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE gr.deleted_at IS NULL AND gr.delete_status IN ? AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, gr.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+			JOIN projects p ON p.id = gr.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?`,
+			"gr.deleted_at IS NULL AND gr.delete_status IN ?",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeRepositoryBinding:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 16)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, exact, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-		matchFilter := `(
-			LOWER(rb.owner || '/' || rb.repo) LIKE ? ESCAPE '\'
-			OR LOWER(rb.clone_url) LIKE ? ESCAPE '\'
-			OR LOWER(rb.id) LIKE ? ESCAPE '\'
-		)`
-		matchArgs := []any{contains, contains, prefix}
-		if parsed.idMatchedType == SearchTypeRepositoryBinding {
-			matchFilter = `LOWER(rb.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('repository_binding' AS TEXT) AS item_type,
-				rb.id AS id,
-				rb.owner || '/' || rb.repo AS title,
-				rb.clone_url AS subtitle,
-				rb.default_branch AS identifier,
-				CAST('' AS TEXT) AS scope,
-				CAST('' AS TEXT) AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				rb.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(rb.id) = ? OR LOWER(rb.repo) = ? OR LOWER(rb.owner || '/' || rb.repo) = ? THEN 0
-					WHEN LOWER(rb.repo) LIKE ? ESCAPE '\' OR LOWER(rb.owner || '/' || rb.repo) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM repository_bindings rb
+		mf, ma := buildLikeMatchFilter("rb.id", parsed.idMatchedType == SearchTypeRepositoryBinding, prefix, contains,
+			[]string{"rb.owner || '/' || rb.repo", "rb.clone_url"})
+		return withProject(searchSQLSpec{
+			idExpr: "rb.id", titleExpr: "rb.owner || '/' || rb.repo", subtitleExpr: "rb.clone_url", identifierExpr: "rb.default_branch",
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "rb.updated_at",
+			rankExactCols:  []string{"rb.id", "rb.repo", "rb.owner || '/' || rb.repo"},
+			rankPrefixCols: []string{"rb.repo", "rb.owner || '/' || rb.repo"},
+			matchFilter:    mf, matchArgs: ma,
+		}, `repository_bindings rb
 			JOIN applications a ON a.id = rb.application_id AND a.deleted_at IS NULL AND a.delete_status IN ?
-			JOIN projects p ON p.id = rb.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE rb.deleted_at IS NULL AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, rb.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+			JOIN projects p ON p.id = rb.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?`,
+			"rb.deleted_at IS NULL",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeProjectVolume:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 16)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, exact, prefix, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ProjectVolumeLifecycleDeleting)
-		args = append(args, whereArgs...)
-		matchFilter := `(
-			LOWER(pv.display_name) LIKE ? ESCAPE '\'
-			OR LOWER(pv.claim_name) LIKE ? ESCAPE '\'
-			OR LOWER(pv.id) LIKE ? ESCAPE '\'
-		)`
-		matchArgs := []any{contains, contains, prefix}
-		if parsed.idMatchedType == SearchTypeProjectVolume {
-			matchFilter = `LOWER(pv.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('project_volume' AS TEXT) AS item_type,
-				pv.id AS id,
-				pv.display_name AS title,
-				pv.capacity_request AS subtitle,
-				pv.claim_name AS identifier,
-				pv.access_mode AS scope,
-				pv.lifecycle_state AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				CAST('' AS TEXT) AS application_id,
-				CAST('' AS TEXT) AS application_name,
-				pv.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(pv.id) = ? OR LOWER(pv.display_name) = ? OR LOWER(pv.claim_name) = ? THEN 0
-					WHEN LOWER(pv.id) LIKE ? ESCAPE '\' OR LOWER(pv.display_name) LIKE ? ESCAPE '\' OR LOWER(pv.claim_name) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM project_volumes pv
-			JOIN projects p ON p.id = pv.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE pv.deleted_at IS NULL AND pv.lifecycle_state <> ? AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, pv.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+		mf, ma := buildLikeMatchFilter("pv.id", parsed.idMatchedType == SearchTypeProjectVolume, prefix, contains,
+			[]string{"pv.display_name", "pv.claim_name"})
+		return withProject(searchSQLSpec{
+			idExpr: "pv.id", titleExpr: "pv.display_name", subtitleExpr: "pv.capacity_request",
+			identifierExpr: "pv.claim_name", scopeExpr: "pv.access_mode", statusExpr: "pv.lifecycle_state",
+			updatedAtExpr:  "pv.updated_at",
+			rankExactCols:  []string{"pv.id", "pv.display_name", "pv.claim_name"},
+			rankPrefixCols: []string{"pv.id", "pv.display_name", "pv.claim_name"},
+			matchFilter:    mf, matchArgs: ma,
+		}, "project_volumes pv JOIN projects p ON p.id = pv.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?",
+			"pv.deleted_at IS NULL AND pv.lifecycle_state <> ?",
+			model.ActiveDeleteStatuses, model.ProjectVolumeLifecycleDeleting)
 
 	case SearchTypeRuntimeConfigSet:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 14)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-		matchFilter := `(LOWER(rcs.name) LIKE ? ESCAPE '\' OR LOWER(rcs.id) LIKE ? ESCAPE '\')`
-		matchArgs := []any{contains, prefix}
-		if parsed.idMatchedType == SearchTypeRuntimeConfigSet {
-			matchFilter = `LOWER(rcs.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('runtime_config_set' AS TEXT) AS item_type,
-				rcs.id AS id,
-				rcs.name AS title,
-				CAST('' AS TEXT) AS subtitle,
-				rcs.id AS identifier,
-				CAST('project' AS TEXT) AS scope,
-				CASE WHEN rcs.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				CAST('' AS TEXT) AS application_id,
-				CAST('' AS TEXT) AS application_name,
-				rcs.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(rcs.id) = ? OR LOWER(rcs.name) = ? THEN 0
-					WHEN LOWER(rcs.id) LIKE ? ESCAPE '\' OR LOWER(rcs.name) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM project_runtime_config_sets rcs
-			JOIN projects p ON p.id = rcs.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE rcs.deleted_at IS NULL AND rcs.delete_status IN ? AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, rcs.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+		mf, ma := buildLikeMatchFilter("rcs.id", parsed.idMatchedType == SearchTypeRuntimeConfigSet, prefix, contains,
+			[]string{"rcs.name"})
+		return withProject(searchSQLSpec{
+			idExpr: "rcs.id", titleExpr: "rcs.name", identifierExpr: "rcs.id",
+			scopeExpr:  "CAST('project' AS TEXT)",
+			statusExpr: `CASE WHEN rcs.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END`,
+			updatedAtExpr:  "rcs.updated_at",
+			rankExactCols:  []string{"rcs.id", "rcs.name"},
+			rankPrefixCols: []string{"rcs.id", "rcs.name"},
+			matchFilter:    mf, matchArgs: ma,
+		}, "project_runtime_config_sets rcs JOIN projects p ON p.id = rcs.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?",
+			"rcs.deleted_at IS NULL AND rcs.delete_status IN ?",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeBuildVariableSet:
-		return buildScopedBuildVariableSetBranch(kindOrder, exact, prefix, contains, parsed, execScope)
+		return buildScopedLateralSearchBranch(scopedLateralSearchSpec{
+			itemType: SearchTypeBuildVariableSet, kindOrder: kindOrder,
+			resourceType: "build_variable_set", table: "build_variable_sets", alias: "bvs",
+			allowUserScope: true, projectIDs: execScope.relatedProjectIDs,
+			innerCols: "bvs.id, bvs.name, bvs.scope, bvs.enabled, bvs.updated_at",
+			identifierExpr: "matched.id", containsCols: []string{"bvs.name"},
+		}, exact, prefix, contains, parsed, execScope)
 
 	case SearchTypeNotificationChannel:
-		return buildScopedNotificationChannelBranch(kindOrder, exact, prefix, contains, parsed, execScope)
+		return buildScopedLateralSearchBranch(scopedLateralSearchSpec{
+			itemType: SearchTypeNotificationChannel, kindOrder: kindOrder,
+			resourceType: notification.ScopedResourceChannelType, table: "notification_channels", alias: "nc",
+			allowUserScope: false, projectIDs: execScope.notificationProjectIDs,
+			extraWhere: "nc.owner_user_id = ''",
+			innerCols:  "nc.id, nc.name, nc.adapter_kind, nc.preset_id, nc.scope, nc.enabled, nc.updated_at",
+			subtitleExpr: "matched.adapter_kind", identifierExpr: "matched.preset_id",
+			containsCols: []string{"nc.name", "nc.adapter_kind", "nc.preset_id"},
+		}, exact, prefix, contains, parsed, execScope)
 
 	case SearchTypeRuntimeCluster:
-		return buildScopedClusterBranch(kindOrder, exact, prefix, contains, parsed, execScope)
+		visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
+			"rc", "runtime_cluster", execScope.user.ID, execScope.relatedProjectIDs, true, execScope.allProjects,
+		)
+		mf, ma := buildLikeMatchFilter("rc.id", parsed.idMatchedType == SearchTypeRuntimeCluster, prefix, contains,
+			[]string{"rc.name", "rc.endpoint"})
+		return renderStandardSearchBranch(searchSQLSpec{
+			itemType: itemType, kindOrder: kindOrder,
+			idExpr: "rc.id", titleExpr: "rc.name", subtitleExpr: "rc.endpoint", identifierExpr: "rc.id", scopeExpr: "rc.scope",
+			isRelatedExpr: relatedExpr, updatedAtExpr: "rc.updated_at",
+			rankExactCols: []string{"rc.id", "rc.name"}, rankPrefixCols: []string{"rc.id", "rc.name"},
+			fromJoinSQL: "runtime_clusters rc",
+			whereSQL:    "rc.deleted_at IS NULL AND rc.delete_status = 'active' AND " + visWhere,
+			args: visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
+		}, exact, prefix), true
 
 	case SearchTypeArtifactRegistry:
-		return buildScopedRegistryBranch(kindOrder, exact, prefix, contains, parsed, execScope)
+		visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
+			"ar", "artifact_registry", execScope.user.ID, execScope.relatedProjectIDs, true, execScope.allProjects,
+		)
+		mf, ma := buildLikeMatchFilter("ar.id", parsed.idMatchedType == SearchTypeArtifactRegistry, prefix, contains,
+			[]string{"ar.name", "ar.endpoint", "ar.namespace"})
+		return renderStandardSearchBranch(searchSQLSpec{
+			itemType: itemType, kindOrder: kindOrder,
+			idExpr: "ar.id", titleExpr: "ar.name", subtitleExpr: "ar.endpoint", identifierExpr: "ar.provider", scopeExpr: "ar.scope",
+			isRelatedExpr: relatedExpr, updatedAtExpr: "ar.updated_at",
+			rankExactCols: []string{"ar.id", "ar.name"}, rankPrefixCols: []string{"ar.id", "ar.name"},
+			fromJoinSQL: "artifact_registries ar",
+			whereSQL:    "ar.deleted_at IS NULL AND " + visWhere,
+			args: visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
+		}, exact, prefix), true
 
 	case SearchTypeBuildRun:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 16)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, exact, prefix, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-
-		matchFilter := `(LOWER(br.id) LIKE ? ESCAPE '\' OR LOWER(br.source_commit) LIKE ? ESCAPE '\' OR LOWER(br.image_ref) LIKE ? ESCAPE '\')`
-		matchArgs := []any{prefix, prefix, contains}
+		mf, ma := buildLikeMatchFilter("", false, prefix, contains, []string{"br.image_ref"}, "br.id", "br.source_commit")
 		if parsed.idMatchedType == SearchTypeBuildRun {
-			matchFilter = `LOWER(br.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
+			mf, ma = `LOWER(br.id) LIKE ? ESCAPE '\'`, []any{prefix}
 		} else if parsed.commitSHA && len(parsed.inlineTypes) == 0 {
-			matchFilter = `LOWER(br.source_commit) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
+			mf, ma = `LOWER(br.source_commit) LIKE ? ESCAPE '\'`, []any{prefix}
 		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('build_run' AS TEXT) AS item_type,
-				br.id AS id,
-				br.id AS title,
-				br.image_ref AS subtitle,
-				CASE WHEN br.source_commit <> '' THEN SUBSTR(br.source_commit, 1, 12) ELSE br.source_branch END AS identifier,
-				br.source_branch AS scope,
-				br.status AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				br.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(br.id) = ? OR LOWER(br.source_commit) = ? THEN 0
-					WHEN LOWER(br.id) LIKE ? ESCAPE '\' OR LOWER(br.source_commit) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM build_runs br
+		return withProject(searchSQLSpec{
+			idExpr: "br.id", titleExpr: "br.id", subtitleExpr: "br.image_ref",
+			identifierExpr: `CASE WHEN br.source_commit <> '' THEN SUBSTR(br.source_commit, 1, 12) ELSE br.source_branch END`,
+			scopeExpr: "br.source_branch", statusExpr: "br.status",
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "br.updated_at",
+			rankExactCols:  []string{"br.id", "br.source_commit"},
+			rankPrefixCols: []string{"br.id", "br.source_commit"},
+			matchFilter:    mf, matchArgs: ma,
+		}, `build_runs br
 			JOIN applications a ON a.id = br.application_id AND a.deleted_at IS NULL AND a.delete_status IN ?
-			JOIN projects p ON p.id = br.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE br.deleted_at IS NULL AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, br.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+			JOIN projects p ON p.id = br.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?`,
+			"br.deleted_at IS NULL",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeRelease:
-		projWhere, relatedExpr, whereArgs, relatedArgs, ok := projectVisibilityClause("p.id", execScope)
-		if !ok {
-			return searchSQLBranch{}, false
-		}
-		args := make([]any, 0, 14)
-		args = append(args, relatedArgs...)
-		args = append(args, exact, prefix)
-		args = append(args, model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
-		args = append(args, whereArgs...)
-
-		matchFilter := `(LOWER(rel.id) LIKE ? ESCAPE '\' OR LOWER(rel.image_ref) LIKE ? ESCAPE '\')`
-		matchArgs := []any{prefix, contains}
+		mf, ma := buildLikeMatchFilter("", false, prefix, contains, []string{"rel.image_ref"}, "rel.id")
 		if parsed.idMatchedType == SearchTypeRelease {
-			matchFilter = `LOWER(rel.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
+			mf, ma = `LOWER(rel.id) LIKE ? ESCAPE '\'`, []any{prefix}
 		}
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('release' AS TEXT) AS item_type,
-				rel.id AS id,
-				rel.id AS title,
-				rel.image_ref AS subtitle,
-				rel.type AS identifier,
-				CAST('' AS TEXT) AS scope,
-				rel.status AS status,
-				%s AS is_related,
-				p.id AS project_id,
-				p.name AS project_name,
-				p.identifier AS project_identifier,
-				a.id AS application_id,
-				a.name AS application_name,
-				rel.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(rel.id) = ? THEN 0
-					WHEN LOWER(rel.id) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM releases rel
+		return withProject(searchSQLSpec{
+			idExpr: "rel.id", titleExpr: "rel.id", subtitleExpr: "rel.image_ref",
+			identifierExpr: "rel.type", statusExpr: "rel.status",
+			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "rel.updated_at",
+			rankExactCols:  []string{"rel.id"},
+			rankPrefixCols: []string{"rel.id"},
+			matchFilter:    mf, matchArgs: ma,
+		}, `releases rel
 			JOIN applications a ON a.id = rel.application_id AND a.deleted_at IS NULL AND a.delete_status IN ?
-			JOIN projects p ON p.id = rel.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE rel.deleted_at IS NULL AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, rel.updated_at DESC
-			LIMIT ?`, relatedExpr, kindOrder, projWhere, matchFilter)
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		return searchSQLBranch{sql: sql, args: args}, true
+			JOIN projects p ON p.id = rel.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?`,
+			"rel.deleted_at IS NULL",
+			model.ActiveDeleteStatuses, model.ActiveDeleteStatuses)
 
 	case SearchTypeUser:
 		if !execScope.platformAdmin || execScope.conversationProjectID != "" {
 			return searchSQLBranch{}, false
 		}
-		matchFilter := `(LOWER(u.name) LIKE ? ESCAPE '\' OR LOWER(u.email) LIKE ? ESCAPE '\' OR LOWER(u.id) LIKE ? ESCAPE '\')`
-		matchArgs := []any{contains, contains, prefix}
-		if parsed.idMatchedType == SearchTypeUser {
-			matchFilter = `LOWER(u.id) LIKE ? ESCAPE '\'`
-			matchArgs = []any{prefix}
-		}
-		args := []any{exact, exact, exact, prefix, prefix, prefix}
-		args = append(args, matchArgs...)
-		args = append(args, execScope.limitPerType)
-		sql := fmt.Sprintf(`
-			SELECT
-				CAST('user' AS TEXT) AS item_type,
-				u.id AS id,
-				u.name AS title,
-				u.email AS subtitle,
-				u.role AS identifier,
-				CAST('' AS TEXT) AS scope,
-				CASE WHEN u.disabled THEN CAST('disabled' AS TEXT) ELSE CAST('active' AS TEXT) END AS status,
-				TRUE AS is_related,
-				CAST('' AS TEXT) AS project_id,
-				CAST('' AS TEXT) AS project_name,
-				CAST('' AS TEXT) AS project_identifier,
-				CAST('' AS TEXT) AS application_id,
-				CAST('' AS TEXT) AS application_name,
-				u.updated_at AS updated_at,
-				CASE
-					WHEN LOWER(u.id) = ? OR LOWER(u.name) = ? OR LOWER(u.email) = ? THEN 0
-					WHEN LOWER(u.id) LIKE ? ESCAPE '\' OR LOWER(u.name) LIKE ? ESCAPE '\' OR LOWER(u.email) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank,
-				%d AS kind_order
-			FROM users u
-			WHERE u.deleted_at IS NULL AND %s
-			ORDER BY match_rank ASC, u.updated_at DESC
-			LIMIT ?`, kindOrder, matchFilter)
-		return searchSQLBranch{sql: sql, args: args}, true
+		mf, ma := buildLikeMatchFilter("u.id", parsed.idMatchedType == SearchTypeUser, prefix, contains,
+			[]string{"u.name", "u.email"})
+		return renderStandardSearchBranch(searchSQLSpec{
+			itemType: itemType, kindOrder: kindOrder,
+			idExpr: "u.id", titleExpr: "u.name", subtitleExpr: "u.email", identifierExpr: "u.role",
+			statusExpr: `CASE WHEN u.disabled THEN CAST('disabled' AS TEXT) ELSE CAST('active' AS TEXT) END`,
+			isRelatedExpr: "TRUE", updatedAtExpr: "u.updated_at",
+			rankExactCols: []string{"u.id", "u.name", "u.email"}, rankPrefixCols: []string{"u.id", "u.name", "u.email"},
+			fromJoinSQL: "users u",
+			whereSQL:    "u.deleted_at IS NULL",
+			matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
+		}, exact, prefix), true
 
 	default:
 		return searchSQLBranch{}, false
@@ -1194,270 +1113,4 @@ func scopedVisibilityClauses(
 	}
 
 	return "(" + strings.Join(whereParts, " OR ") + ")", "(" + strings.Join(relatedParts, " OR ") + ")", whereArgs, relatedArgs
-}
-
-func buildScopedBuildVariableSetBranch(kindOrder int, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
-	const resourceType = "build_variable_set"
-	visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
-		"bvs", resourceType, execScope.user.ID, execScope.relatedProjectIDs, true, execScope.allProjects,
-	)
-
-	matchFilter := `(LOWER(bvs.name) LIKE ? ESCAPE '\' OR LOWER(bvs.id) LIKE ? ESCAPE '\')`
-	matchArgs := []any{contains, prefix}
-	if parsed.idMatchedType == SearchTypeBuildVariableSet {
-		matchFilter = `LOWER(bvs.id) LIKE ? ESCAPE '\'`
-		matchArgs = []any{prefix}
-	}
-
-	lateralProjectFilter := ""
-	var lateralArgs []any
-	lateralArgs = append(lateralArgs, model.ActiveDeleteStatuses, resourceType)
-	if !execScope.allProjects && len(execScope.relatedProjectIDs) > 0 {
-		lateralProjectFilter = "AND b.project_id IN ?"
-		lateralArgs = append(lateralArgs, execScope.relatedProjectIDs)
-	}
-
-	args := make([]any, 0, 16)
-	args = append(args, relatedArgs...)
-	args = append(args, exact, exact, prefix, prefix)
-	args = append(args, visArgs...)
-	args = append(args, matchArgs...)
-	args = append(args, execScope.limitPerType)
-	args = append(args, lateralArgs...)
-
-	sql := fmt.Sprintf(`
-		SELECT
-			CAST('build_variable_set' AS TEXT) AS item_type,
-			matched.id AS id,
-			matched.name AS title,
-			CAST('' AS TEXT) AS subtitle,
-			matched.id AS identifier,
-			matched.scope AS scope,
-			CASE WHEN matched.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END AS status,
-			matched.is_related AS is_related,
-			COALESCE(bp.id, CAST('' AS TEXT)) AS project_id,
-			COALESCE(bp.name, CAST('' AS TEXT)) AS project_name,
-			COALESCE(bp.identifier, CAST('' AS TEXT)) AS project_identifier,
-			CAST('' AS TEXT) AS application_id,
-			CAST('' AS TEXT) AS application_name,
-			matched.updated_at AS updated_at,
-			matched.match_rank AS match_rank,
-			%d AS kind_order
-		FROM (
-			SELECT
-				bvs.id,
-				bvs.name,
-				bvs.scope,
-				bvs.enabled,
-				bvs.updated_at,
-				%s AS is_related,
-				CASE
-					WHEN LOWER(bvs.id) = ? OR LOWER(bvs.name) = ? THEN 0
-					WHEN LOWER(bvs.id) LIKE ? ESCAPE '\' OR LOWER(bvs.name) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank
-			FROM build_variable_sets bvs
-			WHERE bvs.deleted_at IS NULL AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, bvs.updated_at DESC
-			LIMIT ?
-		) AS matched
-		LEFT JOIN LATERAL (
-			SELECT p.id, p.name, p.identifier
-			FROM scoped_resource_project_bindings b
-			JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE b.resource_type = ? AND b.resource_id = matched.id %s
-			ORDER BY b.is_default DESC, b.project_id ASC
-			LIMIT 1
-		) bp ON matched.scope = 'project'`, kindOrder, relatedExpr, visWhere, matchFilter, lateralProjectFilter)
-
-	return searchSQLBranch{sql: sql, args: args}, true
-}
-
-func buildScopedNotificationChannelBranch(kindOrder int, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
-	resourceType := notification.ScopedResourceChannelType
-	visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
-		"nc", resourceType, execScope.user.ID, execScope.notificationProjectIDs, false, execScope.allProjects,
-	)
-
-	matchFilter := `(
-		LOWER(nc.name) LIKE ? ESCAPE '\'
-		OR LOWER(nc.adapter_kind) LIKE ? ESCAPE '\'
-		OR LOWER(nc.preset_id) LIKE ? ESCAPE '\'
-		OR LOWER(nc.id) LIKE ? ESCAPE '\'
-	)`
-	matchArgs := []any{contains, contains, contains, prefix}
-	if parsed.idMatchedType == SearchTypeNotificationChannel {
-		matchFilter = `LOWER(nc.id) LIKE ? ESCAPE '\'`
-		matchArgs = []any{prefix}
-	}
-
-	lateralProjectFilter := ""
-	var lateralArgs []any
-	lateralArgs = append(lateralArgs, model.ActiveDeleteStatuses, resourceType)
-	if !execScope.allProjects && len(execScope.notificationProjectIDs) > 0 {
-		lateralProjectFilter = "AND b.project_id IN ?"
-		lateralArgs = append(lateralArgs, execScope.notificationProjectIDs)
-	}
-
-	args := make([]any, 0, 18)
-	args = append(args, relatedArgs...)
-	args = append(args, exact, exact, prefix, prefix)
-	args = append(args, visArgs...)
-	args = append(args, matchArgs...)
-	args = append(args, execScope.limitPerType)
-	args = append(args, lateralArgs...)
-
-	sql := fmt.Sprintf(`
-		SELECT
-			CAST('notification_channel' AS TEXT) AS item_type,
-			matched.id AS id,
-			matched.name AS title,
-			matched.adapter_kind AS subtitle,
-			matched.preset_id AS identifier,
-			matched.scope AS scope,
-			CASE WHEN matched.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END AS status,
-			matched.is_related AS is_related,
-			COALESCE(bp.id, CAST('' AS TEXT)) AS project_id,
-			COALESCE(bp.name, CAST('' AS TEXT)) AS project_name,
-			COALESCE(bp.identifier, CAST('' AS TEXT)) AS project_identifier,
-			CAST('' AS TEXT) AS application_id,
-			CAST('' AS TEXT) AS application_name,
-			matched.updated_at AS updated_at,
-			matched.match_rank AS match_rank,
-			%d AS kind_order
-		FROM (
-			SELECT
-				nc.id,
-				nc.name,
-				nc.adapter_kind,
-				nc.preset_id,
-				nc.scope,
-				nc.enabled,
-				nc.updated_at,
-				%s AS is_related,
-				CASE
-					WHEN LOWER(nc.id) = ? OR LOWER(nc.name) = ? THEN 0
-					WHEN LOWER(nc.id) LIKE ? ESCAPE '\' OR LOWER(nc.name) LIKE ? ESCAPE '\' THEN 1
-					ELSE 2
-				END AS match_rank
-			FROM notification_channels nc
-			WHERE nc.deleted_at IS NULL AND nc.owner_user_id = '' AND %s AND %s
-			ORDER BY is_related DESC, match_rank ASC, nc.updated_at DESC
-			LIMIT ?
-		) AS matched
-		LEFT JOIN LATERAL (
-			SELECT p.id, p.name, p.identifier
-			FROM scoped_resource_project_bindings b
-			JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL AND p.delete_status IN ?
-			WHERE b.resource_type = ? AND b.resource_id = matched.id %s
-			ORDER BY b.is_default DESC, b.project_id ASC
-			LIMIT 1
-		) bp ON matched.scope = 'project'`, kindOrder, relatedExpr, visWhere, matchFilter, lateralProjectFilter)
-
-	return searchSQLBranch{sql: sql, args: args}, true
-}
-
-func buildScopedClusterBranch(kindOrder int, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
-	const resourceType = "runtime_cluster"
-	visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
-		"rc", resourceType, execScope.user.ID, execScope.relatedProjectIDs, true, execScope.allProjects,
-	)
-
-	matchFilter := `(LOWER(rc.name) LIKE ? ESCAPE '\' OR LOWER(rc.endpoint) LIKE ? ESCAPE '\' OR LOWER(rc.id) LIKE ? ESCAPE '\')`
-	matchArgs := []any{contains, contains, prefix}
-	if parsed.idMatchedType == SearchTypeRuntimeCluster {
-		matchFilter = `LOWER(rc.id) LIKE ? ESCAPE '\'`
-		matchArgs = []any{prefix}
-	}
-
-	args := make([]any, 0, 14)
-	args = append(args, relatedArgs...)
-	args = append(args, exact, exact, prefix, prefix)
-	args = append(args, visArgs...)
-	args = append(args, matchArgs...)
-	args = append(args, execScope.limitPerType)
-
-	sql := fmt.Sprintf(`
-		SELECT
-			CAST('runtime_cluster' AS TEXT) AS item_type,
-			rc.id AS id,
-			rc.name AS title,
-			rc.endpoint AS subtitle,
-			rc.id AS identifier,
-			rc.scope AS scope,
-			CAST('' AS TEXT) AS status,
-			%s AS is_related,
-			CAST('' AS TEXT) AS project_id,
-			CAST('' AS TEXT) AS project_name,
-			CAST('' AS TEXT) AS project_identifier,
-			CAST('' AS TEXT) AS application_id,
-			CAST('' AS TEXT) AS application_name,
-			rc.updated_at AS updated_at,
-			CASE
-				WHEN LOWER(rc.id) = ? OR LOWER(rc.name) = ? THEN 0
-				WHEN LOWER(rc.id) LIKE ? ESCAPE '\' OR LOWER(rc.name) LIKE ? ESCAPE '\' THEN 1
-				ELSE 2
-			END AS match_rank,
-			%d AS kind_order
-		FROM runtime_clusters rc
-		WHERE rc.deleted_at IS NULL AND rc.delete_status = 'active' AND %s AND %s
-		ORDER BY is_related DESC, match_rank ASC, rc.updated_at DESC
-		LIMIT ?`, relatedExpr, kindOrder, visWhere, matchFilter)
-
-	return searchSQLBranch{sql: sql, args: args}, true
-}
-
-func buildScopedRegistryBranch(kindOrder int, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
-	const resourceType = "artifact_registry"
-	visWhere, relatedExpr, visArgs, relatedArgs := scopedVisibilityClauses(
-		"ar", resourceType, execScope.user.ID, execScope.relatedProjectIDs, true, execScope.allProjects,
-	)
-
-	matchFilter := `(
-		LOWER(ar.name) LIKE ? ESCAPE '\'
-		OR LOWER(ar.endpoint) LIKE ? ESCAPE '\'
-		OR LOWER(ar.namespace) LIKE ? ESCAPE '\'
-		OR LOWER(ar.id) LIKE ? ESCAPE '\'
-	)`
-	matchArgs := []any{contains, contains, contains, prefix}
-	if parsed.idMatchedType == SearchTypeArtifactRegistry {
-		matchFilter = `LOWER(ar.id) LIKE ? ESCAPE '\'`
-		matchArgs = []any{prefix}
-	}
-
-	args := make([]any, 0, 16)
-	args = append(args, relatedArgs...)
-	args = append(args, exact, exact, prefix, prefix)
-	args = append(args, visArgs...)
-	args = append(args, matchArgs...)
-	args = append(args, execScope.limitPerType)
-
-	sql := fmt.Sprintf(`
-		SELECT
-			CAST('artifact_registry' AS TEXT) AS item_type,
-			ar.id AS id,
-			ar.name AS title,
-			ar.endpoint AS subtitle,
-			ar.provider AS identifier,
-			ar.scope AS scope,
-			CAST('' AS TEXT) AS status,
-			%s AS is_related,
-			CAST('' AS TEXT) AS project_id,
-			CAST('' AS TEXT) AS project_name,
-			CAST('' AS TEXT) AS project_identifier,
-			CAST('' AS TEXT) AS application_id,
-			CAST('' AS TEXT) AS application_name,
-			ar.updated_at AS updated_at,
-			CASE
-				WHEN LOWER(ar.id) = ? OR LOWER(ar.name) = ? THEN 0
-				WHEN LOWER(ar.id) LIKE ? ESCAPE '\' OR LOWER(ar.name) LIKE ? ESCAPE '\' THEN 1
-				ELSE 2
-			END AS match_rank,
-			%d AS kind_order
-		FROM artifact_registries ar
-		WHERE ar.deleted_at IS NULL AND %s AND %s
-		ORDER BY is_related DESC, match_rank ASC, ar.updated_at DESC
-		LIMIT ?`, relatedExpr, kindOrder, visWhere, matchFilter)
-
-	return searchSQLBranch{sql: sql, args: args}, true
 }

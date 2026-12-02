@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
@@ -58,7 +59,7 @@ func TestListMyExternalIdentitiesReturnsEmptyArrayWhenNoneBound(t *testing.T) {
 		Role: authz.PlatformRoleUser,
 	})
 
-	New(&stubIdentityHost{db: db}).ListMyExternalIdentities(ctx)
+	New(&stubIdentityHost{TestHost: &apihosttest.TestHost{DB: db}}).ListMyExternalIdentities(ctx)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)

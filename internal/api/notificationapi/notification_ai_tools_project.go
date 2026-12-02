@@ -785,21 +785,8 @@ func buildScopedChannelSaveDraft(
 		}
 
 		// Dry-run validate with overlay
-		previewRefs := decodeStringMap(draft.SecretRefsJSON)
-		for _, ck := range toClear {
-			delete(previewRefs, ck)
-		}
-		overlay := map[string]string{}
-		for k, v := range toSet {
-			previewRefs[k] = "preview:" + k
-			overlay["preview:"+k] = v
-			overlay[k] = v
-		}
-		draftValidate := draft
-		draftValidate.SecretRefsJSON = mustJSON(previewRefs)
-		resolver := staticOverlaySecretResolver{overlay: overlay, fallback: h.secrets()}
-		if vErr := validateNotificationChannel(tc.Context(), draftValidate, resolver); vErr != nil {
-			return model.NotificationChannel{}, nil, nil, nil, nil, aitool.BadRequest("notification.channel_invalid", vErr.Error())
+		if vErr := validateChannelDraftWithOverlay(tc.Context(), h.secrets(), draft, toSet, toClear, false); vErr != nil {
+			return model.NotificationChannel{}, nil, nil, nil, nil, vErr
 		}
 
 		var changes []aitool.PreviewChange
@@ -861,22 +848,8 @@ func buildScopedChannelSaveDraft(
 		draft.Enabled = *enabled
 	}
 
-	previewRefs := decodeStringMap(draft.SecretRefsJSON)
-	for _, ck := range toClear {
-		delete(previewRefs, ck)
-	}
-	overlay := map[string]string{}
-	for k, v := range toSet {
-		previewRefs[k] = "preview:" + k
-		overlay["preview:"+k] = v
-		overlay[k] = v
-	}
-	draftValidate := draft
-	draftValidate.ConfigJSON = attachSMTPPasswordRef(draftValidate.AdapterKind, draftValidate.ConfigJSON, previewRefs)
-	draftValidate.SecretRefsJSON = mustJSON(previewRefs)
-	resolver := staticOverlaySecretResolver{overlay: overlay, fallback: h.secrets()}
-	if vErr := validateNotificationChannel(tc.Context(), draftValidate, resolver); vErr != nil {
-		return model.NotificationChannel{}, nil, nil, nil, nil, aitool.BadRequest("notification.channel_invalid", vErr.Error())
+	if vErr := validateChannelDraftWithOverlay(tc.Context(), h.secrets(), draft, toSet, toClear, true); vErr != nil {
+		return model.NotificationChannel{}, nil, nil, nil, nil, vErr
 	}
 
 	var changes []aitool.PreviewChange
@@ -1023,21 +996,13 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 		wantEnabled := draft.Enabled
 		projectIDs := []string{project.ID}
 		txErr := db.Transaction(func(tx *gorm.DB) error {
-			secretRefs := map[string]string{}
-			refOverlay := make(map[string]string, len(toSet)*2)
-			for key, val := range toSet {
-				refOverlay[key] = val
-				ref, storeErr := h.secrets().StoreContextWithDB(tc.Context(), tx, val, user.ID, "notification_channel:"+draft.ID+":"+key)
-				if storeErr != nil {
-					return storeErr
-				}
-				secretRefs[key] = ref
-				refOverlay[ref] = val
+			secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), draft.ID, user.ID, "", toSet, nil)
+			if sErr != nil {
+				return sErr
 			}
 			draft.ConfigJSON = attachSMTPPasswordRef(draft.AdapterKind, draft.ConfigJSON, secretRefs)
 			draft.SecretRefsJSON = mustJSON(secretRefs)
-			resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-			if vErr := validateNotificationChannel(tc.Context(), draft, resolver); vErr != nil {
+			if vErr := validateNotificationChannel(tc.Context(), draft, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); vErr != nil {
 				return errChannelValidation{err: vErr}
 			}
 			if cErr := tx.Create(&draft).Error; cErr != nil {
@@ -1051,12 +1016,8 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 			}
 			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, draft.ID, projectIDs, nil)
 		})
-		var vErr errChannelValidation
-		if errors.As(txErr, &vErr) {
-			return nil, aitool.BadRequest("notification.channel_invalid", vErr.err.Error())
-		}
-		if txErr != nil {
-			return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_save_failed", txErr.Error())
+		if err := mapChannelSaveTxError(txErr, "notification channel was not found", ""); err != nil {
+			return nil, err
 		}
 		draft.ProjectIDs = projectIDs
 		h.auditWithContext(user.ID, "notification.channel.create", draft.ID, true, "project", tc.Context())
@@ -1086,50 +1047,13 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 			return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, lockedRow.ID, finalProjects, nil)
 		}
 
-		secretRefs := decodeStringMap(lockedRow.SecretRefsJSON)
-		for _, ck := range toClear {
-			if oldRef := strings.TrimSpace(secretRefs[ck]); oldRef != "" {
-				resource := "notification_channel:" + lockedRow.ID + ":" + ck
-				if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, resource); dErr != nil {
-					return dErr
-				}
-			}
-			delete(secretRefs, ck)
+		secretRefs, refOverlay, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
+		if sErr != nil {
+			return sErr
 		}
-		refOverlay := make(map[string]string, len(toSet)*2)
-		for key, val := range toSet {
-			refOverlay[key] = val
-			resource := "notification_channel:" + lockedRow.ID + ":" + key
-			newRef, storeErr := h.secrets().StoreContextWithDB(tc.Context(), tx, val, user.ID, resource)
-			if storeErr != nil {
-				return storeErr
-			}
-			oldRef := strings.TrimSpace(secretRefs[key])
-			secretRefs[key] = newRef
-			refOverlay[newRef] = val
-			if oldRef != "" && oldRef != newRef {
-				if dErr := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, resource); dErr != nil {
-					return dErr
-				}
-			}
-		}
+		applyUpdatedChannelFields(&lockedRow, draft, secretRefs, toClear)
 
-		lockedRow.Name = draft.Name
-		lockedRow.PresetID = draft.PresetID
-		lockedRow.AdapterKind = draft.AdapterKind
-		lockedRow.Enabled = draft.Enabled
-		lockedRow.ConfigJSON = attachSMTPPasswordRef(draft.AdapterKind, draft.ConfigJSON, secretRefs)
-		if draft.AdapterKind == notification.AdapterKindSMTP && slices.Contains(toClear, "password") {
-			cfgMap := map[string]any{}
-			if json.Unmarshal([]byte(lockedRow.ConfigJSON), &cfgMap) == nil {
-				delete(cfgMap, "passwordRef")
-				lockedRow.ConfigJSON = mustJSON(cfgMap)
-			}
-		}
-		lockedRow.SecretRefsJSON = mustJSON(secretRefs)
-
-		resolver := staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}
-		if vErr := validateNotificationChannel(tc.Context(), lockedRow, resolver); vErr != nil {
+		if vErr := validateNotificationChannel(tc.Context(), lockedRow, staticOverlaySecretResolver{overlay: refOverlay, fallback: h.secrets()}); vErr != nil {
 			return errChannelValidation{err: vErr}
 		}
 		if compatErr := ensureChannelUpdateCompatibleWithRules(tx, lockedRow, "project", finalProjects); compatErr != nil {
@@ -1141,20 +1065,8 @@ func (h *Handler) aiExecuteOpsSaveProjectNotificationChannel(tc *aitool.ToolCont
 		savedChannel = lockedRow
 		return h.host.ReplaceScopedResourceProjectBindings(tx, notification.ScopedResourceChannelType, lockedRow.ID, finalProjects, nil)
 	})
-	var vErr errChannelValidation
-	switch {
-	case errors.As(txErr, &vErr):
-		return nil, aitool.BadRequest("notification.channel_invalid", vErr.err.Error())
-	case errors.Is(txErr, gorm.ErrRecordNotFound):
-		return nil, aitool.NotFound("notification.channel_not_found", "notification channel was not found")
-	case errors.Is(txErr, errChannelScopeNotProject):
-		return nil, aitool.BadRequest("notification.channel_scope_not_project", "only project-scoped notification channels can be modified here")
-	case errors.Is(txErr, errChannelInUse):
-		return nil, aitool.Conflict("notification.channel_in_use", "remove this channel from notification rules before narrowing its scope")
-	case errors.Is(txErr, errChannelSMTPRecipientRequired):
-		return nil, aitool.BadRequest("notification.smtp_recipient_required", "smtp channel requires at least one recipient on channel or referencing rules")
-	case txErr != nil:
-		return nil, aitool.NewError(http.StatusInternalServerError, "notification.channel_save_failed", txErr.Error())
+	if err := mapChannelSaveTxError(txErr, "notification channel was not found", "remove this channel from notification rules before narrowing its scope"); err != nil {
+		return nil, err
 	}
 
 	savedChannel.ProjectIDs = finalProjects
@@ -1494,57 +1406,12 @@ func resolveEligibleRuleChannelForProject(db *gorm.DB, projectID, ref string) (m
 
 func (h *Handler) buildProjectRuleSaveDraft(tc *aitool.ToolContext, user model.User, project model.Project, existing *model.NotificationRule, in opsSaveProjectNotificationRuleInput) (model.NotificationRule, []aitool.PreviewChange, error) {
 	db := h.aiDB(tc)
-	isCreate := existing == nil
-	base := model.NotificationRule{
-		ID:        id.New("nrl"),
-		ProjectID: project.ID,
-		CreatedBy: user.ID,
-	}
-	if !isCreate {
-		base = *existing
-	}
-
-	resolveChID := func(ref string) (string, error) {
-		ch, err := resolveEligibleRuleChannelForProject(db, project.ID, ref)
-		if err != nil {
-			return "", err
-		}
-		return ch.ID, nil
-	}
-
-	var addChannelIDs, removeChannelIDs []string
-	for _, cRef := range in.AddChannels {
-		cid, err := resolveChID(cRef)
-		if err != nil {
-			return model.NotificationRule{}, nil, err
-		}
-		addChannelIDs = append(addChannelIDs, cid)
-	}
-	for _, cRef := range in.RemoveChannels {
-		if cid, err := resolveChID(cRef); err == nil {
-			removeChannelIDs = append(removeChannelIDs, cid)
-		} else {
-			removeChannelIDs = append(removeChannelIDs, strings.TrimSpace(cRef))
-		}
-	}
-
-	nextName := base.Name
-	if in.Name != nil {
-		nextName = strings.TrimSpace(*in.Name)
-	}
-	nextEvents := applyStringSetPatch(decodeStringList(base.EventTypesJSON), in.AddEventTypes, in.RemoveEventTypes)
-	nextChannels := applyStringSetPatch(decodeStringList(base.ChannelIDsJSON), addChannelIDs, removeChannelIDs)
-	targetsRaw, tErr := applyChannelTargetPatches(base.ChannelTargetsJSON, in.UpsertChannelTargets, in.RemoveChannelTargets, resolveChID)
-	if tErr != nil {
-		return model.NotificationRule{}, nil, tErr
-	}
-
 	currentFilter := notification.RuleFilter{
 		Scope:      notification.RuleScopeProjects,
 		ProjectIDs: []string{project.ID},
 	}
-	if !isCreate && strings.TrimSpace(base.FilterJSON) != "" {
-		if decoded, err := notification.DecodeRuleFilter([]byte(base.FilterJSON)); err == nil {
+	if existing != nil && strings.TrimSpace(existing.FilterJSON) != "" {
+		if decoded, err := notification.DecodeRuleFilter([]byte(existing.FilterJSON)); err == nil {
 			currentFilter = decoded
 			currentFilter.Scope = notification.RuleScopeProjects
 			currentFilter.ProjectIDs = []string{project.ID}
@@ -1564,7 +1431,6 @@ func (h *Handler) buildProjectRuleSaveDraft(tc *aitool.ToolContext, user model.U
 			} else if fp.SetSeverities != nil {
 				currentFilter.Severities = fp.SetSeverities
 			}
-
 			if notifBoolOrDefault(fp.ClearApplications, false) {
 				currentFilter.ApplicationIDs = nil
 			} else {
@@ -1585,7 +1451,6 @@ func (h *Handler) buildProjectRuleSaveDraft(tc *aitool.ToolContext, user model.U
 				}
 				currentFilter.ApplicationIDs = applyStringSetPatch(currentFilter.ApplicationIDs, addApps, rmApps)
 			}
-
 			if notifBoolOrDefault(fp.ClearTargets, false) {
 				currentFilter.DeploymentTargetIDs = nil
 			} else {
@@ -1609,74 +1474,41 @@ func (h *Handler) buildProjectRuleSaveDraft(tc *aitool.ToolContext, user model.U
 		}
 	}
 
-	encodedFilter, fErr := notification.EncodeRuleFilter(currentFilter)
-	if fErr != nil {
-		return model.NotificationRule{}, nil, aitool.BadRequest("notification.rule_filter_invalid", fErr.Error())
+	templateID := ""
+	if existing != nil {
+		templateID = existing.TemplateID
 	}
-
-	nextLocale := base.Locale
-	if in.Locale != nil {
-		loc := strings.TrimSpace(*in.Locale)
-		if loc != "" && loc != "zh-CN" && loc != "en-US" {
-			return model.NotificationRule{}, nil, aitool.BadRequest("argument_invalid", "locale must be zh-CN or en-US")
-		}
-		nextLocale = loc
-	}
-	nextTZ := base.TimeZone
-	if in.TimeZone != nil && strings.TrimSpace(*in.TimeZone) != "" {
-		nextTZ = strings.TrimSpace(*in.TimeZone)
-	}
-
-	ruleInput := NotificationRuleInput{
-		Name:                  nextName,
-		EventTypes:            nextEvents,
-		Filter:                json.RawMessage(encodedFilter),
-		ChannelIDs:            nextChannels,
-		ChannelTargets:        targetsRaw,
-		TemplateID:            base.TemplateID, // Preserved untouched on project rules
-		Locale:                nextLocale,
-		TimeZone:              nextTZ,
-		RemindIntervalMinutes: in.RemindIntervalMinutes,
-		MaxReminders:          in.MaxReminders,
-		NotifyOnRecovery:      in.NotifyOnRecovery,
-		Enabled:               in.Enabled,
-	}
-
-	scratchGin, rec := newScratchGin(tc)
-	validated, ok := h.NotificationRuleFromInput(scratchGin, ruleInput, base)
-	if !ok {
-		return model.NotificationRule{}, nil, toolErrorFromScratchRecorder(rec, "notification.rule_invalid", "invalid project notification rule")
-	}
-	if !h.validateProjectRuleScopeReferences(scratchGin, project.ID, validated.FilterJSON) {
-		return model.NotificationRule{}, nil, toolErrorFromScratchRecorder(rec, "notification.rule_filter_invalid", "invalid project rule filter references")
-	}
-
-	var changes []aitool.PreviewChange
-	if isCreate {
-		changes = append(changes,
-			aitool.PreviewChange{Field: "name", After: validated.Name, Action: "create"},
-			aitool.PreviewChange{Field: "eventTypes", After: nextEvents, Action: "create"},
-			aitool.PreviewChange{Field: "channelIds", After: nextChannels, Action: "create"},
-			aitool.PreviewChange{Field: "enabled", After: validated.Enabled, Action: "create"},
-		)
-	} else {
-		if validated.Name != existing.Name {
-			changes = append(changes, aitool.PreviewChange{Field: "name", Before: existing.Name, After: validated.Name, Action: "update"})
-		}
-		if validated.EventTypesJSON != existing.EventTypesJSON {
-			changes = append(changes, aitool.PreviewChange{Field: "eventTypes", Before: decodeStringList(existing.EventTypesJSON), After: nextEvents, Action: "update"})
-		}
-		if validated.ChannelIDsJSON != existing.ChannelIDsJSON {
-			changes = append(changes, aitool.PreviewChange{Field: "channelIds", Before: decodeStringList(existing.ChannelIDsJSON), After: nextChannels, Action: "update"})
-		}
-		if validated.FilterJSON != existing.FilterJSON {
-			changes = append(changes, aitool.PreviewChange{Field: "filterJson", Before: existing.FilterJSON, After: validated.FilterJSON, Action: "update"})
-		}
-		if validated.Enabled != existing.Enabled {
-			changes = append(changes, aitool.PreviewChange{Field: "enabled", Before: existing.Enabled, After: validated.Enabled, Action: "update"})
-		}
-	}
-	return validated, changes, nil
+	return h.buildNotificationRuleSaveDraft(tc, notificationRuleDraftSpec{
+		user:      user,
+		projectID: project.ID,
+		existing:  existing,
+		resolveChannelID: func(ref string) (string, error) {
+			ch, err := resolveEligibleRuleChannelForProject(db, project.ID, ref)
+			return ch.ID, err
+		},
+		name:                  in.Name,
+		addEventTypes:         in.AddEventTypes,
+		removeEventTypes:      in.RemoveEventTypes,
+		addChannels:           in.AddChannels,
+		removeChannels:        in.RemoveChannels,
+		upsertChannelTargets:  in.UpsertChannelTargets,
+		removeChannelTargets:  in.RemoveChannelTargets,
+		templateID:            templateID,
+		filter:                currentFilter,
+		locale:                in.Locale,
+		timeZone:              in.TimeZone,
+		remindIntervalMinutes: in.RemindIntervalMinutes,
+		maxReminders:          in.MaxReminders,
+		notifyOnRecovery:      in.NotifyOnRecovery,
+		enabled:               in.Enabled,
+		invalidMsg:            "invalid project notification rule",
+		validateExtra: func(scratchGin *gin.Context, rec *httptest.ResponseRecorder, validated model.NotificationRule) error {
+			if !h.validateProjectRuleScopeReferences(scratchGin, project.ID, validated.FilterJSON) {
+				return toolErrorFromScratchRecorder(rec, "notification.rule_filter_invalid", "invalid project rule filter references")
+			}
+			return nil
+		},
+	})
 }
 
 func (h *Handler) aiPreviewOpsSaveProjectNotificationRule(tc *aitool.ToolContext, in opsSaveProjectNotificationRuleInput) (*aitool.PreviewResult, error) {

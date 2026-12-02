@@ -458,13 +458,9 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 			if count >= personalNotificationChannelLimit {
 				return errPersonalNotificationChannelLimit
 			}
-			secretRefs := make(map[string]string, len(toSet))
-			for key, val := range toSet {
-				ref, storeErr := h.secrets().StoreContextWithDB(tc.Context(), tx, val, user.ID, "notification_channel:"+draft.ID+":"+key)
-				if storeErr != nil {
-					return storeErr
-				}
-				secretRefs[key] = ref
+			secretRefs, _, storeErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), draft.ID, user.ID, "", toSet, nil)
+			if storeErr != nil {
+				return storeErr
 			}
 			draft.SecretRefsJSON = mustJSON(secretRefs)
 			if err := tx.Create(&draft).Error; err != nil {
@@ -493,29 +489,9 @@ func (h *Handler) aiExecuteOpsSaveMyNotificationChannel(tc *aitool.ToolContext, 
 		if err := personalNotificationChannels(tx, user.ID).Clauses(clause.Locking{Strength: "UPDATE"}).First(&lockedRow, "id = ?", existing.ID).Error; err != nil {
 			return err
 		}
-		secretRefs := decodeStringMap(lockedRow.SecretRefsJSON)
-		for _, clearKey := range toClear {
-			if oldRef := strings.TrimSpace(secretRefs[clearKey]); oldRef != "" {
-				resource := "notification_channel:" + lockedRow.ID + ":" + clearKey
-				if err := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, resource); err != nil {
-					return err
-				}
-			}
-			delete(secretRefs, clearKey)
-		}
-		for key, val := range toSet {
-			resource := "notification_channel:" + lockedRow.ID + ":" + key
-			newRef, storeErr := h.secrets().StoreContextWithDB(tc.Context(), tx, val, user.ID, resource)
-			if storeErr != nil {
-				return storeErr
-			}
-			oldRef := strings.TrimSpace(secretRefs[key])
-			secretRefs[key] = newRef
-			if oldRef != "" && oldRef != newRef {
-				if err := h.secrets().DeleteRefContextWithDB(tc.Context(), tx, oldRef, resource); err != nil {
-					return err
-				}
-			}
+		secretRefs, _, sErr := applyChannelSecretMutationsTx(tc.Context(), tx, h.secrets(), lockedRow.ID, user.ID, lockedRow.SecretRefsJSON, toSet, toClear)
+		if sErr != nil {
+			return sErr
 		}
 		lockedRow.Name = draft.Name
 		lockedRow.Enabled = draft.Enabled

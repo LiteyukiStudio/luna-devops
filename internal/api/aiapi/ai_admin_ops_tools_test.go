@@ -12,15 +12,18 @@ import (
 
 	"github.com/LiteyukiStudio/devops/internal/aiagent"
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
-	"gorm.io/gorm"
 )
 
+type aiAdminOpsHostFallback struct{ Host }
+
 type stubAIAdminOpsHost struct {
-	db                *gorm.DB
+	*apihosttest.TestHost
+	aiAdminOpsHostFallback
 	configs           map[string]string
 	aiAgent           aiagent.Client
 	deploymentEnabled bool
@@ -28,23 +31,13 @@ type stubAIAdminOpsHost struct {
 	reg               *aitool.Registry
 }
 
-func (s *stubAIAdminOpsHost) DBFor(_ *gin.Context) *gorm.DB { return s.db }
-func (s *stubAIAdminOpsHost) CurrentUser(ctx *gin.Context) (model.User, bool) {
-	if v, ok := ctx.Get("luna.devops.current_user"); ok {
-		if u, ok := v.(model.User); ok {
-			return u, true
-		}
-	}
-	return model.User{}, false
-}
 func (s *stubAIAdminOpsHost) CurrentSessionFromCookie(_ *gin.Context) (model.UserSession, bool) {
 	return model.UserSession{}, false
 }
 func (s *stubAIAdminOpsHost) SetCurrentUser(ctx *gin.Context, user model.User) {
 	ctx.Set("luna.devops.current_user", user)
 }
-func (s *stubAIAdminOpsHost) AuditWithContext(_, _, _ string, _ bool, _ string, _ context.Context) {}
-func (s *stubAIAdminOpsHost) ConfigAvailable() bool                                                { return true }
+func (s *stubAIAdminOpsHost) ConfigAvailable() bool { return true }
 func (s *stubAIAdminOpsHost) ConfigValues(keys []string) map[string]string {
 	out := make(map[string]string, len(keys))
 	for _, k := range keys {
@@ -62,18 +55,10 @@ func (s *stubAIAdminOpsHost) AllConfigValues() map[string]string {
 	return out
 }
 func (s *stubAIAdminOpsHost) ConfigDefinition(_ string) *ConfigDefinition { return nil }
-func (s *stubAIAdminOpsHost) ResolveSecret(_ context.Context, _ string) string {
-	return ""
-}
-func (s *stubAIAdminOpsHost) AIAgent() aiagent.Client { return s.aiAgent }
-func (s *stubAIAdminOpsHost) AIDeploymentEnabled() bool {
-	return s.deploymentEnabled
-}
+func (s *stubAIAdminOpsHost) AIAgent() aiagent.Client                     { return s.aiAgent }
+func (s *stubAIAdminOpsHost) AIDeploymentEnabled() bool                   { return s.deploymentEnabled }
 func (s *stubAIAdminOpsHost) AIActorOverride(_ *gin.Context) (aiagent.ActorContext, string, bool, bool) {
 	return aiagent.ActorContext{}, "", false, false
-}
-func (s *stubAIAdminOpsHost) FindProjectForCurrentUserByID(_ *gin.Context, _ string) (model.Project, bool) {
-	return model.Project{}, false
 }
 func (s *stubAIAdminOpsHost) AIAgentCallbackServiceToken() string         { return "token" }
 func (s *stubAIAdminOpsHost) AIAgentPreviousCallbackServiceToken() string { return "" }
@@ -95,15 +80,6 @@ func (s *stubAIAdminOpsHost) MCPPreviewSigningSecret() []byte {
 	return []byte("test-mcp-secret-32-bytes-minimum")
 }
 func (s *stubAIAdminOpsHost) AppVersion() string { return "0.1.0-test" }
-func (s *stubAIAdminOpsHost) AuthorizeProject(_ *gin.Context, _ authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
-func (s *stubAIAdminOpsHost) AuthorizeProjectByID(_ *gin.Context, _ string, _ authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
-func (s *stubAIAdminOpsHost) AuthorizeProjectRef(_ *gin.Context, _ string, _ authz.Action) (model.User, model.Project, bool) {
-	return model.User{}, model.Project{}, false
-}
 func (s *stubAIAdminOpsHost) MonitorProjectAuthorization(_ *gin.Context, _ context.Context, _ model.User, _ string, _ authz.Action, _ func()) (<-chan struct{}, bool) {
 	return nil, false
 }

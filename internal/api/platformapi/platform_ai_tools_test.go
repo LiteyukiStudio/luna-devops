@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	sharedconfig "github.com/LiteyukiStudio/devops/internal/config"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -20,24 +21,16 @@ import (
 )
 
 type stubPlatformHost struct {
-	db      *gorm.DB
-	user    model.User
+	*apihosttest.TestHost
 	allowed map[string]model.Project
 }
 
-func (s *stubPlatformHost) Config() sharedconfig.APIConfig { return sharedconfig.APIConfig{} }
-func (s *stubPlatformHost) DBFor(_ *gin.Context) *gorm.DB  { return s.db }
-func (s *stubPlatformHost) DBWithContext(_ context.Context) *gorm.DB {
-	return s.db
-}
-func (s *stubPlatformHost) CurrentUser(_ *gin.Context) (model.User, bool) {
-	return s.user, s.user.ID != ""
-}
+func (s *stubPlatformHost) Config() sharedconfig.APIConfig                { return sharedconfig.APIConfig{} }
 func (s *stubPlatformHost) RequestAllowsScope(_ *gin.Context, _ string) bool { return true }
 func (s *stubPlatformHost) AIConversationProjectID(_ *gin.Context) string    { return "" }
 func (s *stubPlatformHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, _ authz.Action) (model.User, model.Project, bool) {
 	if proj, ok := s.allowed[projectID]; ok {
-		return s.user, proj, true
+		return s.User, proj, true
 	}
 	writeErrorCode(ctx, http.StatusForbidden, "project.forbidden", "forbidden")
 	return model.User{}, model.Project{}, false
@@ -56,10 +49,6 @@ func (s *stubPlatformHost) ObserveRuntimeClusters(_ context.Context, _ []model.R
 func (s *stubPlatformHost) DashboardRegistryAvailable(_ context.Context, _ model.User, _ model.ArtifactRegistry) bool {
 	return true
 }
-func (s *stubPlatformHost) RequirePlatformAdmin(_ *gin.Context) bool {
-	return authz.IsPlatformAdmin(s.user.Role)
-}
-func (s *stubPlatformHost) AuditWithContext(_, _, _ string, _ bool, _ string, _ context.Context) {}
 func (s *stubPlatformHost) AllowRate(_ context.Context, _ string, _ int, _ time.Duration) (bool, error) {
 	return true, nil
 }
@@ -139,7 +128,7 @@ func TestPlatformAIToolsValidationAndSandboxGuards(t *testing.T) {
 	admin := model.User{ID: "usr_admin", Role: authz.PlatformRoleAdmin}
 	tenant := model.User{ID: "usr_tenant", Role: authz.PlatformRoleUser}
 
-	host := &stubPlatformHost{db: db, user: admin}
+	host := &stubPlatformHost{TestHost: &apihosttest.TestHost{DB: db, User: admin}}
 	reg := aitool.NewRegistry()
 	New(host).RegisterAITools(reg)
 

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	runtimeapi "github.com/LiteyukiStudio/devops/internal/api/runtimeapi"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/buildenv"
@@ -23,43 +24,27 @@ import (
 	"gorm.io/gorm"
 )
 
+type deploymentHostFallback struct{ Host }
+
 type aiToolsTestHost struct {
-	Host
-	db                   *gorm.DB
-	secrets              secret.Store
-	user                 model.User
+	*apihosttest.TestHost
+	deploymentHostFallback
 	project              model.Project
 	allowSecretViewValue bool
 	queueAvailable       bool
 	dispatched           []model.Release
-	audits               []string
-}
-
-func (h *aiToolsTestHost) DBFor(ctx *gin.Context) *gorm.DB {
-	if ctx != nil && ctx.Request != nil {
-		return h.db.WithContext(ctx.Request.Context())
-	}
-	return h.db
-}
-
-func (h *aiToolsTestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	return h.db.WithContext(ctx)
-}
-
-func (h *aiToolsTestHost) SecretStore() secret.Store {
-	return h.secrets
 }
 
 func (h *aiToolsTestHost) AuthorizeProjectRef(_ *gin.Context, ref string, _ authz.Action) (model.User, model.Project, bool) {
 	if ref == h.project.ID || ref == h.project.Identifier {
-		return h.user, h.project, true
+		return h.User, h.project, true
 	}
 	return model.User{}, model.Project{}, false
 }
 
 func (h *aiToolsTestHost) AuthorizeProjectByID(_ *gin.Context, projectID string, _ authz.Action) (model.User, model.Project, bool) {
 	if projectID == h.project.ID {
-		return h.user, h.project, true
+		return h.User, h.project, true
 	}
 	return model.User{}, model.Project{}, false
 }
@@ -70,10 +55,6 @@ func (h *aiToolsTestHost) EnsureProjectCanMutate(_ *gin.Context, project model.P
 
 func (h *aiToolsTestHost) EnsureDeploymentTargetCanMutate(_ *gin.Context, target model.DeploymentTarget) bool {
 	return model.DeleteStatusActive(target.DeleteStatus)
-}
-
-func (h *aiToolsTestHost) ResourceCanMutateDuringDelete(status string) bool {
-	return model.DeleteStatusActive(status)
 }
 
 func (h *aiToolsTestHost) EnsureBillingAllowsDeployChange(_ *gin.Context, _ string) bool {
@@ -93,10 +74,6 @@ func (h *aiToolsTestHost) FindBuildEnvironmentConfig(db *gorm.DB, scope, scopeRe
 	return cfg, err
 }
 
-func (h *aiToolsTestHost) AuditWithContext(_, action, resource string, _ bool, _ string, _ context.Context) {
-	h.audits = append(h.audits, action+":"+resource)
-}
-
 func (h *aiToolsTestHost) EnqueueNetworkPolicyProjectReconcile(_ context.Context, _ string) bool {
 	return true
 }
@@ -108,13 +85,13 @@ func (h *aiToolsTestHost) EnqueueDeployRun(_ context.Context, release model.Rele
 
 func (h *aiToolsTestHost) RuntimeClusterForDeploymentTargetValue(target model.DeploymentTarget, ctx context.Context) (model.RuntimeCluster, error) {
 	var c model.RuntimeCluster
-	err := h.db.WithContext(ctx).First(&c, "id = ?", target.ClusterID).Error
+	err := h.DB.WithContext(ctx).First(&c, "id = ?", target.ClusterID).Error
 	return c, err
 }
 
 func (h *aiToolsTestHost) RuntimeClusterForProjectUse(_ *gin.Context, _ model.User, _ string, clusterID string) (model.RuntimeCluster, bool) {
 	var c model.RuntimeCluster
-	if err := h.db.First(&c, "id = ?", clusterID).Error; err != nil {
+	if err := h.DB.First(&c, "id = ?", clusterID).Error; err != nil {
 		return model.RuntimeCluster{}, false
 	}
 	return c, true
@@ -122,7 +99,7 @@ func (h *aiToolsTestHost) RuntimeClusterForProjectUse(_ *gin.Context, _ model.Us
 
 func (h *aiToolsTestHost) RuntimeClusterForDeploymentTarget(_ *gin.Context, target model.DeploymentTarget) (model.RuntimeCluster, bool) {
 	var c model.RuntimeCluster
-	if err := h.db.First(&c, "id = ?", target.ClusterID).Error; err != nil {
+	if err := h.DB.First(&c, "id = ?", target.ClusterID).Error; err != nil {
 		return model.RuntimeCluster{}, false
 	}
 	return c, true
@@ -471,9 +448,11 @@ func TestDeliveryAndPipelineToolsPreserveExistingStateAndPreviewLocks(t *testing
 	}
 
 	host := &aiToolsTestHost{
-		db:                   db,
-		secrets:              secretStore,
-		user:                 model.User{ID: "usr_1", Email: "alice@example.com", Name: "Alice", Role: "user"},
+		TestHost: &apihosttest.TestHost{
+			DB:    db,
+			Store: secretStore,
+			User:  model.User{ID: "usr_1", Email: "alice@example.com", Name: "Alice", Role: "user"},
+		},
 		project:              project,
 		allowSecretViewValue: false,
 		queueAvailable:       true,
@@ -490,7 +469,7 @@ func TestDeliveryAndPipelineToolsPreserveExistingStateAndPreviewLocks(t *testing
 		parentRec := httptest.NewRecorder()
 		parentGin, _ := gin.CreateTestContext(parentRec)
 		parentGin.Request = httptest.NewRequest(http.MethodPost, "/internal/v1/ai/tools/execute", nil)
-		return aitool.NewToolContext(parentGin, db, host.user, "sess_1", "conv_1", project.ID, "run_1", "call_1", idempotencyKey, "model", rawLock)
+		return aitool.NewToolContext(parentGin, db, host.User, "sess_1", "conv_1", project.ID, "run_1", "call_1", idempotencyKey, "model", rawLock)
 	}
 
 	// 1. delivery_get_target gates deployment-level BuildEnvironmentConfig behind ActionSecretViewValue

@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/appstore"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -19,60 +19,20 @@ import (
 	"gorm.io/gorm"
 )
 
+type appHostFallback struct{ Host }
+
 type aiAppTestHost struct {
-	Host
-	db             *gorm.DB
-	user           model.User
-	secrets        secret.Store
+	*apihosttest.TestHost
+	appHostFallback
 	cluster        model.RuntimeCluster
 	reconciledProj []string
 	enqueuedRel    []string
 	enqueuedDelApp []string
-	audits         []string
 }
 
-func (host *aiAppTestHost) DBFor(ctx *gin.Context) *gorm.DB {
-	if host.db == nil {
-		return nil
-	}
-	if ctx != nil && ctx.Request != nil {
-		return host.db.WithContext(ctx.Request.Context())
-	}
-	return host.db
-}
-
-func (host *aiAppTestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	if host.db == nil {
-		return nil
-	}
-	return host.db.WithContext(ctx)
-}
-
-func (host *aiAppTestHost) CurrentUser(*gin.Context) (model.User, bool) {
-	return host.user, host.user.ID != ""
-}
-
-func (host *aiAppTestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	proj, err := aitool.ResolveProject(host.DBFor(ctx), projectRef)
-	if err != nil {
-		writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		return model.User{}, model.Project{}, false
-	}
-	return host.user, proj, true
-}
-
-func (host *aiAppTestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return host.AuthorizeProjectRef(ctx, projectID, action)
-}
-
-func (host *aiAppTestHost) EnsureProjectCanMutate(*gin.Context, model.Project) bool { return true }
 func (host *aiAppTestHost) EnsureBillingAllowsDeployChange(*gin.Context, string) bool {
 	return true
 }
-func (host *aiAppTestHost) AuditWithContext(_, action, resource string, _ bool, _ string, _ context.Context) {
-	host.audits = append(host.audits, action+":"+resource)
-}
-func (host *aiAppTestHost) SecretStore() secret.Store                           { return host.secrets }
 func (host *aiAppTestHost) PublicBaseURL() string                               { return "https://devops.example.com" }
 func (host *aiAppTestHost) NotificationEnqueuer() notification.DeliveryEnqueuer { return nil }
 func (host *aiAppTestHost) EnqueueNetworkPolicyProjectReconcile(_ context.Context, projectID string) bool {
@@ -140,20 +100,7 @@ func (host *aiAppTestHost) EnqueueApplicationDelete(_ context.Context, app model
 }
 
 func newTestToolContext(t *testing.T, db *gorm.DB, user model.User, locked any) *aitool.ToolContext {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	parent, _ := gin.CreateTestContext(rec)
-	parent.Request = httptest.NewRequest(http.MethodPost, "/internal/v1/ai/tools/execute", nil)
-	var lockedRaw json.RawMessage
-	if locked != nil {
-		b, err := json.Marshal(locked)
-		if err != nil {
-			t.Fatalf("marshal locked payload: %v", err)
-		}
-		lockedRaw = b
-	}
-	return aitool.NewToolContext(parent, db, user, "sess_1", "conv_1", "", "run_1", "call_1", "aiidem_test", "model", lockedRaw)
+	return apihosttest.NewToolContext(t, db, user, "", locked)
 }
 
 func TestApplicationAPIRegistersAll17AIToolsWithValidSchemasAndScopes(t *testing.T) {
@@ -237,7 +184,7 @@ func TestApplicationAPIRegistersAll17AIToolsWithValidSchemasAndScopes(t *testing
 func TestApplicationAIToolsTemplateAndPatchLogicWithoutDB(t *testing.T) {
 	adminUser := model.User{ID: "usr_admin", Role: authz.PlatformRoleAdmin}
 	memberUser := model.User{ID: "usr_member", Role: authz.PlatformRoleUser}
-	handler := New(&aiAppTestHost{user: adminUser})
+	handler := New(&aiAppTestHost{TestHost: &apihosttest.TestHost{User: adminUser}})
 	reg := aitool.NewRegistry()
 	handler.RegisterAITools(reg)
 
@@ -371,10 +318,8 @@ func TestApplicationAIToolsEndToEndFlows(t *testing.T) {
 	}
 
 	host := &aiAppTestHost{
-		db:      db,
-		user:    adminUser,
-		secrets: store,
-		cluster: cluster,
+		TestHost: &apihosttest.TestHost{DB: db, User: adminUser, Store: store},
+		cluster:  cluster,
 	}
 	handler := New(host)
 	reg := aitool.NewRegistry()

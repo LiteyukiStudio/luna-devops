@@ -10,19 +10,16 @@ import (
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
-	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type stubIdentityHost struct {
-	db *gorm.DB
+	*apihosttest.TestHost
 }
 
-func (s *stubIdentityHost) DBFor(_ *gin.Context) *gorm.DB            { return s.db }
-func (s *stubIdentityHost) DBWithContext(_ context.Context) *gorm.DB { return s.db }
 func (s *stubIdentityHost) CurrentAIPlatformUser(_ *gin.Context) (model.User, bool) {
 	return model.User{}, false
 }
@@ -51,7 +48,6 @@ func (s *stubIdentityHost) PublicBaseURL() string            { return "https://d
 func (s *stubIdentityHost) TrustedProxyCIDRs() []string      { return nil }
 func (s *stubIdentityHost) RateLimiter() Limiter             { return nil }
 func (s *stubIdentityHost) OAuthStateStore() OAuthStateStore { return nil }
-func (s *stubIdentityHost) SecretStore() secret.Store        { return secret.Store{} }
 
 func TestIdentityAIToolsRegisterWithExactSpecsSensitivePathsAndVerifications(t *testing.T) {
 	reg := aitool.NewRegistry()

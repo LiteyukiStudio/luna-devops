@@ -3,13 +3,12 @@ package projectapi
 import (
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/testdb"
@@ -18,23 +17,12 @@ import (
 )
 
 type stubProjectAIHost struct {
-	db                *gorm.DB
-	user              model.User
+	*apihosttest.TestHost
 	convProjectID     string
 	reconciledProjIDs []string
 	cleanupQueued     []string
 }
 
-func (s *stubProjectAIHost) DBFor(*gin.Context) *gorm.DB { return s.db }
-func (s *stubProjectAIHost) DBWithContext(ctx context.Context) *gorm.DB {
-	if s.db == nil {
-		return nil
-	}
-	return s.db.WithContext(ctx)
-}
-func (s *stubProjectAIHost) CurrentUser(*gin.Context) (model.User, bool) {
-	return s.user, s.user.ID != ""
-}
 func (s *stubProjectAIHost) EnsurePlatformSystemProject(_ model.User, _ context.Context) (model.Project, error) {
 	return model.Project{ID: "prj_sys", Identifier: "luna-system", Name: "System", SystemKey: "platform"}, nil
 }
@@ -47,15 +35,14 @@ func (s *stubProjectAIHost) EnqueueNetworkPolicyProjectReconcile(_ context.Conte
 	s.reconciledProjIDs = append(s.reconciledProjIDs, projectID)
 	return true
 }
-func (s *stubProjectAIHost) AuditWithContext(string, string, string, bool, string, context.Context) {}
 func (s *stubProjectAIHost) ProjectIDsForUser(_ context.Context, userID string) []string {
 	var ids []string
-	_ = s.db.Model(&model.ProjectMember{}).Where("user_id = ?", userID).Pluck("project_id", &ids).Error
+	_ = s.DB.Model(&model.ProjectMember{}).Where("user_id = ?", userID).Pluck("project_id", &ids).Error
 	return ids
 }
 func (s *stubProjectAIHost) ProjectHasAnotherOwner(_ context.Context, projectID, memberID string) bool {
 	var count int64
-	_ = s.db.Model(&model.ProjectMember{}).
+	_ = s.DB.Model(&model.ProjectMember{}).
 		Where("project_id = ? AND role = ? AND id <> ?", projectID, authz.ProjectRoleOwner, memberID).
 		Count(&count).Error
 	return count > 0
@@ -76,16 +63,8 @@ func (s *stubProjectAIHost) ObserveGatewayRouteDiagnostics(_ context.Context, ro
 }
 func (s *stubProjectAIHost) VolumeTransferEnabled() bool { return true }
 
-func newTestToolCtx(db *gorm.DB, user model.User, convProjectID string, locked any) *aitool.ToolContext {
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/internal/v1/ai/tools", nil)
-	var lockedRaw json.RawMessage
-	if locked != nil {
-		lockedRaw, _ = json.Marshal(locked)
-	}
-	return aitool.NewToolContext(c, db, user, "ses_test", "conv_test", convProjectID, "run_test", "tc_test", "idem_test", "model", lockedRaw)
+func newTestToolCtx(t *testing.T, db *gorm.DB, user model.User, convProjectID string, locked any) *aitool.ToolContext {
+	return apihosttest.NewToolContext(t, db, user, convProjectID, locked)
 }
 
 func TestProjectAIToolsCatalogRegistrationAndSchemas(t *testing.T) {
@@ -194,7 +173,7 @@ func TestProjectAIToolsExecutionAndPreviewFlows(t *testing.T) {
 		t.Fatalf("seed users: %v", err)
 	}
 
-	host := &stubProjectAIHost{db: db, user: owner}
+	host := &stubProjectAIHost{TestHost: &apihosttest.TestHost{DB: db, User: owner}}
 	h := New(host)
 	reg := aitool.NewRegistry()
 	h.RegisterAITools(reg)
@@ -208,14 +187,14 @@ func TestProjectAIToolsExecutionAndPreviewFlows(t *testing.T) {
 		}
 		var locked any
 		if tool.HasPreview {
-			ptc := newTestToolCtx(db, user, convProj, nil)
+			ptc := newTestToolCtx(t, db, user, convProj, nil)
 			pr, err := tool.Preview(ptc, raw)
 			if err != nil {
 				t.Fatalf("%s preview failed: %v", toolName, err)
 			}
 			locked = pr.LockedPayload
 		}
-		tc := newTestToolCtx(db, user, convProj, locked)
+		tc := newTestToolCtx(t, db, user, convProj, locked)
 		res, err := tool.Execute(tc, raw)
 		if err != nil {
 			t.Fatalf("%s execute failed: %v", toolName, err)
@@ -271,7 +250,7 @@ func TestProjectAIToolsExecutionAndPreviewFlows(t *testing.T) {
 		t.Fatalf("unexpected dashboardOrder list: %#v", items)
 	}
 
-	getTC := newTestToolCtx(db, owner, "", nil)
+	getTC := newTestToolCtx(t, db, owner, "", nil)
 	getTool, _ := reg.Get("workspace_get_project")
 	if _, err := getTool.Execute(getTC, json.RawMessage(`{"project":"alpha-svc","includeDiagnostics":true}`)); err != nil {
 		t.Fatalf("workspace_get_project failed: %v", err)
@@ -286,7 +265,7 @@ func TestProjectAIToolsExecutionAndPreviewFlows(t *testing.T) {
 
 	// 4. Member management + strict role enum + billing transfer
 	saveMemberTool, _ := reg.Get("workspace_save_member")
-	if _, err := saveMemberTool.Preview(newTestToolCtx(db, owner, "", nil), json.RawMessage(`{"project":"alpha-svc","user":"dev@example.com","role":"bogus"}`)); err == nil {
+	if _, err := saveMemberTool.Preview(newTestToolCtx(t, db, owner, "", nil), json.RawMessage(`{"project":"alpha-svc","user":"dev@example.com","role":"bogus"}`)); err == nil {
 		t.Fatalf("expected invalid role enum to be rejected")
 	}
 	addedMember := mustExec(owner, "", "workspace_save_member", map[string]any{

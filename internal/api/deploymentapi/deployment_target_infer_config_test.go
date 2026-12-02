@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aiagent"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	gitprovider "github.com/LiteyukiStudio/devops/internal/provider/git"
@@ -27,7 +28,7 @@ type inferConfigTestHost struct {
 }
 
 func (h *inferConfigTestHost) AuthorizeProject(_ *gin.Context, _ authz.Action) (model.User, model.Project, bool) {
-	return h.user, h.project, true
+	return h.User, h.project, true
 }
 
 func (h *inferConfigTestHost) FindApplication(_ *gin.Context) (model.Application, bool) {
@@ -118,8 +119,10 @@ func TestInferDeploymentTargetConfigReadsRepoRedactsEnvAndSanitizesOutput(t *tes
 	var capturedPayload map[string]any
 	host := &inferConfigTestHost{
 		aiToolsTestHost: aiToolsTestHost{
-			db:      db,
-			user:    model.User{ID: "usr_infer", Role: authz.PlatformRoleUser},
+			TestHost: &apihosttest.TestHost{
+				DB:   db,
+				User: model.User{ID: "usr_infer", Role: authz.PlatformRoleUser},
+			},
 			project: project,
 		},
 		app:       app,
@@ -202,8 +205,8 @@ func TestInferDeploymentTargetConfigReadsRepoRedactsEnvAndSanitizesOutput(t *tes
 	if got.CPURequest != model.DefaultDeploymentCPURequest || got.MemoryRequest != "512Mi" {
 		t.Fatalf("CPU/Memory = %s / %s", got.CPURequest, got.MemoryRequest)
 	}
-	if len(host.audits) == 0 || !strings.Contains(host.audits[0], "deployment_target.ai_infer_config:") {
-		t.Fatalf("expected audit log entry, got %v", host.audits)
+	if len(host.Audits) == 0 || !strings.Contains(host.Audits[0], "deployment_target.ai_infer_config:") {
+		t.Fatalf("expected audit log entry, got %v", host.Audits)
 	}
 
 	// Missing repositoryBindingId -> 400 deployment_target.repository_binding_required

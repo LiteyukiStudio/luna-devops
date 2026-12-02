@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/database"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -27,7 +28,7 @@ func (h *aiAutomationTestHost) CurrentSessionFromCookie(*gin.Context) (model.Use
 	if !h.hasSession {
 		return model.UserSession{}, false
 	}
-	return model.UserSession{ID: "ses_" + h.user.ID, UserID: h.user.ID}, true
+	return model.UserSession{ID: "ses_" + h.User.ID, UserID: h.User.ID}, true
 }
 
 func (h *aiAutomationTestHost) AuditWithContext(string, string, string, bool, string, context.Context) {
@@ -61,7 +62,7 @@ func TestProjectAIAutomationConfigWalletConsentAndSessionGuardsPostgres(t *testi
 	}
 
 	host := &aiAutomationTestHost{
-		stubProjectAIHost: &stubProjectAIHost{db: db, user: alice},
+		stubProjectAIHost: &stubProjectAIHost{TestHost: &apihosttest.TestHost{DB: db, User: alice}},
 		hasSession:        false,
 	}
 	handler := New(host)
@@ -89,7 +90,7 @@ func TestProjectAIAutomationConfigWalletConsentAndSessionGuardsPostgres(t *testi
 	}
 
 	// 3. Co-manager Bob tries to raise dailyLimit=500 on Alice's bound wallet without rebinding to Bob -> 403 ai_automation.billing_user_must_be_self!
-	host.user = bob
+	host.User = bob
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/projects/prj_auto/ai-automation-config", strings.NewReader(`{"deliveryDailyLimit":500}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -204,7 +205,7 @@ func TestListProjectAIDiagnosesPaginationAndFilteringPostgres(t *testing.T) {
 	}
 
 	host := &aiAutomationTestHost{
-		stubProjectAIHost: &stubProjectAIHost{db: db, user: alice},
+		stubProjectAIHost: &stubProjectAIHost{TestHost: &apihosttest.TestHost{DB: db, User: alice}},
 		hasSession:        true,
 	}
 	handler := New(host)

@@ -4,76 +4,30 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
-	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/LiteyukiStudio/devops/internal/testdb"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
+type gatewayHostFallback struct{ Host }
+
 type aiGatewayTestHost struct {
-	Host
-	db            *gorm.DB
-	user          model.User
+	*apihosttest.TestHost
+	gatewayHostFallback
 	cluster       model.RuntimeCluster
 	appliedRoutes []string
 	cleanedRoutes []string
-	audits        []string
 }
 
-func (host *aiGatewayTestHost) DBFor(ctx *gin.Context) *gorm.DB {
-	if host.db == nil {
-		return nil
-	}
-	if ctx != nil && ctx.Request != nil {
-		return host.db.WithContext(ctx.Request.Context())
-	}
-	return host.db
-}
-
-func (host *aiGatewayTestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	if host.db == nil {
-		return nil
-	}
-	return host.db.WithContext(ctx)
-}
-
-func (host *aiGatewayTestHost) CurrentUser(*gin.Context) (model.User, bool) {
-	return host.user, host.user.ID != ""
-}
-
-func (host *aiGatewayTestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	proj, err := aitool.ResolveProject(host.DBFor(ctx), projectRef)
-	if err != nil {
-		writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		return model.User{}, model.Project{}, false
-	}
-	return host.user, proj, true
-}
-
-func (host *aiGatewayTestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return host.AuthorizeProjectRef(ctx, projectID, action)
-}
-
-func (host *aiGatewayTestHost) EnsureProjectCanMutate(*gin.Context, model.Project) bool { return true }
 func (host *aiGatewayTestHost) EnsureGatewayRouteCanMutate(*gin.Context, model.GatewayRoute) bool {
 	return true
-}
-func (host *aiGatewayTestHost) DeleteStatusCanStart(status string) bool {
-	return status == "" || status == "active" || status == "delete_failed"
-}
-func (host *aiGatewayTestHost) ResourceDeleteAlreadyStarted(error) bool { return false }
-func (host *aiGatewayTestHost) MarkResourceDeleting(tx *gorm.DB, resource any, resourceID string) error {
-	return tx.Model(resource).Where("id = ?", resourceID).Update("delete_status", "deleting").Error
-}
-func (host *aiGatewayTestHost) MarkResourceDeleteFailed(db *gorm.DB, resource any, resourceID, msg string) error {
-	return db.Model(resource).Where("id = ?", resourceID).Updates(map[string]any{"delete_status": "delete_failed", "delete_message": msg}).Error
 }
 func (host *aiGatewayTestHost) EnqueueResourceCleanup(_ context.Context, _, resourceID, _, _ string) bool {
 	host.cleanedRoutes = append(host.cleanedRoutes, resourceID)
@@ -83,13 +37,6 @@ func (host *aiGatewayTestHost) EnqueueGatewayApply(_ context.Context, route mode
 	host.appliedRoutes = append(host.appliedRoutes, route.ID)
 	return true
 }
-func (host *aiGatewayTestHost) AuditWithContext(_, action, resource string, _ bool, _ string, _ context.Context) {
-	host.audits = append(host.audits, action+":"+resource)
-}
-func (host *aiGatewayTestHost) ProjectMemberActionAllowed(*gin.Context, string, string, authz.Action) (bool, bool) {
-	return true, true
-}
-func (host *aiGatewayTestHost) SecretStore() secret.Store      { return secret.Store{} }
 func (host *aiGatewayTestHost) NormalizeStage(v string) string { return v }
 func (host *aiGatewayTestHost) NormalizeGatewayPublicScheme(v string) string {
 	if v == "https" {
@@ -117,20 +64,7 @@ func (host *aiGatewayTestHost) RuntimeClusterForDeploymentTarget(context.Context
 }
 
 func newGatewayTestToolContext(t *testing.T, db *gorm.DB, user model.User, locked any) *aitool.ToolContext {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	parent, _ := gin.CreateTestContext(rec)
-	parent.Request = httptest.NewRequest(http.MethodPost, "/internal/v1/ai/tools/execute", nil)
-	var lockedRaw json.RawMessage
-	if locked != nil {
-		b, err := json.Marshal(locked)
-		if err != nil {
-			t.Fatalf("marshal locked payload: %v", err)
-		}
-		lockedRaw = b
-	}
-	return aitool.NewToolContext(parent, db, user, "sess_1", "conv_1", "", "run_1", "call_1", "aiidem_gw", "model", lockedRaw)
+	return apihosttest.NewToolContext(t, db, user, "", locked)
 }
 
 func TestGatewayAPIRegistersAll5AIToolsWithValidSchemasAndScopes(t *testing.T) {
@@ -314,7 +248,7 @@ func TestGatewayAIToolsEndToEndPatchAndAmbiguityFlows(t *testing.T) {
 		}
 	}
 
-	host := &aiGatewayTestHost{db: db, user: adminUser, cluster: cluster}
+	host := &aiGatewayTestHost{TestHost: &apihosttest.TestHost{DB: db, User: adminUser}, cluster: cluster}
 	handler := New(host)
 	reg := aitool.NewRegistry()
 	handler.RegisterAITools(reg)
