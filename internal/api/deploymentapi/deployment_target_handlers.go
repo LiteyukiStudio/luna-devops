@@ -260,23 +260,11 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 		h.auditWithContext(user.ID, "deployment_target.scale", target.ID, true, message, ctx.Request.Context())
 	}
 	h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, changes)
-	if existing.InternalOnly != target.InternalOnly {
-		h.auditWithContext(user.ID, "deployment_target.internal_only", target.ID, true, fmt.Sprintf("internalOnly=%t", target.InternalOnly), ctx.Request.Context())
-		// 内部服务决定网关能否访问该部署配置的 Pod，变化后立即重新下发网络策略。
-		h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), project.ID)
-	}
-	if strings.TrimSpace(existing.ClusterID) != strings.TrimSpace(target.ClusterID) {
-		// 跨项目共享只在提供方部署配置所在集群渲染，换集群后双方都要在新旧集群重新下发，
-		// 新集群上是否需要批准也随之重新判断。
-		// 部署配置已保存：查询失败时记录并交给 5 分钟周期同步，不把已成功的更新报成失败。
-		peers, err := runtimecluster.SharePeerProjectIDs(h.dbFor(ctx), "deployment_target_id = ?", target.ID)
-		if err != nil {
-			slog.WarnContext(ctx.Request.Context(), "network share peers lookup failed", "event.name", "network_share.peer_lookup_failed", "error", err)
-		}
-		for _, projectID := range peers {
-			h.host.EnqueueNetworkPolicyProjectReconcile(ctx.Request.Context(), projectID)
-		}
-	}
+	h.reconcileNetworkPolicyAfterTargetUpdate(
+		ctx.Request.Context(), h.dbFor(ctx), user.ID, project.ID, target,
+		existing.InternalOnly != target.InternalOnly,
+		strings.TrimSpace(existing.ClusterID) != strings.TrimSpace(target.ClusterID),
+	)
 	target, _ = h.deploymentTargetWithHookBindings(target, ctx.Request.Context())
 	target = h.observeDeploymentTarget(ctx.Request.Context(), project, target)
 	mountsByTarget, err := h.deploymentTargetVolumeMountsByTarget(ctx.Request.Context(), []model.DeploymentTarget{target})
@@ -422,8 +410,63 @@ func (h *Handlers) DeleteDeploymentTarget(ctx *gin.Context) {
 		writeError(ctx, http.StatusConflict, "部署配置正在删除中，请等待资源清理完成")
 		return
 	}
-	volumeChanges := deploymentVolumeMountChanges{}
-	if err := h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	volumeChanges, enqueueFailed, err := h.initiateDeploymentTargetDelete(ctx.Request.Context(), h.dbFor(ctx), user, target)
+	if err != nil {
+		if applicationapi.WriteServiceBindingInUseError(ctx, err) {
+			return
+		}
+		if h.host.IsResourceDeleteAlreadyStarted(err) {
+			writeErrorCode(ctx, http.StatusConflict, "deployment_target.delete_in_progress", "部署配置正在删除中，请等待资源清理完成")
+			return
+		}
+		h.auditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, volumeChanges, err)
+		if volume.ErrorCode(err) != "" {
+			writeVolumeError(ctx, err)
+		} else {
+			writeError(ctx, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	if enqueueFailed {
+		writeErrorCode(ctx, http.StatusServiceUnavailable, deploymentTargetDeleteEnqueueFailedCode, "deployment target cleanup task enqueue failed")
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+func (h *Handlers) reconcileNetworkPolicyAfterTargetUpdate(
+	ctx context.Context,
+	db *gorm.DB,
+	userID, projectID string,
+	target model.DeploymentTarget,
+	internalChanged, clusterChanged bool,
+) {
+	if internalChanged {
+		h.auditWithContext(userID, "deployment_target.internal_only", target.ID, true, fmt.Sprintf("internalOnly=%t", target.InternalOnly), ctx)
+		// 内部服务决定网关能否访问该部署配置的 Pod，变化后立即重新下发网络策略。
+		h.host.EnqueueNetworkPolicyProjectReconcile(ctx, projectID)
+	}
+	if clusterChanged {
+		// 跨项目共享只在提供方部署配置所在集群渲染，换集群后双方都要在新旧集群重新下发，
+		// 新集群上是否需要批准也随之重新判断。
+		// 部署配置已保存：查询失败时记录并交给 5 分钟周期同步，不把已成功的更新报成失败。
+		peers, err := runtimecluster.SharePeerProjectIDs(db, "deployment_target_id = ?", target.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "network share peers lookup failed", "event.name", "network_share.peer_lookup_failed", "error", err)
+		}
+		for _, peerProjectID := range peers {
+			h.host.EnqueueNetworkPolicyProjectReconcile(ctx, peerProjectID)
+		}
+	}
+}
+
+func (h *Handlers) initiateDeploymentTargetDelete(
+	ctx context.Context,
+	db *gorm.DB,
+	user model.User,
+	target model.DeploymentTarget,
+) (volumeChanges deploymentVolumeMountChanges, enqueueFailed bool, err error) {
+	if txErr := db.Transaction(func(tx *gorm.DB) error {
 		// 排他锁与创建服务关系时对目标部署配置加的共享锁互斥：入站关系检查和进入 deleting 是同一个原子判断。
 		var locked model.DeploymentTarget
 		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
@@ -444,37 +487,22 @@ func (h *Handlers) DeleteDeploymentTarget(ctx *gin.Context) {
 			return err
 		}
 		var syncErr error
-		volumeChanges, syncErr = syncDeploymentTargetVolumeMounts(ctx.Request.Context(), tx, target, nil)
+		volumeChanges, syncErr = syncDeploymentTargetVolumeMounts(ctx, tx, target, nil)
 		return syncErr
-	}); err != nil {
-		if applicationapi.WriteServiceBindingInUseError(ctx, err) {
-			return
-		}
-		if h.host.IsResourceDeleteAlreadyStarted(err) {
-			writeErrorCode(ctx, http.StatusConflict, "deployment_target.delete_in_progress", "部署配置正在删除中，请等待资源清理完成")
-			return
-		}
-		h.auditDeploymentVolumeMountFailure(ctx.Request.Context(), user.ID, volumeChanges, err)
-		if volume.ErrorCode(err) != "" {
-			writeVolumeError(ctx, err)
-		} else {
-			writeError(ctx, http.StatusInternalServerError, err.Error())
-		}
-		return
+	}); txErr != nil {
+		return volumeChanges, false, txErr
 	}
-	h.auditDeploymentVolumeMountChanges(ctx.Request.Context(), user.ID, target, volumeChanges)
-	if !h.enqueueResourceCleanup(ctx.Request.Context(), "deployment_target", target.ID, target.ProjectID, user.ID) {
+	h.auditDeploymentVolumeMountChanges(ctx, user.ID, target, volumeChanges)
+	if !h.enqueueResourceCleanup(ctx, "deployment_target", target.ID, target.ProjectID, user.ID) {
 		const message = "deployment target cleanup task enqueue failed"
-		db := h.dbFor(ctx)
 		_ = h.host.MarkResourceDeleteFailed(db, &model.DeploymentTarget{}, target.ID, message)
 		_ = db.Model(&model.DeploymentTarget{}).Where("id = ?", target.ID).Update("delete_code", deploymentTargetDeleteEnqueueFailedCode).Error
 		_ = h.host.MarkDeploymentTargetGatewayRoutesDeleteFailed(db, target, message)
-		h.auditWithContext(user.ID, "deployment.delete", target.ID, false, "cleanup_enqueue_failed", ctx.Request.Context())
-		writeErrorCode(ctx, http.StatusServiceUnavailable, deploymentTargetDeleteEnqueueFailedCode, message)
-		return
+		h.auditWithContext(user.ID, "deployment.delete", target.ID, false, "cleanup_enqueue_failed", ctx)
+		return volumeChanges, true, nil
 	}
-	h.auditWithContext(user.ID, "deployment.delete", target.ID, true, "cleanup_queued", ctx.Request.Context())
-	ctx.Status(http.StatusNoContent)
+	h.auditWithContext(user.ID, "deployment.delete", target.ID, true, "cleanup_queued", ctx)
+	return volumeChanges, false, nil
 }
 
 // deploymentTargetSecretError 标记保存事务中由加密配置导致的失败，便于映射为稳定错误码。

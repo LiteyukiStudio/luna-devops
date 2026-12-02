@@ -25,6 +25,65 @@ type deploymentVolumeAuditRecord struct {
 	Message  string
 }
 
+func volumeReserveInputFromDTO(target model.DeploymentTarget, input deploymentTargetDataVolumeInput) (volume.ReserveMountInput, bool) {
+	switch input.SourceType {
+	case "projectVolume":
+		return volume.ReserveMountInput{
+			ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, DeploymentTargetID: target.ID,
+			SourceType: model.DeploymentVolumeSourceProjectVolume, ProjectVolumeID: strings.TrimSpace(input.ProjectVolumeID),
+			LogicalName: input.LogicalName, MountPath: input.MountPath, DevicePath: input.DevicePath, ReadOnly: input.ReadOnly,
+		}, true
+	case "emptyDir":
+		emptyDir := deploymentTargetEmptyDirInput{}
+		if input.EmptyDir != nil {
+			emptyDir = *input.EmptyDir
+		}
+		return volume.ReserveMountInput{
+			ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, DeploymentTargetID: target.ID,
+			SourceType: model.DeploymentVolumeSourceEmptyDir, LogicalName: input.LogicalName, MountPath: input.MountPath,
+			EmptyDirMedium: emptyDir.Medium, EmptyDirSizeLimit: emptyDir.SizeLimit,
+		}, true
+	default:
+		return volume.ReserveMountInput{}, false
+	}
+}
+
+func upsertDeploymentVolumeMountTx(
+	ctx context.Context,
+	service *volume.Service,
+	target model.DeploymentTarget,
+	existing []model.DeploymentVolumeMount,
+	wanted volume.ReserveMountInput,
+	changes *deploymentVolumeMountChanges,
+) (matchedExistingID string, requiresRelease bool, err error) {
+	for _, current := range existing {
+		if current.LogicalName != wanted.LogicalName {
+			continue
+		}
+		if !deploymentVolumeMountMatches(current, wanted) {
+			changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForMount("deployment_volume.bind", target, current))
+			return "", false, &volume.DomainError{Code: volume.CodeBindingConflict, Message: "an active deployment volume must be removed before reusing its logical name or path"}
+		}
+		if current.ActivationState == model.DeploymentVolumeActivationReleasePending {
+			changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForMount("deployment_volume.bind", target, current))
+			restored, restoreErr := service.RestoreReleasePendingDeploymentVolumeMount(ctx, target.ProjectID, current.ID)
+			if restoreErr != nil {
+				return "", false, restoreErr
+			}
+			changes.Bound = append(changes.Bound, restored)
+			return current.ID, true, nil
+		}
+		return current.ID, current.ActivationState == model.DeploymentVolumeActivationReserved, nil
+	}
+	changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForDesired("deployment_volume.bind", target, wanted))
+	mount, reserveErr := service.ReserveDeploymentVolumeMount(ctx, wanted)
+	if reserveErr != nil {
+		return "", false, reserveErr
+	}
+	changes.Bound = append(changes.Bound, mount)
+	return "", true, nil
+}
+
 func syncDeploymentTargetVolumeMounts(ctx context.Context, tx *gorm.DB, target model.DeploymentTarget, inputs []deploymentTargetDataVolumeInput) (deploymentVolumeMountChanges, error) {
 	changes := deploymentVolumeMountChanges{}
 	service := volume.NewGormService(tx)
@@ -34,56 +93,19 @@ func syncDeploymentTargetVolumeMounts(ctx context.Context, tx *gorm.DB, target m
 	}
 	desired := make([]volume.ReserveMountInput, 0, len(inputs))
 	for _, input := range inputs {
-		switch input.SourceType {
-		case "projectVolume":
-			desired = append(desired, volume.ReserveMountInput{
-				ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, DeploymentTargetID: target.ID,
-				SourceType: model.DeploymentVolumeSourceProjectVolume, ProjectVolumeID: strings.TrimSpace(input.ProjectVolumeID),
-				LogicalName: input.LogicalName, MountPath: input.MountPath, DevicePath: input.DevicePath, ReadOnly: input.ReadOnly,
-			})
-		case "emptyDir":
-			emptyDir := deploymentTargetEmptyDirInput{}
-			if input.EmptyDir != nil {
-				emptyDir = *input.EmptyDir
-			}
-			desired = append(desired, volume.ReserveMountInput{
-				ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, DeploymentTargetID: target.ID,
-				SourceType: model.DeploymentVolumeSourceEmptyDir, LogicalName: input.LogicalName, MountPath: input.MountPath,
-				EmptyDirMedium: emptyDir.Medium, EmptyDirSizeLimit: emptyDir.SizeLimit,
-			})
+		if wanted, ok := volumeReserveInputFromDTO(target, input); ok {
+			desired = append(desired, wanted)
 		}
 	}
 
 	matchedExisting := make(map[string]bool, len(existing))
 	for _, wanted := range desired {
-		matched := false
-		for _, current := range existing {
-			if current.LogicalName != wanted.LogicalName {
-				continue
-			}
-			if !deploymentVolumeMountMatches(current, wanted) {
-				changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForMount("deployment_volume.bind", target, current))
-				return changes, &volume.DomainError{Code: volume.CodeBindingConflict, Message: "an active deployment volume must be removed before reusing its logical name or path"}
-			}
-			if current.ActivationState == model.DeploymentVolumeActivationReleasePending {
-				changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForMount("deployment_volume.bind", target, current))
-				restored, restoreErr := service.RestoreReleasePendingDeploymentVolumeMount(ctx, target.ProjectID, current.ID)
-				if restoreErr != nil {
-					return changes, restoreErr
-				}
-				changes.Bound = append(changes.Bound, restored)
-			}
-			matchedExisting[current.ID] = true
-			matched = true
-			break
+		matchedID, _, upsertErr := upsertDeploymentVolumeMountTx(ctx, service, target, existing, wanted, &changes)
+		if upsertErr != nil {
+			return changes, upsertErr
 		}
-		if !matched {
-			changes.Attempted = append(changes.Attempted, deploymentVolumeAuditRecordForDesired("deployment_volume.bind", target, wanted))
-			mount, reserveErr := service.ReserveDeploymentVolumeMount(ctx, wanted)
-			if reserveErr != nil {
-				return changes, reserveErr
-			}
-			changes.Bound = append(changes.Bound, mount)
+		if matchedID != "" {
+			matchedExisting[matchedID] = true
 		}
 	}
 	for _, current := range existing {
