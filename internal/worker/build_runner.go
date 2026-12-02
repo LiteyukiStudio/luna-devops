@@ -119,7 +119,7 @@ func (r *Runner) handleBuildRun(ctx context.Context, task *asynq.Task) error {
 	jobName := buildKubernetesJobName(job.ID)
 	secretName := jobName + "-secret"
 	if err := workerStage(ctx, "build.start_job", func(stageCtx context.Context) error {
-		return r.startBuildJob(stageCtx, client, namespace, secretName, jobName, run, taskPayload)
+		return r.startBuildJob(stageCtx, client, namespace, secretName, jobName, run, taskPayload, runtimeClusterResourcePolicy(cluster))
 	}); err != nil {
 		_ = r.failBuildJob(ctx, job, run, model.BuildFailureJobStartFailed, err.Error())
 		return err

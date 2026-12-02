@@ -34,11 +34,17 @@ func (r *Runner) kubernetesManager(ctx context.Context, target model.DeploymentT
 	return manager, nil
 }
 
-func applyRuntimeClusterResourcePolicy(spec *kubeprovider.ApplicationResourcesSpec, cluster model.RuntimeCluster) error {
-	policy := resourcepolicy.Policy{
-		CPURequestPercent: cluster.CPURequestPercent, MemoryRequestPercent: cluster.MemoryRequestPercent,
-		CPULimitPercent: cluster.CPULimitPercent, MemoryLimitPercent: cluster.MemoryLimitPercent,
+func runtimeClusterResourcePolicy(cluster model.RuntimeCluster) resourcepolicy.Policy {
+	return resourcepolicy.Policy{
+		CPURequestPercent:    cluster.CPURequestPercent,
+		MemoryRequestPercent: cluster.MemoryRequestPercent,
+		CPULimitPercent:      cluster.CPULimitPercent,
+		MemoryLimitPercent:   cluster.MemoryLimitPercent,
 	}
+}
+
+func applyRuntimeClusterResourcePolicy(spec *kubeprovider.ApplicationResourcesSpec, cluster model.RuntimeCluster) error {
+	policy := runtimeClusterResourcePolicy(cluster)
 	effective, err := resourcepolicy.Calculate(spec.CPURequest, spec.MemoryRequest, policy)
 	if err != nil {
 		return fmt.Errorf("runtime.resource_policy_render_failed: cluster %s deployment target %s: %w", cluster.ID, spec.DeploymentTargetID, err)

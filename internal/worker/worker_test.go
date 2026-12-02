@@ -578,7 +578,7 @@ func TestApplicationResourceName(t *testing.T) {
 }
 
 func TestBuildJobSpecUsesRestrictedServiceAccountAndBuildScope(t *testing.T) {
-	spec := buildJobSpec(
+	spec, err := buildJobSpec(
 		"build-job-1",
 		"build-job-1-secret",
 		model.BuildRun{BuildCPURequest: "750m", BuildMemoryRequest: "768Mi"},
@@ -587,7 +587,11 @@ func TestBuildJobSpecUsesRestrictedServiceAccountAndBuildScope(t *testing.T) {
 		false,
 		1800,
 		3600,
+		resourcepolicy.Policy{CPURequestPercent: 100, MemoryRequestPercent: 100, CPULimitPercent: 100, MemoryLimitPercent: 100},
 	)
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 
 	if spec.Spec.ActiveDeadlineSeconds == nil || *spec.Spec.ActiveDeadlineSeconds != 1800 {
 		t.Fatalf("active deadline seconds = %#v", spec.Spec.ActiveDeadlineSeconds)
@@ -687,7 +691,10 @@ func TestBuildJobUserVariablesCannotOverridePlatformEnv(t *testing.T) {
 		t.Fatalf("user variables should still be delivered as files: %#v", secret.StringData)
 	}
 
-	spec := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", true, 1800, 3600)
+	spec, err := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", true, 1800, 3600, resourcepolicy.Default())
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 	container := spec.Spec.Template.Spec.Containers[0]
 	envCount := map[string]int{}
 	for _, env := range container.Env {
@@ -735,7 +742,10 @@ func TestBuildJobProxyVariablesReachExecutorEnv(t *testing.T) {
 		t.Fatal("non-proxy user variable must stay out of the executor process env")
 	}
 
-	spec := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", true, 1800, 3600)
+	spec, err := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", true, 1800, 3600, resourcepolicy.Default())
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 	found := map[string]bool{}
 	for _, env := range spec.Spec.Template.Spec.Containers[0].Env {
 		if env.ValueFrom != nil && env.ValueFrom.SecretKeyRef != nil {
@@ -779,7 +789,10 @@ func TestBuildJobUsesRenderedTemplateDockerfile(t *testing.T) {
 		t.Fatalf("template.Dockerfile = %q", secret.StringData["template.Dockerfile"])
 	}
 
-	spec := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", false, 1800, 3600)
+	spec, err := buildJobSpec("build-job", "build-secret", model.BuildRun{}, task, "executor", false, 1800, 3600, resourcepolicy.Default())
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 	found := false
 	for _, volume := range spec.Spec.Template.Spec.Volumes {
 		if volume.Name != "executor-files" || volume.Secret == nil {
@@ -801,7 +814,7 @@ func TestBuildJobUsesRenderedTemplateDockerfile(t *testing.T) {
 }
 
 func TestBuildJobSpecCopiesOnlyProjectedExecutorFiles(t *testing.T) {
-	spec := buildJobSpec(
+	spec, err := buildJobSpec(
 		"build-job-1",
 		"build-job-1-secret",
 		model.BuildRun{},
@@ -820,7 +833,11 @@ func TestBuildJobSpecCopiesOnlyProjectedExecutorFiles(t *testing.T) {
 		false,
 		1800,
 		3600,
+		resourcepolicy.Default(),
 	)
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 
 	container := spec.Spec.Template.Spec.Containers[0]
 	command := strings.Join(container.Command, " ")
@@ -1683,8 +1700,57 @@ func TestGitAccountDueForWorkerRefreshSkipsAfterSuccessfulRefresh(t *testing.T) 
 
 func TestBuildJobPodStaysIsolated(t *testing.T) {
 	// 构建 Pod 需要 Unconfined seccomp/AppArmor，但不得共享宿主机命名空间、端口或路径。
-	spec := buildJobSpec("build-job", "build-secret", model.BuildRun{}, builder.Task{}, "executor", true, 1800, 3600)
+	spec, err := buildJobSpec("build-job", "build-secret", model.BuildRun{}, builder.Task{}, "executor", true, 1800, 3600, resourcepolicy.Default())
+	if err != nil {
+		t.Fatalf("buildJobSpec() error = %v", err)
+	}
 	if err := kubeprovider.ValidatePodIsolation(spec.Spec.Template.Spec); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBuildJobResourceRequirementsFollowsClusterResourcePolicy(t *testing.T) {
+	run := model.BuildRun{BuildCPURequest: "4", BuildMemoryRequest: "16Gi"}
+
+	scaled, err := buildJobResourceRequirements(run, resourcepolicy.Policy{
+		CPURequestPercent:    5,
+		MemoryRequestPercent: 15,
+		CPULimitPercent:      100,
+		MemoryLimitPercent:   100,
+	})
+	if err != nil {
+		t.Fatalf("buildJobResourceRequirements() error = %v", err)
+	}
+	if scaled.Requests.Cpu().String() != "200m" {
+		t.Fatalf("requests.cpu = %q, want 200m", scaled.Requests.Cpu().String())
+	}
+	if scaled.Limits.Cpu().String() != "4" || scaled.Limits.Memory().String() != "16Gi" {
+		t.Fatalf("limits = %v/%v, want 4/16Gi", scaled.Limits.Cpu().String(), scaled.Limits.Memory().String())
+	}
+	if scaled.Requests.Memory().Value() >= scaled.Limits.Memory().Value() || scaled.Requests.Memory().Value() <= 0 {
+		t.Fatalf("requests.memory = %d, want positive and < 16Gi", scaled.Requests.Memory().Value())
+	}
+
+	requestOnly, err := buildJobResourceRequirements(run, resourcepolicy.Policy{
+		CPURequestPercent:    10,
+		MemoryRequestPercent: 25,
+		CPULimitPercent:      0,
+		MemoryLimitPercent:   0,
+	})
+	if err != nil {
+		t.Fatalf("request-only buildJobResourceRequirements() error = %v", err)
+	}
+	if requestOnly.Requests.Cpu().String() != "400m" || requestOnly.Requests.Memory().String() != "4Gi" {
+		t.Fatalf("request-only requests = %v/%v, want 400m/4Gi", requestOnly.Requests.Cpu().String(), requestOnly.Requests.Memory().String())
+	}
+	if len(requestOnly.Limits) != 0 {
+		t.Fatalf("expected omitted limits when limit percents are 0, got %#v", requestOnly.Limits)
+	}
+
+	if _, err := buildJobResourceRequirements(run, resourcepolicy.Policy{
+		CPURequestPercent: 80,
+		CPULimitPercent:   50,
+	}); err == nil {
+		t.Fatal("expected invalid cluster resource policy to return error")
 	}
 }

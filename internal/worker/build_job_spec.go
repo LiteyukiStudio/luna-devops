@@ -2,11 +2,13 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/builder"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
+	"github.com/LiteyukiStudio/devops/internal/resourcepolicy"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,7 +17,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-func (r *Runner) startBuildJob(ctx context.Context, client kubernetes.Interface, namespace string, secretName string, jobName string, run model.BuildRun, task builder.Task) error {
+func (r *Runner) startBuildJob(ctx context.Context, client kubernetes.Interface, namespace string, secretName string, jobName string, run model.BuildRun, task builder.Task, policy resourcepolicy.Policy) error {
 	if err := ensureBuildJobServiceAccount(ctx, client, namespace); err != nil {
 		return err
 	}
@@ -36,7 +38,11 @@ func (r *Runner) startBuildJob(ctx context.Context, client kubernetes.Interface,
 		_ = secrets.Delete(context.WithoutCancel(ctx), secretName, metav1.DeleteOptions{})
 	}
 	timeoutSeconds := effectiveBuildTimeoutSeconds(run.BuildTimeoutSeconds, r.buildJobTimeoutSeconds)
-	job := buildJobSpec(jobName, secretName, run, task, r.buildExecutorImage, r.buildCacheEnabled, timeoutSeconds, r.buildJobTTLSeconds)
+	job, err := buildJobSpec(jobName, secretName, run, task, r.buildExecutorImage, r.buildCacheEnabled, timeoutSeconds, r.buildJobTTLSeconds, policy)
+	if err != nil {
+		cleanupSecret()
+		return err
+	}
 	if err := kubeprovider.ValidatePodIsolation(job.Spec.Template.Spec); err != nil {
 		cleanupSecret()
 		return err
@@ -108,7 +114,7 @@ func buildJobBaseLabels() map[string]string {
 		kubeprovider.ScopeLabel:         buildJobScope,
 	}
 }
-func buildJobSpec(jobName string, secretName string, run model.BuildRun, task builder.Task, image string, cacheEnabled bool, timeoutSeconds int64, ttlSeconds int64) *batchv1.Job {
+func buildJobSpec(jobName string, secretName string, run model.BuildRun, task builder.Task, image string, cacheEnabled bool, timeoutSeconds int64, ttlSeconds int64, policy resourcepolicy.Policy) (*batchv1.Job, error) {
 	backoffLimit := int32(0)
 	ttl := int32(ttlSeconds)
 	activeDeadlineSeconds := timeoutSeconds
@@ -140,7 +146,10 @@ func buildJobSpec(jobName string, secretName string, run model.BuildRun, task bu
 		{Name: "HOME", Value: "/workspace/home"},
 		{Name: "BUILDKITD_FLAGS", Value: "--oci-worker-no-process-sandbox"},
 	}
-	resources := buildJobResourceRequirements(run)
+	resources, err := buildJobResourceRequirements(run, policy)
+	if err != nil {
+		return nil, err
+	}
 	for key := range buildJobSecret("", task, cacheEnabled).StringData {
 		if name, ok := strings.CutPrefix(key, buildUserVarSecretPrefix); ok {
 			items = append(items, corev1.KeyToPath{Key: key, Path: "vars/" + name})
@@ -203,10 +212,10 @@ func buildJobSpec(jobName string, secretName string, run model.BuildRun, task bu
 				},
 			},
 		},
-	}
+	}, nil
 }
 
-func buildJobResourceRequirements(run model.BuildRun) corev1.ResourceRequirements {
+func buildJobResourceRequirements(run model.BuildRun, policy resourcepolicy.Policy) (corev1.ResourceRequirements, error) {
 	cpu := strings.TrimSpace(run.BuildCPURequest)
 	if cpu == "" {
 		cpu = defaultBuildCPURequest
@@ -215,16 +224,32 @@ func buildJobResourceRequirements(run model.BuildRun) corev1.ResourceRequirement
 	if memory == "" {
 		memory = defaultBuildMemoryRequest
 	}
-	return corev1.ResourceRequirements{
-		Requests: corev1.ResourceList{
-			corev1.ResourceCPU:    resource.MustParse(cpu),
-			corev1.ResourceMemory: resource.MustParse(memory),
-		},
-		Limits: corev1.ResourceList{
-			corev1.ResourceCPU:    resource.MustParse(cpu),
-			corev1.ResourceMemory: resource.MustParse(memory),
-		},
+	effective, err := resourcepolicy.Calculate(cpu, memory, policy)
+	if err != nil {
+		return corev1.ResourceRequirements{}, fmt.Errorf("build.resource_policy_render_failed: %w", err)
 	}
+	requests := corev1.ResourceList{}
+	limits := corev1.ResourceList{}
+	if effective.CPURequest != "" {
+		requests[corev1.ResourceCPU] = resource.MustParse(effective.CPURequest)
+	}
+	if effective.MemoryRequest != "" {
+		requests[corev1.ResourceMemory] = resource.MustParse(effective.MemoryRequest)
+	}
+	if effective.CPULimit != "" {
+		limits[corev1.ResourceCPU] = resource.MustParse(effective.CPULimit)
+	}
+	if effective.MemoryLimit != "" {
+		limits[corev1.ResourceMemory] = resource.MustParse(effective.MemoryLimit)
+	}
+	requirements := corev1.ResourceRequirements{}
+	if len(requests) > 0 {
+		requirements.Requests = requests
+	}
+	if len(limits) > 0 {
+		requirements.Limits = limits
+	}
+	return requirements, nil
 }
 func boolPtr(value bool) *bool {
 	return &value
