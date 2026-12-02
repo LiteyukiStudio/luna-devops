@@ -286,12 +286,6 @@ export function immutableRemoteProviderConfig(config: RemoteProviderConfig): Rem
   return deepFreeze(config)
 }
 
-export function parseRemoteProviderConfig(input: unknown): RemoteProviderConfig {
-  const parsed = remoteProviderConfigSchema.safeParse(input)
-  if (!parsed.success) throw new Error("ai.provider_config_invalid")
-  return immutableRemoteProviderConfig(parsed.data)
-}
-
 function stableConfigIssuePath(path: PropertyKey[]): string {
   if (path.length === 0) return "$"
   return path.map(segment => typeof segment === "number" ? "[]" : String(segment)).join(".")

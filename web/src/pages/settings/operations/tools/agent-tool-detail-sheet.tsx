@@ -11,6 +11,7 @@ import { DataList } from '@/components/common/data-list'
 import { MetricGroup, MetricItem } from '@/components/common/metric-group'
 import { TimeText } from '@/components/common/time-text'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { formatOperationsNumber as formatNumber, successRateTone } from '@/pages/settings/operations/formatters'
 import { AgentTurnDetailSheet } from '@/pages/settings/operations/turns/agent-turn-detail-sheet'
 import { AgentObservabilityToolCall } from './agent-observability-tool-call'
 
@@ -119,16 +120,4 @@ export function AgentToolDetailSheet({ range, summary, onOpenChange }: {
       />
     </>
   )
-}
-
-function successRateTone(value: number): 'success' | 'warning' | 'danger' {
-  if (value >= 95)
-    return 'success'
-  if (value >= 85)
-    return 'warning'
-  return 'danger'
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat().format(value)
 }

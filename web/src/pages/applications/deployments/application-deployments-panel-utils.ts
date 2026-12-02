@@ -1,5 +1,4 @@
 import type { DeploymentRuntimeConfigRef, DeploymentTarget, ProjectRuntimeConfigSetPayload, Release, RepositoryBinding } from '@/api'
-import { usageRingToneClass } from '@/components/common/usage-ring-utils'
 import { deploymentReleaseKey } from '@/pages/applications/application-config-utils'
 
 export type ReleaseForm = Omit<Release, 'id' | 'projectId' | 'createdBy' | 'createdAt' | 'rollbackFromId' | 'failureCode'>
@@ -159,10 +158,6 @@ export function formatMetricsPair(left: string, right: string) {
   const normLeft = leftParts ? `${leftParts.amount}${leftParts.unit}` : rawLeft
   const normRight = rightParts ? `${rightParts.amount}${rightParts.unit}` : rawRight
   return `${normLeft} / ${normRight}`
-}
-
-export function resourceUsageToneClass(percent: number | undefined) {
-  return usageRingToneClass(percent, 'success')
 }
 
 function parseMetricQuantity(value: string) {

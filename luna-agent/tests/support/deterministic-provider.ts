@@ -1,4 +1,4 @@
-import type { ModelCapabilities, ModelEvent, ModelProvider, ModelRequest, ModelResponse, ModelUsage } from "./provider.js"
+import type { ModelCapabilities, ModelEvent, ModelProvider, ModelRequest, ModelResponse, ModelUsage } from "../../src/provider/provider.js"
 
 const deterministicReportedUsage: ModelUsage = Object.freeze({
   status: "reported",

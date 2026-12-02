@@ -43,6 +43,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { AgentTokenUsageStrip } from '@/pages/settings/operations/agent-token-usage'
+import { formatSpanDuration as formatDuration, formatOperationsNumber, runStatusTone } from '@/pages/settings/operations/formatters'
 import {
   buildSpanWaterfallRows,
   filterExecutionFlowNodes,
@@ -910,16 +911,6 @@ function waterfallBarStyle(span: AgentObservabilityTraceSpan, total: number) {
   }
 }
 
-function runStatusTone(status: string): 'success' | 'danger' | 'warning' | 'neutral' {
-  if (status === 'completed')
-    return 'success'
-  if (status === 'failed' || status === 'canceled' || status === 'expired')
-    return 'danger'
-  if (status.startsWith('waiting_'))
-    return 'warning'
-  return 'neutral'
-}
-
 function formatSpanTime(nanos: string, language: string) {
   const ms = Number(nanos) / 1e6
   if (!Number.isFinite(ms) || ms <= 0)
@@ -927,16 +918,8 @@ function formatSpanTime(nanos: string, language: string) {
   return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(ms))
 }
 
-function formatDuration(value: number) {
-  if (value <= 0)
-    return '0 ms'
-  return value < 1 ? `${Math.round(value * 1000)} μs` : value < 1000 ? `${value.toFixed(value < 10 ? 2 : 1)} ms` : `${(value / 1000).toFixed(2)} s`
-}
-
 function formatNumber(value: number | undefined) {
-  if (value === undefined)
-    return '—'
-  return new Intl.NumberFormat().format(value)
+  return formatOperationsNumber(value, { fallback: '—' })
 }
 
 function formatCompactTokens(value: number) {

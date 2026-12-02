@@ -1511,15 +1511,6 @@ export class PostgresRepository implements Repository {
     return this.appendItemWith(this.db, value)
   }
 
-  async updateItem(itemId: string, status: TimelineItem["status"], content: Record<string, unknown>) {
-    return this.db.transaction(async (tx) => {
-      const existing = (await tx.select({ runId: items.runId }).from(items).where(eq(items.id, itemId)))[0]
-      if (!existing) throw new Error("ai.item_not_found")
-      await this.lockAndVerifyRunningRunVersion(tx, existing.runId)
-      return this.updateItemWith(tx, itemId, status, content)
-    })
-  }
-
   async appendItemWithEvent(
     value: Omit<TimelineItem, "id" | "timelineIndex" | "revision" | "createdAt"> & { id?: string },
     eventType: string,

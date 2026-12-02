@@ -1,3 +1,4 @@
+import { MemoryToolCallStore } from "./tool-doubles.js"
 import type {
   Conversation,
   ConversationApprovalMode,
@@ -36,7 +37,6 @@ import type { OfficialModelUsage } from "../../src/provider/provider.js"
 import { createTurnRequestHash } from "../../src/persistence/create-turn-hash.js"
 import { activeRunningRunVersionFence } from "../../src/persistence/run-fence.js"
 import { runtimeSettingsSnapshot } from "../../src/runtime-settings.js"
-import { MemoryToolCallStore } from "../../src/tools/orchestrator.js"
 
 type StoredRun = Run & { ownerUserId: string }
 
@@ -822,13 +822,6 @@ export class TestRepository implements Repository {
         this.conversations.set(conversation.id, { ...conversation, updatedAt: item.createdAt })
     }
     return item
-  }
-
-  async updateItem(itemId: string, status: TimelineItem["status"], content: Record<string, unknown>) {
-    const item = this.items.find(candidate => candidate.id === itemId)
-    if (!item) throw new Error("ai.item_not_found")
-    this.checkRunningRunVersion(item.runId)
-    return this.updateItemUnchecked(itemId, status, content)
   }
 
   private async updateItemUnchecked(itemId: string, status: TimelineItem["status"], content: Record<string, unknown>) {

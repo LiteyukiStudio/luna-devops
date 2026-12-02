@@ -101,25 +101,6 @@ export const runtimeApi = {
       search.set('type', params.type)
     return request<DeploymentTargetEventPage>(`/projects/${projectId}/applications/${applicationId}/deployment-targets/${targetId}/events?${search.toString()}`, { signal })
   },
-  getDeploymentTargetRuntimeLogs: (projectId: string, applicationId: string, targetId: string, params: { pod?: string, container?: string, releaseId?: string, tailLines?: number, previous?: boolean, timestamps?: boolean, preferAbnormal?: boolean } = {}, signal?: AbortSignal) => {
-    const search = new URLSearchParams()
-    if (params.pod)
-      search.set('pod', params.pod)
-    if (params.container)
-      search.set('container', params.container)
-    if (params.releaseId)
-      search.set('releaseId', params.releaseId)
-    if (params.tailLines)
-      search.set('tailLines', String(params.tailLines))
-    if (params.previous)
-      search.set('previous', 'true')
-    if (params.timestamps)
-      search.set('timestamps', 'true')
-    if (params.preferAbnormal !== undefined)
-      search.set('preferAbnormal', params.preferAbnormal ? 'true' : 'false')
-    const query = search.toString()
-    return request<ReleaseRuntimeLog>(`/projects/${projectId}/applications/${applicationId}/deployment-targets/${targetId}/runtime-logs${query ? `?${query}` : ''}`, { signal })
-  },
   getReleaseRuntimeLogs: (projectId: string, releaseId: string, params: { pod?: string, container?: string, tailLines?: number, previous?: boolean, timestamps?: boolean, preferAbnormal?: boolean } = {}, signal?: AbortSignal) => {
     const search = new URLSearchParams()
     if (params.pod)

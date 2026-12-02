@@ -1,3 +1,4 @@
+import { DeterministicLunaApiClient } from "./support/tool-doubles.js"
 import { createHmac } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import { BffHmacRequestVerifier, DevelopmentRequestVerifier } from "../src/auth.js"
@@ -7,7 +8,6 @@ import type { ModelCapabilities, ModelEvent, ModelProvider, ModelRequest, ModelR
 import { UsageRecordingModelProvider } from "../src/provider/usage-recorder.js"
 import { ToolCatalog } from "../src/tools/catalog.js"
 import { ToolCatalogRegistry } from "../src/tools/catalog-registry.js"
-import { DeterministicLunaApiClient } from "../src/tools/luna-api-client.js"
 import { testRemoteConfigSource, testRemoteProviderConfig } from "./support/remote-config.js"
 import { buildTestServer } from "./support/server.js"
 import { TestRepository } from "./support/test-repository.js"

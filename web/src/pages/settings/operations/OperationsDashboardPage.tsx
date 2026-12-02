@@ -30,6 +30,7 @@ import { AgentToolDetailSheet } from '@/pages/settings/operations/tools/agent-to
 import { AgentTurnDetailSheet } from '@/pages/settings/operations/turns/agent-turn-detail-sheet'
 import { agentObservabilityRanges, readAgentObservabilityRange, writeAgentObservabilityRange } from './agent-observability-range-preference'
 import { AgentTokenUsageInline, AgentTokenUsageStrip } from './agent-token-usage'
+import { formatOperationsNumber, runStatusTone, successRateTone } from './formatters'
 
 const OPERATIONS_DASHBOARD_URL_KEY = 'site.operationsDashboardUrl'
 
@@ -496,7 +497,7 @@ function resolveIframeUrl(rawUrl: string) {
 }
 
 function formatNumber(value: number | undefined) {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value ?? 0)
+  return formatOperationsNumber(value, { maximumFractionDigits: 2 })
 }
 
 function formatSeconds(value: number) {
@@ -509,22 +510,4 @@ function formatSeconds(value: number) {
 
 function formatDuration(value: number) {
   return value < 1000 ? `${value} ms` : `${(value / 1000).toFixed(2)} s`
-}
-
-function runStatusTone(status: string): 'success' | 'danger' | 'warning' | 'neutral' {
-  if (status === 'completed')
-    return 'success'
-  if (status === 'failed' || status === 'canceled' || status === 'expired')
-    return 'danger'
-  if (status.startsWith('waiting_'))
-    return 'warning'
-  return 'neutral'
-}
-
-function successRateTone(value: number): 'success' | 'danger' | 'warning' {
-  if (value >= 95)
-    return 'success'
-  if (value >= 85)
-    return 'warning'
-  return 'danger'
 }

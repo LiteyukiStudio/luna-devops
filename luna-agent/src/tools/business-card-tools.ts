@@ -1,5 +1,6 @@
-import { z } from "zod"
+import type { z } from "zod"
 import type { ModelToolDefinition } from "../provider/provider.js"
+import { zodInputJsonSchema } from "./schema.js"
 import {
   createInteractionCardsInput,
   normalizePresentCardInput,
@@ -63,7 +64,5 @@ export function compileBusinessCardToolInput(
 }
 
 function modelTool<T extends z.ZodType>(operationId: BusinessCardToolOperationId, descriptionText: string, input: T): ModelToolDefinition {
-  const schema = z.toJSONSchema(input, { io: "input" }) as Record<string, unknown>
-  delete schema.$schema
-  return { operationId, description: descriptionText, inputSchema: { ...schema, type: "object" } }
+  return { operationId, description: descriptionText, inputSchema: { ...zodInputJsonSchema(input), type: "object" } }
 }

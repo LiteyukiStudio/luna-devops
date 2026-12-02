@@ -1,9 +1,9 @@
+import { DeterministicLunaApiClient, MemoryToolCallStore } from "./support/tool-doubles.js"
 import { describe, expect, it } from "vitest"
 import { TestRepository } from "./support/test-repository.js"
 import { ToolCatalog } from "../src/tools/catalog.js"
 import { ToolCatalogRegistry } from "../src/tools/catalog-registry.js"
-import { DeterministicLunaApiClient } from "../src/tools/luna-api-client.js"
-import { MemoryToolCallStore, ToolOrchestrator } from "../src/tools/orchestrator.js"
+import { ToolOrchestrator } from "../src/tools/orchestrator.js"
 
 describe("Run tool selection and catalog snapshots", () => {
   it("uses deterministic LRU ordering with a hard cap", async () => {

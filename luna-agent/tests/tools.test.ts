@@ -1,7 +1,8 @@
+import { DeterministicLunaApiClient, MemoryToolCallStore } from "./support/tool-doubles.js"
 import { describe, expect, it } from "vitest"
 import { ToolCatalog } from "../src/tools/catalog.js"
-import { DeterministicLunaApiClient, UnknownToolOutcomeError } from "../src/tools/luna-api-client.js"
-import { MemoryToolCallStore, ToolOrchestrator } from "../src/tools/orchestrator.js"
+import { UnknownToolOutcomeError } from "../src/tools/luna-api-client.js"
+import { ToolOrchestrator } from "../src/tools/orchestrator.js"
 import { testToolOperation } from "./support/tool-catalog.js"
 
 const catalog = ToolCatalog.load([

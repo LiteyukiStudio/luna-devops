@@ -1,13 +1,12 @@
 import { z } from "zod"
 import type { AIModelSnapshot, ActorContext } from "./domain.js"
-import { genAIToolCallObject, genAIToolSpanAttributes } from "./genai-semconv.js"
 import { createId } from "./id.js"
 import type { DocsKnowledge, DocsLocale } from "./knowledge/docs-knowledge.js"
 import type { Repository } from "./persistence/repository.js"
 import type { RemoteConfigSource } from "./provider/config-client.js"
 import type { ModelMessage, ModelProvider, ModelToolDefinition, OfficialModelUsage } from "./provider/provider.js"
 import { redact, redactSensitivePaths } from "./redaction.js"
-import { agentMetrics, errorDiagnostic, internalSpanOptions, recordAIContent, stableErrorCode, telemetryLog, withSpan } from "./telemetry.js"
+import { agentMetrics, errorDiagnostic, internalSpanOptions, stableErrorCode, telemetryLog, withSpan, withToolExecutionSpan } from "./telemetry.js"
 import { ToolArgumentsInvalidError, validateToolArguments } from "./tools/argument-validator.js"
 import type { ToolCatalog, ToolOperation } from "./tools/catalog.js"
 import type { ToolCatalogRegistry } from "./tools/catalog-registry.js"
@@ -250,9 +249,9 @@ export class HeadlessInferenceRunner {
             hasDocs: Boolean(this.deps.docsKnowledge),
           })
 
-          const response = await this.deps.provider.complete({
+          const callComplete = (tools: typeof activeTools) => this.deps.provider.complete({
             messages,
-            tools: activeTools,
+            tools,
             toolChoice: "auto",
             maxOutputTokens: Math.min(maxHeadlessOutputTokens, selectedModel.maxOutputTokens),
             ...(signal ? { signal } : {}),
@@ -266,6 +265,46 @@ export class HeadlessInferenceRunner {
             },
             providerConfig: config,
           })
+
+          const buildCompletedResult = (
+            validated: Record<string, unknown>,
+            logExtra: Record<string, string | number | boolean>,
+          ): HeadlessInferenceResult => {
+            telemetryLog("agent.headless_inference.completed", "info", {
+              "operation": "agent.headless_inference",
+              "outcome": "succeeded",
+              "luna.run.id": runId,
+              "luna.headless.task_type": input.taskType,
+              ...logExtra,
+            })
+            return {
+              runId,
+              taskType: input.taskType,
+              modelId: selectedModel.id,
+              modelName: selectedModel.name,
+              output: validated,
+              usage: {
+                inputTokens: aggregatedUsage.inputTokens,
+                outputTokens: aggregatedUsage.outputTokens,
+                totalTokens: aggregatedUsage.totalTokens,
+              },
+            }
+          }
+
+          const tryValidateAndComplete = (raw: unknown): HeadlessInferenceResult | undefined => {
+            try {
+              return buildCompletedResult(validateToolArguments(outputSchema, raw), { "luna.headless.steps": step + 1 })
+            }
+            catch (error) {
+              if (error instanceof ToolArgumentsInvalidError) {
+                lastValidationError = error
+                return undefined
+              }
+              throw error
+            }
+          }
+
+          const response = await callComplete(activeTools)
           accumulateUsage(aggregatedUsage, response.usage.status === "reported" ? response.usage.value : undefined)
 
           const toolCalls = response.toolCalls ?? []
@@ -277,72 +316,16 @@ export class HeadlessInferenceRunner {
               ])
             }
             else {
-              try {
-                const validated = validateToolArguments(outputSchema, submitCall.arguments)
-                telemetryLog("agent.headless_inference.completed", "info", {
-                  "operation": "agent.headless_inference",
-                  "outcome": "succeeded",
-                  "luna.run.id": runId,
-                  "luna.headless.task_type": input.taskType,
-                  "luna.headless.steps": step + 1,
-                })
-                return {
-                  runId,
-                  taskType: input.taskType,
-                  modelId: selectedModel.id,
-                  modelName: selectedModel.name,
-                  output: validated,
-                  usage: {
-                    inputTokens: aggregatedUsage.inputTokens,
-                    outputTokens: aggregatedUsage.outputTokens,
-                    totalTokens: aggregatedUsage.totalTokens,
-                  },
-                }
-              }
-              catch (error) {
-                if (error instanceof ToolArgumentsInvalidError) {
-                  lastValidationError = error
-                }
-                else {
-                  throw error
-                }
-              }
+              const completed = tryValidateAndComplete(submitCall.arguments)
+              if (completed) return completed
             }
           }
 
           if (!submitCall && toolCalls.length === 0) {
             const parsedText = tryParseJsonObject(response.text)
             if (parsedText !== undefined) {
-              try {
-                const validated = validateToolArguments(outputSchema, parsedText)
-                telemetryLog("agent.headless_inference.completed", "info", {
-                  "operation": "agent.headless_inference",
-                  "outcome": "succeeded",
-                  "luna.run.id": runId,
-                  "luna.headless.task_type": input.taskType,
-                  "luna.headless.steps": step + 1,
-                })
-                return {
-                  runId,
-                  taskType: input.taskType,
-                  modelId: selectedModel.id,
-                  modelName: selectedModel.name,
-                  output: validated,
-                  usage: {
-                    inputTokens: aggregatedUsage.inputTokens,
-                    outputTokens: aggregatedUsage.outputTokens,
-                    totalTokens: aggregatedUsage.totalTokens,
-                  },
-                }
-              }
-              catch (error) {
-                if (error instanceof ToolArgumentsInvalidError) {
-                  lastValidationError = error
-                }
-                else {
-                  throw error
-                }
-              }
+              const completed = tryValidateAndComplete(parsedText)
+              if (completed) return completed
             }
             candidateOutput = response.text
             break
@@ -505,7 +488,7 @@ export class HeadlessInferenceRunner {
     })
   }
 
-  private async executeHeadlessToolCall(input: {
+  private executeHeadlessToolCall(input: {
     runId: string
     actorUserId: string
     projectId: string | undefined
@@ -518,8 +501,6 @@ export class HeadlessInferenceRunner {
     argumentError: string | undefined
     signal: AbortSignal | undefined
   }): Promise<unknown> {
-    const startedAt = performance.now()
-    let outcome = "succeeded"
     const catalogOp = input.catalog?.getDetails([input.operationId]).items[0]
     const isBuiltInHeadlessTool = input.operationId === "search_tools"
       || input.operationId === "get_tool_details"
@@ -532,47 +513,19 @@ export class HeadlessInferenceRunner {
       ? redactSensitivePaths(input.rawArguments, sensitivePaths)
       : input.rawArguments
 
-    try {
-      return await withSpan(`execute_tool ${telemetryToolName}`, internalSpanOptions({
-        ...genAIToolSpanAttributes({ name: telemetryToolName, callId: input.callId }),
-        "luna.run.id": input.runId,
-      }), async (span) => {
-        recordAIContent(span, "luna.gen_ai.tool.content.input", "gen_ai.tool.call.arguments", genAIToolCallObject(safeArgsForTrace), {
-          "gen_ai.tool.name": telemetryToolName,
-        })
-        let result: unknown
-        try {
-          result = await this.executeHeadlessToolCallInner(input)
-        }
-        catch (error) {
-          outcome = stableErrorCode(error)
-          recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", {
-            error: {
-              type: error instanceof Error ? error.name : "UnknownError",
-              code: outcome,
-            },
-          }, {
-            "gen_ai.tool.name": telemetryToolName,
-          })
-          throw error
-        }
-        if (result && typeof result === "object" && "error" in result && typeof (result as { error?: unknown }).error === "string") {
-          outcome = (result as { error: string }).error
-        }
-        const safeResultForTrace = sensitivePaths.length > 0
-          ? redactSensitivePaths(result, sensitivePaths)
-          : result
-        recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", genAIToolCallObject(safeResultForTrace), {
-          "gen_ai.tool.name": telemetryToolName,
-        })
-        return result
-      })
-    }
-    finally {
-      const attributes = { tool: telemetryToolName, outcome }
-      agentMetrics.toolCalls.add(1, attributes)
-      agentMetrics.toolDuration.record((performance.now() - startedAt) / 1000, attributes)
-    }
+    return withToolExecutionSpan({
+      toolName: telemetryToolName,
+      runId: input.runId,
+      callId: input.callId,
+      traceInput: safeArgsForTrace,
+      outcomeFromResult: result =>
+        result && typeof result === "object" && "error" in result && typeof (result as { error?: unknown }).error === "string"
+          ? (result as { error: string }).error
+          : undefined,
+      transformOutputForTrace: result =>
+        sensitivePaths.length > 0 ? redactSensitivePaths(result, sensitivePaths) : result,
+      operation: () => this.executeHeadlessToolCallInner(input),
+    })
   }
 
   private async executeHeadlessToolCallInner(input: {

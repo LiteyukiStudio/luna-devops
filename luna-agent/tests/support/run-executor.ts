@@ -1,3 +1,4 @@
+import { DeterministicLunaApiClient, MemoryToolCallStore } from "./tool-doubles.js"
 import { RunExecutor, type RunExecutorDependencies } from "../../src/executor/index.js"
 import type { ModelRuntime } from "../../src/model-runtime.js"
 import type { Repository } from "../../src/persistence/repository.js"
@@ -5,8 +6,7 @@ import { InMemoryRunStreamBus } from "../../src/run-stream-bus.js"
 import { defaultRuntimeSettings } from "../../src/runtime-settings.js"
 import { ToolCatalogRegistry } from "../../src/tools/catalog-registry.js"
 import type { ToolCatalog } from "../../src/tools/catalog.js"
-import { DeterministicLunaApiClient } from "../../src/tools/luna-api-client.js"
-import { MemoryToolCallStore, ToolOrchestrator } from "../../src/tools/orchestrator.js"
+import { ToolOrchestrator } from "../../src/tools/orchestrator.js"
 import { testRemoteConfigSource, testRemoteProviderConfig } from "./remote-config.js"
 
 type TestExecutorDependencies = Partial<Omit<RunExecutorDependencies, "repository" | "modelRuntime">> & {

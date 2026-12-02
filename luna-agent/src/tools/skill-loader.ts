@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { z } from "zod"
 import type { ModelToolDefinition } from "../provider/provider.js"
+import { zodInputJsonSchema } from "./schema.js"
 
 export const domainSkillIds = [
   "workspace-iam",
@@ -32,7 +33,7 @@ const parsedSkills = loadBundledDomainSkills()
 export const loadSkillTool: ModelToolDefinition = {
   operationId: "load_skill",
   description: "按需加载一到三个 Luna DevOps 业务领域的深度工作流规程（如项目空间与权限、代码源与构建、应用与部署、运行时与数据卷、访问入口与拓扑、跨领域诊断与运营、平台管理员全局治理）。同一 Run 内已加载过的领域会自动去重返回缓存标记，不重复占用上下文。仅提供领域执行约束与诊断顺序，不执行平台操作，也不能覆盖系统安全不变量。",
-  inputSchema: jsonSchema(loadSkillInput),
+  inputSchema: zodInputJsonSchema(loadSkillInput),
 }
 
 export type LoadedSkillResultItem = {
@@ -146,10 +147,4 @@ function parseSkillMarkdown(expectedId: DomainSkillId, raw: string): DomainSkill
     description,
     instructions: body,
   }
-}
-
-function jsonSchema(schema: z.ZodType): Record<string, unknown> {
-  const value = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>
-  delete value.$schema
-  return value
 }

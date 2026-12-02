@@ -54,133 +54,95 @@ export class HttpLunaApiToolClient implements LunaApiToolClient {
     private readonly retryCount: number | (() => number) = 5,
   ) {}
 
-  async preview(request: ToolPreviewRequest): Promise<ToolExecutionResult> {
-    const startedAt = performance.now()
-    return withSpan("luna_api.tool.preview", clientSpanOptions({
-      "server.address": new URL(this.baseUrl).hostname,
-      "luna.run.id": request.runId,
-      "luna.tool.name": request.operation.operationId,
-      "luna.tool_call.id": request.toolCallId,
-    }), async (span) => {
-      const url = new URL("/internal/v1/ai/tools/preview", this.baseUrl)
-      const init: RequestInit = {
-        method: "POST",
-        headers: {
-          "authorization": `Bearer ${this.serviceToken}`,
-          "x-luna-ai-run-id": request.runId,
-          "x-luna-ai-tool-call-id": request.toolCallId,
-          "content-type": "application/json",
-        },
-        ...(request.signal ? { signal: request.signal } : {}),
-        body: JSON.stringify({
-          toolName: request.operation.operationId,
-          arguments: request.arguments,
-        }),
-      }
-      let response: Response
-      try {
-        response = await this.fetchWithRetry(url, init, "tool_preview", request.signal, true)
-      }
-      catch (error) {
-        if (request.signal?.aborted) throw error
-        throw new UnknownToolOutcomeError(error)
-      }
-      const requestId = response.headers.get("x-request-id")
-      span.setAttribute("http.response.status_code", response.status)
-      let body: unknown
-      try {
-        body = await responseJSON(response)
-      }
-      catch (error) {
-        agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_preview", outcome: "invalid_response" })
-        throw new UnknownToolOutcomeError(error)
-      }
-      agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_preview", outcome: response.ok ? "success" : String(response.status) })
-      span.setAttribute("luna.external.duration_ms", performance.now() - startedAt)
-      return { status: response.status, body, ...(requestId ? { requestId } : {}) }
+  preview(request: ToolPreviewRequest): Promise<ToolExecutionResult> {
+    return this.postInternalTool({
+      spanName: "luna_api.tool.preview",
+      metricOperation: "tool_preview",
+      path: "/internal/v1/ai/tools/preview",
+      runId: request.runId,
+      toolCallId: request.toolCallId,
+      operationId: request.operation.operationId,
+      payload: { toolName: request.operation.operationId, arguments: request.arguments },
+      retryable: true,
+      ...(request.signal ? { signal: request.signal } : {}),
     })
   }
 
-  async execute(request: ToolExecutionRequest): Promise<ToolExecutionResult> {
-    const startedAt = performance.now()
-    return withSpan("luna_api.tool.execute", clientSpanOptions({
-      "server.address": new URL(this.baseUrl).hostname,
-      "luna.run.id": request.runId,
-      "luna.tool.name": request.operation.operationId,
-      "luna.tool_call.id": request.toolCallId,
-    }), async (span) => {
-      const url = new URL("/internal/v1/ai/tools/execute", this.baseUrl)
-      const init: RequestInit = {
-        method: "POST",
-        headers: {
-          "authorization": `Bearer ${this.serviceToken}`,
-          "x-luna-ai-run-id": request.runId,
-          "x-luna-ai-tool-call-id": request.toolCallId,
-          "idempotency-key": request.idempotencyKey,
-          ...(request.previewLock ? { "x-luna-ai-preview-lock": request.previewLock } : {}),
-          "content-type": "application/json",
-        },
-        ...(request.signal ? { signal: request.signal } : {}),
-        body: JSON.stringify({
-          toolName: request.operation.operationId,
-          arguments: request.arguments,
-        }),
-      }
-      let response: Response
-      try {
-        response = await this.fetchWithRetry(url, init, "tool_execute", request.signal, request.operation.idempotent)
-      }
-      catch (error) {
-        if (request.signal?.aborted) throw error
-        throw new UnknownToolOutcomeError(error)
-      }
-      const requestId = response.headers.get("x-request-id")
-      span.setAttribute("http.response.status_code", response.status)
-      let body: unknown
-      try {
-        body = await responseJSON(response)
-      }
-      catch (error) {
-        agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_execute", outcome: "invalid_response" })
-        throw new UnknownToolOutcomeError(error)
-      }
-      agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_execute", outcome: response.ok ? "success" : String(response.status) })
-      span.setAttribute("luna.external.duration_ms", performance.now() - startedAt)
-      return { status: response.status, body, ...(requestId ? { requestId } : {}) }
+  execute(request: ToolExecutionRequest): Promise<ToolExecutionResult> {
+    return this.postInternalTool({
+      spanName: "luna_api.tool.execute",
+      metricOperation: "tool_execute",
+      path: "/internal/v1/ai/tools/execute",
+      runId: request.runId,
+      toolCallId: request.toolCallId,
+      operationId: request.operation.operationId,
+      extraHeaders: {
+        "idempotency-key": request.idempotencyKey,
+        ...(request.previewLock ? { "x-luna-ai-preview-lock": request.previewLock } : {}),
+      },
+      payload: { toolName: request.operation.operationId, arguments: request.arguments },
+      retryable: request.operation.idempotent,
+      ...(request.signal ? { signal: request.signal } : {}),
     })
   }
 
-  async executeHeadlessL0(request: HeadlessL0ToolExecutionRequest): Promise<ToolExecutionResult> {
+  executeHeadlessL0(request: HeadlessL0ToolExecutionRequest): Promise<ToolExecutionResult> {
+    return this.postInternalTool({
+      spanName: "luna_api.tool.execute_headless_l0",
+      metricOperation: "tool_execute_headless_l0",
+      path: "/internal/v1/ai/tools/execute-headless",
+      runId: request.runId,
+      toolCallId: request.toolCallId,
+      operationId: request.operation.operationId,
+      payload: {
+        actorUserId: request.actorUserId,
+        ...(request.projectId ? { projectId: request.projectId } : {}),
+        toolName: request.operation.operationId,
+        arguments: request.arguments,
+      },
+      retryable: true,
+      ...(request.signal ? { signal: request.signal } : {}),
+    })
+  }
+
+  private async postInternalTool(input: {
+    spanName: string
+    metricOperation: string
+    path: string
+    runId: string
+    toolCallId: string
+    operationId: string
+    extraHeaders?: Record<string, string>
+    payload: Record<string, unknown>
+    retryable: boolean
+    signal?: AbortSignal
+  }): Promise<ToolExecutionResult> {
     const startedAt = performance.now()
-    return withSpan("luna_api.tool.execute_headless_l0", clientSpanOptions({
+    return withSpan(input.spanName, clientSpanOptions({
       "server.address": new URL(this.baseUrl).hostname,
-      "luna.run.id": request.runId,
-      "luna.tool.name": request.operation.operationId,
-      "luna.tool_call.id": request.toolCallId,
+      "luna.run.id": input.runId,
+      "luna.tool.name": input.operationId,
+      "luna.tool_call.id": input.toolCallId,
     }), async (span) => {
-      const url = new URL("/internal/v1/ai/tools/execute-headless", this.baseUrl)
+      const url = new URL(input.path, this.baseUrl)
       const init: RequestInit = {
         method: "POST",
         headers: {
           "authorization": `Bearer ${this.serviceToken}`,
-          "x-luna-ai-run-id": request.runId,
-          "x-luna-ai-tool-call-id": request.toolCallId,
+          "x-luna-ai-run-id": input.runId,
+          "x-luna-ai-tool-call-id": input.toolCallId,
+          ...input.extraHeaders,
           "content-type": "application/json",
         },
-        ...(request.signal ? { signal: request.signal } : {}),
-        body: JSON.stringify({
-          actorUserId: request.actorUserId,
-          ...(request.projectId ? { projectId: request.projectId } : {}),
-          toolName: request.operation.operationId,
-          arguments: request.arguments,
-        }),
+        ...(input.signal ? { signal: input.signal } : {}),
+        body: JSON.stringify(input.payload),
       }
       let response: Response
       try {
-        response = await this.fetchWithRetry(url, init, "tool_execute_headless_l0", request.signal, true)
+        response = await this.fetchWithRetry(url, init, input.metricOperation, input.signal, input.retryable)
       }
       catch (error) {
-        if (request.signal?.aborted) throw error
+        if (input.signal?.aborted) throw error
         throw new UnknownToolOutcomeError(error)
       }
       const requestId = response.headers.get("x-request-id")
@@ -190,10 +152,10 @@ export class HttpLunaApiToolClient implements LunaApiToolClient {
         body = await responseJSON(response)
       }
       catch (error) {
-        agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_execute_headless_l0", outcome: "invalid_response" })
+        agentMetrics.externalRequests.add(1, { target: "luna_api", operation: input.metricOperation, outcome: "invalid_response" })
         throw new UnknownToolOutcomeError(error)
       }
-      agentMetrics.externalRequests.add(1, { target: "luna_api", operation: "tool_execute_headless_l0", outcome: response.ok ? "success" : String(response.status) })
+      agentMetrics.externalRequests.add(1, { target: "luna_api", operation: input.metricOperation, outcome: response.ok ? "success" : String(response.status) })
       span.setAttribute("luna.external.duration_ms", performance.now() - startedAt)
       return { status: response.status, body, ...(requestId ? { requestId } : {}) }
     })
@@ -253,44 +215,5 @@ async function responseJSON(response: Response): Promise<unknown> {
   catch {
     if (response.ok) throw new Error("ai.tool_response_invalid_json")
     return undefined
-  }
-}
-
-export class DeterministicLunaApiClient implements LunaApiToolClient {
-  readonly calls: ToolExecutionRequest[] = []
-  readonly previews: ToolPreviewRequest[] = []
-  readonly headlessCalls: HeadlessL0ToolExecutionRequest[] = []
-  constructor(
-    private readonly handler: (request: ToolExecutionRequest) => ToolExecutionResult | Promise<ToolExecutionResult>,
-    private readonly previewHandler?: (request: ToolPreviewRequest) => ToolExecutionResult | Promise<ToolExecutionResult>,
-  ) {}
-
-  async preview(request: ToolPreviewRequest): Promise<ToolExecutionResult> {
-    this.previews.push(request)
-    if (this.previewHandler) return this.previewHandler(request)
-    return {
-      status: 200,
-      body: {
-        approvalPreview: { summary: `Preview ${request.operation.operationId}` },
-        previewLock: `ailock_test_${request.toolCallId}`,
-      },
-    }
-  }
-
-  async execute(request: ToolExecutionRequest): Promise<ToolExecutionResult> {
-    this.calls.push(request)
-    return this.handler(request)
-  }
-
-  async executeHeadlessL0(request: HeadlessL0ToolExecutionRequest): Promise<ToolExecutionResult> {
-    this.headlessCalls.push(request)
-    return this.handler({
-      runId: request.runId,
-      toolCallId: request.toolCallId,
-      idempotencyKey: `headless:${request.toolCallId}`,
-      operation: request.operation,
-      arguments: request.arguments,
-      ...(request.signal ? { signal: request.signal } : {}),
-    })
   }
 }

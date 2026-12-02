@@ -1,3 +1,4 @@
+import { DeterministicLunaApiClient } from "./support/tool-doubles.js"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { CreatedTurn, RunExecutionSnapshot } from "../src/domain.js"
 import { PayloadCipher } from "../src/payload-cipher.js"
@@ -6,7 +7,6 @@ import { RunCheckpointConflictError, RunStateConflictError } from "../src/persis
 import { withRunningRunVersionFence } from "../src/persistence/run-fence.js"
 import { defaultRuntimeSettings } from "../src/runtime-settings.js"
 import { ToolCatalog } from "../src/tools/catalog.js"
-import { DeterministicLunaApiClient } from "../src/tools/luna-api-client.js"
 import { PostgresToolCallStore } from "../src/tools/postgres-store.js"
 import { ToolOrchestrator } from "../src/tools/orchestrator.js"
 import { testToolOperation } from "./support/tool-catalog.js"

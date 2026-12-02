@@ -1,4 +1,4 @@
-import type { AppTemplate, AppTemplateInstallPayload, AppTemplateInstallResponse, AppTemplateSummary, BillingDeploymentSpend, BillingLedgerEntry, BillingListParams, BillingPeriodParams, BillingRateRule, BillingRateRulePayload, BillingSpendTimeseries, BillingSpendTimeseriesParams, BillingSummary, BillingUsageRecord, BillingWalletTransactionPayload, GatewayTrafficStatus, InboxActionRequest, NetworkServiceShare, NetworkServiceShareDirection, NetworkServiceSharePayload, PaginatedResponse, PaginationParams, PlatformAppTemplate, PlatformAppTemplateBundle, PlatformAppTemplateImportPayload, PlatformAppTemplateWritePayload, Project, ProjectAIAutomationConfig, ProjectAIDiagnosisListParams, ProjectAIDiagnosisRecord, ProjectListParams, ProjectMember, ProjectMemberCandidate, ProjectNetworkPolicy, ProjectNetworkPolicyPayload, ProjectOverview, ProjectPin, ResultVisibility, SystemComponentInstallPayload, SystemComponentInstallResponse, UpdateProjectAIAutomationConfigInput } from '../types'
+import type { AppTemplate, AppTemplateInstallPayload, AppTemplateInstallResponse, AppTemplateSummary, BillingDeploymentSpend, BillingLedgerEntry, BillingListParams, BillingPeriodParams, BillingRateRule, BillingRateRulePayload, BillingSpendTimeseries, BillingSpendTimeseriesParams, BillingSummary, BillingWalletTransactionPayload, GatewayTrafficStatus, InboxActionRequest, NetworkServiceShare, NetworkServiceShareDirection, NetworkServiceSharePayload, PaginatedResponse, PaginationParams, PlatformAppTemplate, PlatformAppTemplateBundle, PlatformAppTemplateImportPayload, PlatformAppTemplateWritePayload, Project, ProjectAIAutomationConfig, ProjectAIDiagnosisListParams, ProjectAIDiagnosisRecord, ProjectListParams, ProjectMember, ProjectMemberCandidate, ProjectNetworkPolicy, ProjectNetworkPolicyPayload, ProjectOverview, ProjectPin, ResultVisibility, SystemComponentInstallPayload, SystemComponentInstallResponse, UpdateProjectAIAutomationConfigInput } from '../types'
 import { billingQuery, billingSpendTimeseriesQuery, billingSummaryQuery, paginationQuery, request } from '../core'
 import { selectionItems, selectionPageParams } from '../selection-page'
 
@@ -50,8 +50,6 @@ export const projectsApi = {
     request<PaginatedResponse<BillingDeploymentSpend>>(`/billing/deployment-spend?${billingQuery(params)}`),
   listBillingLedgerEntries: (params: BillingListParams) =>
     request<PaginatedResponse<BillingLedgerEntry>>(`/billing/ledger?${billingQuery(params)}`),
-  listBillingUsageRecords: (params: BillingListParams) =>
-    request<PaginatedResponse<BillingUsageRecord>>(`/billing/usage-records?${billingQuery(params)}`),
   listBillingRateRules: () => request<BillingRateRule[]>('/billing/rate-rules'),
   updateBillingRateRules: (rules: BillingRateRulePayload[]) =>
     request<BillingRateRule[]>('/billing/rate-rules', { method: 'PUT', body: JSON.stringify({ rules }) }),

@@ -1,6 +1,5 @@
 import type { AgentObservabilityTraceSpan } from '@/api'
 
-export type AgentTurnTimelineFilter = 'all' | 'model' | 'tool' | 'error'
 export type AgentTurnTimelineKind = 'turn' | 'agent' | 'model' | 'tool' | 'storage' | 'external' | 'other'
 
 export function isCanonicalAgentToolSpan(span: AgentObservabilityTraceSpan) {
@@ -36,25 +35,6 @@ export function agentTurnTimelineKind(span: AgentObservabilityTraceSpan): AgentT
   if (span.kind === 'client' || span.kind === 'server' || span.name.startsWith('luna_api.'))
     return 'external'
   return 'other'
-}
-
-export function filterAgentTurnTimelineSpans(spans: AgentObservabilityTraceSpan[], filter: AgentTurnTimelineFilter, showExternalServices = false) {
-  return [...spans]
-    .sort((left, right) => left.startOffsetMs - right.startOffsetMs || left.durationMs - right.durationMs)
-    .filter((span) => {
-      if (isAgentToolTransportSpan(span))
-        return false
-      const kind = agentTurnTimelineKind(span)
-      if (!showExternalServices && !['turn', 'agent', 'model', 'tool'].includes(kind))
-        return false
-      if (filter === 'error')
-        return span.status === 'error'
-      if (filter === 'model')
-        return kind === 'model'
-      if (filter === 'tool')
-        return kind === 'tool'
-      return true
-    })
 }
 
 export function filterAgentTraceDisplaySpans(spans: AgentObservabilityTraceSpan[]) {

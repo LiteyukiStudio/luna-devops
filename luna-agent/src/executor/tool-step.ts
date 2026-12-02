@@ -1,8 +1,9 @@
+import type { z } from "zod"
 import { bundledDocsKnowledge, type DocsKnowledge } from "../knowledge/docs-knowledge.js"
 import { listDocsInput, readDocInput, searchDocsInput, type ListDocsInput, type ReadDocInput, type SearchDocsInput } from "../tools/docs-tools.js"
 import type { InteractionCardValidationIssue } from "@luna-devops/ai-interaction-card-contract"
 import type { ClaimedRun, RunCheckpoint, RunPendingToolCall, RunWaitingTaskState } from "../domain.js"
-import { genAIToolCallObject, genAIToolSpanAttributes, redactToolArgumentsForOperation } from "../genai-semconv.js"
+import { redactToolArgumentsForOperation } from "../genai-semconv.js"
 import type { ConversationPromptContext, ModelRuntime } from "../model-runtime.js"
 import type { Repository } from "../persistence/repository.js"
 import type { ModelMessage, ModelToolCall, ModelToolDetailsResult, ModelToolSearchResult } from "../provider/provider.js"
@@ -10,11 +11,9 @@ import { redact } from "../redaction.js"
 import type { RuntimeSettings } from "../runtime-settings.js"
 import {
   agentMetrics,
-  internalSpanOptions,
-  recordAIContent,
   stableErrorCode,
   telemetryLog,
-  withSpan,
+  withToolExecutionSpan,
 } from "../telemetry.js"
 import { businessCardToolInputs, compileBusinessCardToolInput, isBusinessCardToolOperationId } from "../tools/business-card-tools.js"
 import { internalToolOperationIds } from "../tools/internal-operation-ids.js"
@@ -455,42 +454,21 @@ export class ToolStepRunner {
       if (toolCall.operationId === "get_tool_details") {
         toolDetailsCalled = true
         const readCallCount = bumpInternalReadCount("get_tool_details")
-        const parsedInput = getToolDetailsInput.safeParse(toolCall.arguments)
-        if (!parsedInput.success) {
-          const errorCode = "ai.tool_arguments_invalid"
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
+        let alreadyLoaded = false
+        const detailsOutcomeCall = await this.executeValidatedInternalTool({
+          run,
+          toolCall,
+          batchId,
+          schema: getToolDetailsInput,
+          invalidGuidance: withSameOperationSoftWarning(
+            "请提供一到八个精确 operationId 后，在当前 Run 内重试一次 get_tool_details。",
             "get_tool_details",
-            toolCall.arguments,
-            "failed",
-            { issues: parsedInput.error.issues.map((issue: { path: PropertyKey[], code: string }) => ({ path: issue.path, code: issue.code })) },
-            errorCode,
-            toolCall.id,
-            undefined,
-            batchId,
-          )
-          recoverableToolError = true
-          commitCallResult(toolCall, {
-            status: "failed",
-            errorCode,
-            retryable: true,
-            guidance: withSameOperationSoftWarning(
-              "请提供一到八个精确 operationId 后，在当前 Run 内重试一次 get_tool_details。",
-              "get_tool_details",
-              readCallCount,
-            ),
-          })
-          continue
-        }
-        const detailInput = parsedInput.data
-        const requestKey = normalizedDetailRequest(detailInput.operationIds)
-        const cached = state.detailedToolRequests.get(requestKey)
-        const alreadyLoaded = cached !== undefined
-        const detailsStartedAt = performance.now()
-        let detailsResult: Awaited<ReturnType<ModelRuntime["getAvailableToolDetails"]>>
-        try {
-          detailsResult = await this.traceInternalTool("get_tool_details", run.id, detailInput, async () => {
+            readCallCount,
+          ),
+          execute: async (detailInput) => {
+            const requestKey = normalizedDetailRequest(detailInput.operationIds)
+            const cached = state.detailedToolRequests.get(requestKey)
+            alreadyLoaded = cached !== undefined
             const base = cached ?? await this.modelRuntime.getAvailableToolDetails(detailInput.operationIds, run.toolCatalogDigest)
             if (!cached) state.detailedToolRequests.set(requestKey, base)
             const selection = await this.repository.touchRunSelectedOperations(
@@ -507,36 +485,14 @@ export class ToolStepRunner {
               duplicate: alreadyLoaded,
               cacheHit: alreadyLoaded,
             }
-          }, toolCall.id)
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
-            "get_tool_details",
-            detailInput,
-            "succeeded",
-            detailsResult,
-            undefined,
-            toolCall.id,
-            performance.now() - detailsStartedAt,
-            batchId,
-          )
+          },
+        })
+        if (!detailsOutcomeCall.ok) {
+          recoverableToolError = true
+          commitCallResult(toolCall, detailsOutcomeCall.payload)
+          continue
         }
-        catch (error) {
-          const errorCode = stableErrorCode(error)
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
-            "get_tool_details",
-            detailInput,
-            "failed",
-            undefined,
-            errorCode,
-            toolCall.id,
-            performance.now() - detailsStartedAt,
-            batchId,
-          )
-          throw error
-        }
+        const detailsResult = detailsOutcomeCall.result
         const itemCount = detailsResult.items.length
         const detailsOutcome = alreadyLoaded ? "duplicate" : itemCount ? "succeeded" : "empty"
         agentMetrics.toolDetailLoads.add(1, { outcome: detailsOutcome })
@@ -557,46 +513,27 @@ export class ToolStepRunner {
       if (toolCall.operationId === "search_tools") {
         searchToolsCalled = true
         const readCallCount = bumpInternalReadCount("search_tools")
-        const parsedInput = searchToolsInput.safeParse(toolCall.arguments)
-        if (!parsedInput.success) {
-          const errorCode = "ai.tool_arguments_invalid"
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
+        let alreadySearched = false
+        const searchOutcomeCall = await this.executeValidatedInternalTool({
+          run,
+          toolCall,
+          batchId,
+          schema: searchToolsInput,
+          invalidGuidance: withSameOperationSoftWarning(
+            "请修正 query、page 或 pageSize 后，在当前 Run 内重试一次 search_tools。",
             "search_tools",
-            toolCall.arguments,
-            "failed",
-            { issues: parsedInput.error.issues.map(issue => ({ path: issue.path, code: issue.code })) },
-            errorCode,
-            toolCall.id,
-            undefined,
-            batchId,
-          )
-          recoverableToolError = true
-          commitCallResult(toolCall, {
-            status: "failed",
-            errorCode,
-            retryable: true,
-            guidance: withSameOperationSoftWarning(
-              "请修正 query、page 或 pageSize 后，在当前 Run 内重试一次 search_tools。",
-              "search_tools",
-              readCallCount,
-            ),
-          })
-          continue
-        }
-        const searchInput = parsedInput.data
-        const normalizedQuery = `${normalizeToolSearchQuery(searchInput.query)}\u0000${searchInput.page}\u0000${searchInput.pageSize}`
-        const cached = state.searchedToolQueries.get(normalizedQuery)
-        const alreadySearched = cached !== undefined
-        const searchStartedAt = performance.now()
-        let searchResult: Awaited<ReturnType<ModelRuntime["searchAvailableTools"]>>
-        try {
-          searchResult = await this.traceInternalTool("search_tools", run.id, {
+            readCallCount,
+          ),
+          traceInput: searchInput => ({
             queryPresent: searchInput.query.length > 0,
             page: searchInput.page,
             pageSize: searchInput.pageSize,
-          }, async () => {
+          }),
+          captureContent: false,
+          execute: async (searchInput) => {
+            const normalizedQuery = `${normalizeToolSearchQuery(searchInput.query)}\u0000${searchInput.page}\u0000${searchInput.pageSize}`
+            const cached = state.searchedToolQueries.get(normalizedQuery)
+            alreadySearched = cached !== undefined
             const base = cached ?? await this.modelRuntime.searchAvailableTools(
               searchInput,
               executionInput.pageContext,
@@ -621,36 +558,14 @@ export class ToolStepRunner {
             }
             if (!cached) state.searchedToolQueries.set(normalizedQuery, { ...value, duplicate: false, cacheHit: false })
             return value
-          }, toolCall.id, false)
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
-            "search_tools",
-            searchInput,
-            "succeeded",
-            searchResult,
-            undefined,
-            toolCall.id,
-            performance.now() - searchStartedAt,
-            batchId,
-          )
+          },
+        })
+        if (!searchOutcomeCall.ok) {
+          recoverableToolError = true
+          commitCallResult(toolCall, searchOutcomeCall.payload)
+          continue
         }
-        catch (error) {
-          const errorCode = stableErrorCode(error)
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
-            "search_tools",
-            searchInput,
-            "failed",
-            undefined,
-            errorCode,
-            toolCall.id,
-            performance.now() - searchStartedAt,
-            batchId,
-          )
-          throw error
-        }
+        const searchResult = searchOutcomeCall.result
         const searchOutcome = alreadySearched ? "duplicate" : searchResult.items.length ? "succeeded" : "no_matches"
         agentMetrics.toolSearches.add(1, { outcome: searchOutcome })
         agentMetrics.toolSearchMatches.record(searchResult.items.length, { outcome: searchOutcome })
@@ -672,60 +587,31 @@ export class ToolStepRunner {
       if (toolCall.operationId === "load_skill") {
         skillLoadCalled = true
         const readCallCount = bumpInternalReadCount("load_skill")
-        const parsedSkill = loadSkillInput.safeParse(toolCall.arguments)
-        if (!parsedSkill.success) {
-          const errorCode = "ai.tool_arguments_invalid"
-          const issues = parsedSkill.error.issues.map(issue => ({ path: issue.path, code: issue.code }))
-          await this.internalTools.recordToolCall(
-            run.id,
-            run.turnId,
+        const skillOutcomeCall = await this.executeValidatedInternalTool({
+          run,
+          toolCall,
+          batchId,
+          schema: loadSkillInput,
+          includeIssuesInResult: true,
+          invalidGuidance: withSameOperationSoftWarning(
+            "请传入 1 至 3 个已注册领域 skillIds（workspace-iam、source-registry-build、application-deployment、runtime-volumes、gateway-topology、diagnostics-governance）。",
             "load_skill",
-            toolCall.arguments,
-            "failed",
-            { issues },
-            errorCode,
-            toolCall.id,
-            undefined,
-            batchId,
-          )
+            readCallCount,
+          ),
+          execute: async (skillArgs) => {
+            const loaded = loadDomainSkills(skillArgs.skillIds, state.loadedSkillIds)
+            for (const id of loaded.loadedSkillIds) {
+              state.loadedSkillIds.add(id)
+            }
+            return loaded
+          },
+        })
+        if (!skillOutcomeCall.ok) {
           recoverableToolError = true
-          commitCallResult(toolCall, {
-            status: "failed",
-            errorCode,
-            retryable: true,
-            issues,
-            guidance: withSameOperationSoftWarning(
-              "请传入 1 至 3 个已注册领域 skillIds（workspace-iam、source-registry-build、application-deployment、runtime-volumes、gateway-topology、diagnostics-governance）。",
-              "load_skill",
-              readCallCount,
-            ),
-          })
+          commitCallResult(toolCall, skillOutcomeCall.payload)
           continue
         }
-        const skillArgs = parsedSkill.data
-        const loadStartedAt = performance.now()
-        const skillResult = await this.traceInternalTool(
-          "load_skill",
-          run.id,
-          skillArgs,
-          async () => loadDomainSkills(skillArgs.skillIds, state.loadedSkillIds),
-          toolCall.id,
-        )
-        for (const id of skillResult.loadedSkillIds) {
-          state.loadedSkillIds.add(id)
-        }
-        await this.internalTools.recordToolCall(
-          run.id,
-          run.turnId,
-          "load_skill",
-          skillArgs,
-          "succeeded",
-          skillResult,
-          undefined,
-          toolCall.id,
-          performance.now() - loadStartedAt,
-          batchId,
-        )
+        const skillResult = skillOutcomeCall.result
         commitCallResult(toolCall, {
           status: "succeeded",
           ...skillResult,
@@ -1009,90 +895,103 @@ export class ToolStepRunner {
   /** 公开文档检索与读取：只读、无平台副作用，结果按普通内部工具记录到时间线。 */
   private async runDocsTool(run: ClaimedRun, toolCall: ModelToolCall & { id: string }, batchId?: string): Promise<Record<string, unknown>> {
     const operationId = toolCall.operationId as "search_docs" | "list_docs" | "read_doc"
-    const parsed = operationId === "search_docs"
-      ? searchDocsInput.safeParse(toolCall.arguments)
-      : operationId === "list_docs" ? listDocsInput.safeParse(toolCall.arguments) : readDocInput.safeParse(toolCall.arguments)
+    const schema = operationId === "search_docs"
+      ? searchDocsInput
+      : operationId === "list_docs" ? listDocsInput : readDocInput
+    const outcome = await this.executeValidatedInternalTool<SearchDocsInput | ListDocsInput | ReadDocInput, Record<string, unknown>>({
+      run,
+      toolCall,
+      batchId,
+      schema,
+      includeIssuesInResult: true,
+      invalidGuidance: `请按 issues 修正参数后，在当前 Run 内重试一次 ${operationId}。`,
+      recordResult: result => result.status === "not_found"
+        ? { status: "failed", errorCode: "ai.docs_not_found" }
+        : { status: "succeeded" },
+      execute: async (parsedData) => {
+        const knowledge = this.docsKnowledge ?? bundledDocsKnowledge()
+        if (operationId === "search_docs") {
+          const input = parsedData as SearchDocsInput
+          const items = knowledge.search(input.query, input.locale, input.limit)
+          return items.length
+            ? { status: "succeeded", docsVersion: knowledge.digest, items, guidance: "这些是与问题最相关的文档章节摘要。回答配置语法、变量或限制前，用 read_doc 读取对应章节原文核对；引用时附上文档标题或链接。" }
+            : { status: "no_matches", docsVersion: knowledge.digest, items, guidance: "公开文档中没有匹配章节。可换用更具体的名词检索一次；仍无结果时如实说明文档未覆盖，不要编造。" }
+        }
+        if (operationId === "list_docs") {
+          const input = parsedData as ListDocsInput
+          const listing = knowledge.list(input.locale, input.path, input.depth)
+          return listing
+            ? { status: "succeeded", docsVersion: knowledge.digest, ...listing, guidance: "目录树只包含标题和简短描述。选出相关文档后用 read_doc 读取正文；需要更深一层时把目录的 path 传回 list_docs。" }
+            : { status: "not_found", errorCode: "ai.docs_not_found", guidance: "目录不存在。请从 path 为空的根目录开始逐级浏览，不要猜测路径。" }
+        }
+        const input = parsedData as ReadDocInput
+        const document = knowledge.read(input.docId, input.sectionId)
+        return document
+          ? { status: "succeeded", docsVersion: knowledge.digest, ...document }
+          : { status: "not_found", errorCode: "ai.docs_not_found", guidance: "docId 或 sectionId 不存在。请使用 search_docs 返回的值，不要猜测。" }
+      },
+    })
+    return outcome.ok ? outcome.result : outcome.payload
+  }
+
+  private async executeValidatedInternalTool<TInput, TResult>(options: {
+    run: ClaimedRun
+    toolCall: ModelToolCall & { id: string }
+    batchId?: string | undefined
+    schema: z.ZodType<TInput>
+    invalidGuidance: string | undefined
+    includeIssuesInResult?: boolean
+    traceInput?: (input: TInput) => unknown
+    captureContent?: boolean
+    recordResult?: (result: TResult) => { status: "succeeded" | "failed", errorCode?: string }
+    execute: (input: TInput) => Promise<TResult>
+  }): Promise<{ ok: true, result: TResult } | { ok: false, payload: Record<string, unknown> }> {
+    const { run, toolCall, batchId } = options
+    const parsed = options.schema.safeParse(toolCall.arguments)
     if (!parsed.success) {
       const errorCode = "ai.tool_arguments_invalid"
       const issues = parsed.error.issues.map(issue => ({ path: issue.path, code: issue.code }))
-      await this.internalTools.recordToolCall(run.id, run.turnId, operationId, toolCall.arguments, "failed", { issues }, errorCode, toolCall.id, undefined, batchId)
-      return { status: "failed", errorCode, issues, retryable: true, guidance: `请按 issues 修正参数后，在当前 Run 内重试一次 ${operationId}。` }
+      await this.internalTools.recordToolCall(run.id, run.turnId, toolCall.operationId, toolCall.arguments, "failed", { issues }, errorCode, toolCall.id, undefined, batchId)
+      return {
+        ok: false,
+        payload: {
+          status: "failed",
+          errorCode,
+          ...(options.includeIssuesInResult ? { issues } : {}),
+          retryable: true,
+          guidance: options.invalidGuidance,
+        },
+      }
     }
     const startedAt = performance.now()
-    const knowledge = this.docsKnowledge ?? bundledDocsKnowledge()
-    const result = await this.traceInternalTool(operationId, run.id, parsed.data, async () => {
-      if (operationId === "search_docs") {
-        const input = parsed.data as SearchDocsInput
-        const items = knowledge.search(input.query, input.locale, input.limit)
-        return items.length
-          ? { status: "succeeded", docsVersion: knowledge.digest, items, guidance: "这些是与问题最相关的文档章节摘要。回答配置语法、变量或限制前，用 read_doc 读取对应章节原文核对；引用时附上文档标题或链接。" }
-          : { status: "no_matches", docsVersion: knowledge.digest, items, guidance: "公开文档中没有匹配章节。可换用更具体的名词检索一次；仍无结果时如实说明文档未覆盖，不要编造。" }
-      }
-      if (operationId === "list_docs") {
-        const input = parsed.data as ListDocsInput
-        const listing = knowledge.list(input.locale, input.path, input.depth)
-        return listing
-          ? { status: "succeeded", docsVersion: knowledge.digest, ...listing, guidance: "目录树只包含标题和简短描述。选出相关文档后用 read_doc 读取正文；需要更深一层时把目录的 path 传回 list_docs。" }
-          : { status: "not_found", errorCode: "ai.docs_not_found", guidance: "目录不存在。请从 path 为空的根目录开始逐级浏览，不要猜测路径。" }
-      }
-      const input = parsed.data as ReadDocInput
-      const document = knowledge.read(input.docId, input.sectionId)
-      return document
-        ? { status: "succeeded", docsVersion: knowledge.digest, ...document }
-        : { status: "not_found", errorCode: "ai.docs_not_found", guidance: "docId 或 sectionId 不存在。请使用 search_docs 返回的值，不要猜测。" }
-    }, toolCall.id)
-    const status = result.status === "not_found" ? "failed" : "succeeded"
-    await this.internalTools.recordToolCall(run.id, run.turnId, operationId, parsed.data, status, result, status === "failed" ? "ai.docs_not_found" : undefined, toolCall.id, performance.now() - startedAt, batchId)
-    return result
-  }
-
-  private async traceInternalTool<T>(operationId: string, runId: string, input: unknown, operation: () => Promise<T>, callId?: string, captureContent = true): Promise<T> {
-    const startedAt = performance.now()
-    let outcome = "succeeded"
     try {
-      return await withSpan(`execute_tool ${operationId}`, internalSpanOptions({
-        ...genAIToolSpanAttributes({ name: operationId, ...(callId ? { callId } : {}) }),
-        "luna.run.id": runId,
-      }), async span => {
-        if (captureContent) {
-          recordAIContent(span, "luna.gen_ai.tool.content.input", "gen_ai.tool.call.arguments", genAIToolCallObject(input), {
-            "gen_ai.tool.name": operationId,
-          })
-        }
-        let result: T
-        try {
-          result = await operation()
-        }
-        catch (error) {
-          if (captureContent) {
-            recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", {
-              error: {
-                type: error instanceof Error ? error.name : "UnknownError",
-                code: stableErrorCode(error),
-              },
-            }, {
-              "gen_ai.tool.name": operationId,
-            })
-          }
-          throw error
-        }
-        if (captureContent) {
-          recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", genAIToolCallObject(result), {
-            "gen_ai.tool.name": operationId,
-          })
-        }
-        return result
-      })
+      const result = await this.traceInternalTool(
+        toolCall.operationId,
+        run.id,
+        options.traceInput ? options.traceInput(parsed.data) : parsed.data,
+        () => options.execute(parsed.data),
+        toolCall.id,
+        options.captureContent ?? true,
+      )
+      const recorded = options.recordResult ? options.recordResult(result) : { status: "succeeded" as const }
+      await this.internalTools.recordToolCall(run.id, run.turnId, toolCall.operationId, parsed.data, recorded.status, result, recorded.errorCode, toolCall.id, performance.now() - startedAt, batchId)
+      return { ok: true, result }
     }
     catch (error) {
-      outcome = stableErrorCode(error)
+      await this.internalTools.recordToolCall(run.id, run.turnId, toolCall.operationId, parsed.data, "failed", undefined, stableErrorCode(error), toolCall.id, performance.now() - startedAt, batchId)
       throw error
     }
-    finally {
-      const attributes = { tool: operationId, outcome }
-      agentMetrics.toolCalls.add(1, attributes)
-      agentMetrics.toolDuration.record((performance.now() - startedAt) / 1000, attributes)
-    }
+  }
+
+  private traceInternalTool<T>(operationId: string, runId: string, input: unknown, operation: () => Promise<T>, callId?: string, captureContent = true): Promise<T> {
+    return withToolExecutionSpan({
+      toolName: operationId,
+      runId,
+      ...(callId ? { callId } : {}),
+      traceInput: input,
+      captureContent,
+      operation,
+    })
   }
 }
 

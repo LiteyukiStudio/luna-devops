@@ -16,12 +16,10 @@ import { EmptyState } from '@/components/common/empty-state'
 import { ErrorState } from '@/components/common/error-state'
 import { FormField as Field } from '@/components/common/form-field'
 import { HelpTip } from '@/components/common/help-tip'
-import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
-import { formatSmartDateTime } from '@/components/common/time-format'
+import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TabsContent } from '@/components/ui/tabs'
@@ -36,6 +34,14 @@ import {
   notificationEventLabel,
 } from '@/pages/notifications/notification-models'
 import { NotificationRuleDialog } from '@/pages/notifications/notification-rule-dialog'
+import {
+  buildNotificationPagination,
+  notificationEnabledColumn,
+  notificationLastDeliveryColumn,
+  notificationRuleChannelsColumn,
+  notificationRuleThrottlingColumn,
+} from '@/pages/notifications/notification-shared-columns'
+import { NotificationTestChannelDialog } from '@/pages/notifications/notification-test-channel-dialog'
 
 type ProjectNotificationSubtab = 'rules' | 'channels' | 'deliveries'
 
@@ -331,43 +337,9 @@ export function ProjectNotificationsPanel({
           )
         },
       },
-      {
-        key: 'throttling',
-        header: t('notificationsPage.throttlingSectionTitle'),
-        width: 'normal',
-        render: (item) => {
-          const max = item.maxReminders ?? 3
-          const interval = item.remindIntervalMinutes ?? 60
-          return (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span>
-                {max === 0 || interval === 0
-                  ? t('notificationsPage.throttleOnceSummary')
-                  : t('notificationsPage.throttleRepeatSummary', { max, minutes: interval })}
-              </span>
-              {item.notifyOnRecovery !== false && (
-                <StatusBadge tone="info">{t('notificationsPage.recoveryBadge')}</StatusBadge>
-              )}
-            </div>
-          )
-        },
-      },
-      {
-        key: 'channels',
-        header: t('notificationsPage.channels'),
-        width: 'compact',
-        render: item => decodeStringList(item.channelIdsJson).length,
-      },
-      {
-        key: 'enabled',
-        header: t('common.status'),
-        width: 'status',
-        render: item => (
-          <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>
-            {item.enabled ? t('common.enabled') : t('common.disabled')}
-          </StatusBadge>
-        ),
-      },
+      notificationRuleThrottlingColumn(t),
+      notificationRuleChannelsColumn(t),
+      notificationEnabledColumn(t),
     ]
 
     if (canManage) {
@@ -449,33 +421,8 @@ export function ProjectNotificationsPanel({
           )
         },
       },
-      {
-        key: 'enabled',
-        header: t('common.status'),
-        width: 'status',
-        render: item => (
-          <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>
-            {item.enabled ? t('common.enabled') : t('common.disabled')}
-          </StatusBadge>
-        ),
-      },
-      {
-        key: 'lastDeliveryStatus',
-        header: t('notificationsPage.lastDelivery'),
-        width: 'normal',
-        render: item => item.lastDeliveryStatus
-          ? (
-              <div className="min-w-0">
-                <StatusValueBadge value={item.lastDeliveryStatus} />
-                {item.lastDeliveredAt && (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {formatSmartDateTime(item.lastDeliveredAt, t)}
-                  </p>
-                )}
-              </div>
-            )
-          : '-',
-      },
+      notificationEnabledColumn(t),
+      notificationLastDeliveryColumn(t),
     ]
 
     if (canManage) {
@@ -813,33 +760,17 @@ export function ProjectNotificationsPanel({
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        cancelText={t('common.cancel')}
-        confirmText={t('notificationsPage.sendTest')}
-        confirmVariant="default"
-        content={testTarget?.adapterKind === 'smtp'
-          ? (
-              <Field label={t('notificationsPage.testRecipientLabel')}>
-                <Input
-                  placeholder={t('notificationsPage.testRecipientPlaceholder')}
-                  type="email"
-                  value={testRecipient}
-                  onChange={event => setTestRecipient(event.target.value)}
-                />
-              </Field>
-            )
-          : undefined}
-        description={t('notificationsPage.testChannelDescription', { name: testTarget?.name ?? '' })}
-        open={Boolean(testTarget)}
+      <NotificationTestChannelDialog
         pending={testChannel.isPending}
-        title={t('notificationsPage.testChannelTitle')}
-        onConfirm={() => testTarget && testChannel.mutate({ channelId: testTarget.id, recipient: testRecipient })}
-        onOpenChange={(open) => {
-          if (!open) {
-            setTestTarget(null)
-            setTestRecipient('')
-          }
+        recipient={testRecipient}
+        t={t}
+        target={testTarget}
+        onClose={() => {
+          setTestTarget(null)
+          setTestRecipient('')
         }}
+        onConfirm={() => testTarget && testChannel.mutate({ channelId: testTarget.id, recipient: testRecipient })}
+        onRecipientChange={setTestRecipient}
       />
 
       <ConfirmDialog
@@ -880,19 +811,5 @@ function pageFor(
   onPageChange: (page: number) => void,
   t: ReturnType<typeof useTranslation>['t'],
 ) {
-  const total = data?.total ?? 0
-  if (total === 0)
-    return undefined
-  return {
-    page: data?.page ?? page,
-    pageSize: data?.pageSize ?? NOTIFICATION_PAGE_SIZE,
-    total,
-    totalPages: data?.totalPages ?? 1,
-    pageInfoLabel: t('notificationsPage.pageInfo', {
-      page: data?.page ?? page,
-      totalPages: data?.totalPages ?? 1,
-      total,
-    }),
-    onPageChange,
-  }
+  return buildNotificationPagination(data, page, onPageChange, t)
 }

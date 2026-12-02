@@ -5,8 +5,7 @@ import { createId } from "../id.js"
 import { redact, redactSensitivePaths } from "../redaction.js"
 import { agentMetrics, errorDiagnostic, internalSpanOptions, recordAIContent, stableErrorCode, telemetryLog, withSpan } from "../telemetry.js"
 import { ToolArgumentsInvalidError, validateToolArguments } from "./argument-validator.js"
-import { RunStateConflictError, type Repository } from "../persistence/repository.js"
-import { activeRunningRunVersionFence } from "../persistence/run-fence.js"
+import { RunStateConflictError } from "../persistence/repository.js"
 import type { ToolApprovalTier } from "./contracts.js"
 import type { ToolCatalog } from "./catalog.js"
 import { UnknownToolOutcomeError, type LunaApiToolClient, type ToolExecutionResult } from "./luna-api-client.js"
@@ -877,12 +876,14 @@ export class ToolOrchestrator {
     return this.transition(call, "failed", { errorCode, result: storedResult }, "tool_call.failed", diagnostics)
   }
 
-  private async previewAndAwaitApproval(
+  private async requestPreview(
     call: ToolCallRecord,
     operation: ReturnType<ToolCatalog["get"]>,
     signal?: AbortSignal,
-    clearApprovalDecision = false,
-  ): Promise<ToolCallRecord> {
+  ): Promise<
+    | { ok: false, failed: ToolCallRecord }
+    | { ok: true, bodyRecord: Record<string, unknown>, previewLock?: string, rawPreview?: ApprovalPreview }
+  > {
     const startedAt = performance.now()
     let previewRes: ToolExecutionResult
     try {
@@ -899,10 +900,13 @@ export class ToolOrchestrator {
       if (error instanceof RunStateConflictError) throw error
       if (signal?.aborted) throw error
       const errorCode = stableErrorCode(error)
-      return this.fail(call, errorCode, { code: errorCode, retryable: true }, {
-        durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
-        traceId: "",
-      })
+      return {
+        ok: false,
+        failed: await this.fail(call, errorCode, { code: errorCode, retryable: true }, {
+          durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          traceId: "",
+        }),
+      }
     }
 
     const code = extractCode(previewRes.body)
@@ -919,7 +923,7 @@ export class ToolOrchestrator {
       if (isExplicitlyNonRetryable(previewRes.body)) {
         this.loopGuard.blockNonRetryable({ runId: call.runId, operationId: call.operationId, argumentsHash: call.argumentsHash })
       }
-      return failed
+      return { ok: false, failed }
     }
 
     const bodyRecord = previewRes.body && typeof previewRes.body === "object" && !Array.isArray(previewRes.body)
@@ -931,7 +935,21 @@ export class ToolOrchestrator {
     const rawPreview = bodyRecord.approvalPreview && typeof bodyRecord.approvalPreview === "object" && !Array.isArray(bodyRecord.approvalPreview)
       ? redact(bodyRecord.approvalPreview as ApprovalPreview)
       : undefined
+    return {
+      ok: true,
+      bodyRecord,
+      ...(previewLock ? { previewLock } : {}),
+      ...(rawPreview ? { rawPreview } : {}),
+    }
+  }
 
+  private transitionToAwaitingApprovalWithPreview(
+    call: ToolCallRecord,
+    operation: ReturnType<ToolCatalog["get"]>,
+    previewLock: string | undefined,
+    rawPreview: ApprovalPreview | undefined,
+    clearApprovalDecision: boolean,
+  ): Promise<ToolCallRecord> {
     return this.transition(
       {
         ...call,
@@ -959,87 +977,27 @@ export class ToolOrchestrator {
     )
   }
 
+  private async previewAndAwaitApproval(
+    call: ToolCallRecord,
+    operation: ReturnType<ToolCatalog["get"]>,
+    signal?: AbortSignal,
+    clearApprovalDecision = false,
+  ): Promise<ToolCallRecord> {
+    const preview = await this.requestPreview(call, operation, signal)
+    if (!preview.ok) return preview.failed
+    return this.transitionToAwaitingApprovalWithPreview(call, operation, preview.previewLock, preview.rawPreview, clearApprovalDecision)
+  }
+
   private async previewBeforeAutoExecute(
     call: ToolCallRecord,
     operation: ReturnType<ToolCatalog["get"]>,
     autoDecision: "mode_auto" | "mode_full_access" | undefined,
     signal?: AbortSignal,
   ): Promise<ToolCallRecord> {
-    const startedAt = performance.now()
-    let previewRes: ToolExecutionResult
-    try {
-      signal?.throwIfAborted()
-      previewRes = await this.client.preview!({
-        runId: call.runId,
-        toolCallId: call.id,
-        operation,
-        arguments: call.arguments,
-        ...(signal ? { signal } : {}),
-      })
-    }
-    catch (error) {
-      if (error instanceof RunStateConflictError) throw error
-      if (signal?.aborted) throw error
-      const errorCode = stableErrorCode(error)
-      return this.fail(call, errorCode, { code: errorCode, retryable: true }, {
-        durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
-        traceId: "",
-      })
-    }
-
-    const code = extractCode(previewRes.body)
-    const storedResult = redact(withRequestId(previewRes.body, previewRes.requestId))
-    if (previewRes.status < 200 || previewRes.status >= 300) {
-      const errorStoredResult = storedResult && typeof storedResult === "object" && !Array.isArray(storedResult)
-        ? { ...(storedResult as Record<string, unknown>), httpStatus: previewRes.status }
-        : { ...(storedResult === undefined ? {} : { body: storedResult }), httpStatus: previewRes.status }
-      const fallbackCode = previewRes.status === 401 || previewRes.status === 403 ? "ai.tool_forbidden" : "ai.tool_preview_failed"
-      const failed = await this.fail(call, code ?? fallbackCode, errorStoredResult, {
-        durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
-        traceId: "",
-      })
-      if (isExplicitlyNonRetryable(previewRes.body)) {
-        this.loopGuard.blockNonRetryable({ runId: call.runId, operationId: call.operationId, argumentsHash: call.argumentsHash })
-      }
-      return failed
-    }
-
-    const bodyRecord = previewRes.body && typeof previewRes.body === "object" && !Array.isArray(previewRes.body)
-      ? previewRes.body as Record<string, unknown>
-      : {}
-    const previewLock = typeof bodyRecord.previewLock === "string" && bodyRecord.previewLock.trim()
-      ? bodyRecord.previewLock.trim()
-      : undefined
-    const rawPreview = bodyRecord.approvalPreview && typeof bodyRecord.approvalPreview === "object" && !Array.isArray(bodyRecord.approvalPreview)
-      ? redact(bodyRecord.approvalPreview as ApprovalPreview)
-      : undefined
-
-    if (bodyRecord.requiresManualApproval === true && autoDecision !== "mode_full_access") {
-      return this.transition(
-        {
-          ...call,
-          approvalTier: "L2",
-          approvalRememberable: false,
-          ...(previewLock ? { previewLock } : {}),
-          ...(rawPreview ? { approvalPreview: rawPreview } : {}),
-        },
-        "awaiting_approval",
-        {
-          approvalTier: "L2",
-          approvalRememberable: false,
-          clearApprovalDecision: true,
-          ...(previewLock ? { previewLock } : {}),
-          ...(rawPreview ? { approvalPreview: rawPreview } : {}),
-        },
-        "approval.required",
-        {
-          operationId: call.operationId,
-          approvalTier: "L2",
-          approvalRememberable: false,
-          parameterSummary: redactToolArgumentsForOperation(call.operationId, call.arguments, operation.sensitivePaths),
-          ...(rawPreview ? { approvalPreview: rawPreview } : {}),
-        },
-      )
+    const preview = await this.requestPreview(call, operation, signal)
+    if (!preview.ok) return preview.failed
+    if (preview.bodyRecord.requiresManualApproval === true && autoDecision !== "mode_full_access") {
+      return this.transitionToAwaitingApprovalWithPreview(call, operation, preview.previewLock, preview.rawPreview, true)
     }
 
     const effectiveDecision = call.approvalDecision ?? autoDecision
@@ -1047,16 +1005,16 @@ export class ToolOrchestrator {
       approvalTier: "L2",
       approvalRememberable: false,
       ...(effectiveDecision ? { approvalDecision: effectiveDecision } : {}),
-      ...(previewLock ? { previewLock } : {}),
-      ...(rawPreview ? { approvalPreview: rawPreview } : {}),
+      ...(preview.previewLock ? { previewLock: preview.previewLock } : {}),
+      ...(preview.rawPreview ? { approvalPreview: preview.rawPreview } : {}),
       rowVersion: call.rowVersion + 1,
     })
     return {
       ...updated,
       approvalTier: "L2",
       approvalRememberable: false,
-      ...(previewLock ? { previewLock } : {}),
-      ...(rawPreview ? { approvalPreview: rawPreview } : {}),
+      ...(preview.previewLock ? { previewLock: preview.previewLock } : {}),
+      ...(preview.rawPreview ? { approvalPreview: preview.rawPreview } : {}),
     }
   }
 
@@ -1211,159 +1169,4 @@ function isApprovedDecision(decision: RecordedApprovalDecision | undefined): boo
     || decision === "remembered"
     || decision === "mode_auto"
     || decision === "mode_full_access"
-}
-
-export class MemoryToolCallStore implements ToolCallStore {
-  readonly records = new Map<string, ToolCallRecord>()
-  readonly events: ToolEvent[] = []
-  readonly rememberedByScope = new Map<string, Set<string>>()
-  readonly approvalModes = new Map<string, ConversationApprovalMode>()
-  async insert(value: ToolCallRecord) { this.records.set(value.id, value) }
-  async get(id: string) { return this.records.get(id) }
-  async listByRun(runId: string) { return [...this.records.values()].filter(record => record.runId === runId) }
-  async update(id: string, expected: ToolCallStatus, patch: Partial<ToolCallRecord> & { clearApprovalDecision?: boolean }) {
-    const value = this.records.get(id)
-    if (!value || value.status !== expected) throw new Error("ai.tool_call_state_conflict")
-    const { clearApprovalDecision, ...recordPatch } = patch
-    const next: ToolCallRecord = { ...value, ...recordPatch }
-    if (clearApprovalDecision) {
-      delete next.approvalDecision
-    }
-    this.records.set(id, next)
-    if (recordPatch.approvalDecision === "approve_and_remember") {
-      await this.rememberApproval(next.runId, next.operationId)
-    }
-    return next
-  }
-  async emit(event: ToolEvent) { this.events.push(event) }
-  async hasRememberedApproval(runId: string, operationId: string) {
-    return this.rememberedByScope.get(runId)?.has(operationId) === true
-  }
-  async rememberApproval(runId: string, operationId: string) {
-    let operations = this.rememberedByScope.get(runId)
-    if (!operations) {
-      operations = new Set<string>()
-      this.rememberedByScope.set(runId, operations)
-    }
-    operations.add(operationId)
-  }
-  async getApprovalMode(runId: string): Promise<ConversationApprovalMode> {
-    return this.approvalModes.get(runId) ?? "default"
-  }
-}
-
-export class ProjectingToolCallStore implements ToolCallStore {
-  constructor(private readonly inner: ToolCallStore, private readonly repository: Repository) {}
-  async insert(value: ToolCallRecord, expectedRunVersion?: number) {
-    const effective = expectedRunVersion ?? activeRunningRunVersionFence(value.runId)
-    if (effective !== undefined) await this.repository.assertRunningRunVersion(value.runId, effective)
-    return this.inner.insert(value, effective)
-  }
-  get(id: string) { return this.inner.get(id) }
-  listByRun(runId: string) { return this.inner.listByRun(runId) }
-  async update(id: string, expected: ToolCallStatus, patch: Partial<ToolCallRecord> & { clearApprovalDecision?: boolean }, expectedRunVersion?: number) {
-    const existing = await this.inner.get(id)
-    const effective = expectedRunVersion ?? (existing ? activeRunningRunVersionFence(existing.runId) : undefined)
-    if (existing && effective !== undefined) await this.repository.assertRunningRunVersion(existing.runId, effective)
-    const updated = await this.inner.update(id, expected, patch, effective)
-    if (patch.approvalDecision === "approve_and_remember") {
-      await this.repository.rememberToolApproval(updated.runId, updated.operationId, updated.id)
-    }
-    return updated
-  }
-  hasRememberedApproval(runId: string, operationId: string): Promise<boolean> {
-    return this.repository.hasRememberedToolApproval(runId, operationId)
-  }
-  rememberApproval(runId: string, operationId: string, grantedByToolCallId: string): Promise<void> {
-    return this.repository.rememberToolApproval(runId, operationId, grantedByToolCallId)
-  }
-  getApprovalMode(runId: string): Promise<ConversationApprovalMode> {
-    return this.repository.getConversationApprovalModeByRunId(runId)
-  }
-  async emit(event: ToolEvent, expectedRunVersion?: number) {
-    const call = await this.inner.get(event.toolCallId)
-    if (!call) return
-    const effective = expectedRunVersion ?? activeRunningRunVersionFence(call.runId)
-    if (effective !== undefined) await this.repository.assertRunningRunVersion(call.runId, effective)
-    await this.inner.emit(event, effective)
-    const execution = await this.repository.getExecutionInput(call.runId)
-    if (!execution) return
-    const itemId = `${call.id}:item`
-    const eventTier = event.data.approvalTier
-    const approvalTier = eventTier === "L0" || eventTier === "L1" || eventTier === "L2"
-      ? eventTier
-      : call.approvalTier
-    const approvalRememberable = typeof event.data.approvalRememberable === "boolean"
-      ? event.data.approvalRememberable
-      : call.approvalRememberable
-    const content = redact({
-      ...toolCallContent(call),
-      ...(approvalTier ? { approvalTier } : {}),
-      ...(approvalRememberable !== undefined ? { approvalRememberable } : {}),
-      ...(typeof event.data.modelCallId === "string" ? { modelCallId: event.data.modelCallId } : {}),
-      ...(typeof event.data.batchId === "string" ? { batchId: event.data.batchId } : {}),
-      ...toolDiagnostics(event.data),
-    })
-    const publicType = publicToolEventType(event.type)
-    const eventData = { itemId, toolCallId: call.id, ...event.data }
-    if (event.type === "tool.started") {
-      await this.repository.appendItemWithEvent({ id: itemId, runId: call.runId, turnId: execution.turnId, type: "tool_call", status: "streaming", content }, publicType, eventData)
-    }
-    else if (isToolTerminalEvent(event.type)) {
-      await this.repository.completeToolItemWithEvent(itemId, toolItemStatus(event.type), content, {
-        id: `${call.id}:result`,
-        runId: call.runId,
-        turnId: execution.turnId,
-        type: "tool_result",
-        status: event.type === "tool_call.failed" ? "failed" : "completed",
-        content: redact({ relatedItemId: itemId, result: call.result, errorCode: call.errorCode }),
-      }, publicType, eventData)
-    }
-    else {
-      await this.repository.updateItemWithEvent(itemId, toolItemStatus(event.type), content, publicType, eventData)
-    }
-  }
-}
-
-function toolCallContent(call: ToolCallRecord) {
-  return {
-    toolCallId: call.id,
-    ...(call.modelCallId ? { modelCallId: call.modelCallId } : {}),
-    ...(call.batchId ? { batchId: call.batchId } : {}),
-    operationId: call.operationId,
-    status: call.status,
-    inputMode: call.inputMode ?? "model",
-    ...(call.approvalDecision ? { approvalDecision: call.approvalDecision } : {}),
-    ...(call.approvalTier ? { approvalTier: call.approvalTier } : {}),
-    ...(call.approvalRememberable !== undefined ? { approvalRememberable: call.approvalRememberable } : {}),
-    ...(call.approvalPreview ? { approvalPreview: redact(call.approvalPreview) } : {}),
-    ...(call.verificationForToolCallId ? { verificationForToolCallId: call.verificationForToolCallId } : {}),
-    arguments: redactToolArgumentsForOperation(call.operationId, call.arguments),
-    result: call.result,
-    errorCode: call.errorCode,
-  }
-}
-
-function toolDiagnostics(data: Record<string, unknown>) {
-  return {
-    ...(typeof data.durationMs === "number" && Number.isFinite(data.durationMs) ? { durationMs: Math.max(0, Math.round(data.durationMs)) } : {}),
-    ...(typeof data.traceId === "string" && /^(?!0{32}$)[a-f0-9]{32}$/i.test(data.traceId) ? { traceId: data.traceId } : {}),
-  }
-}
-
-function isToolTerminalEvent(type: string) {
-  return type === "tool_call.succeeded" || type === "tool_call.failed" || type === "tool_call.rejected"
-}
-
-function toolItemStatus(type: string): "streaming" | "completed" | "failed" {
-  if (type === "tool_call.failed") return "failed"
-  return isToolTerminalEvent(type) ? "completed" : "streaming"
-}
-
-function publicToolEventType(type: string) {
-  if (type === "tool_call.running") return "tool.progress"
-  if (type === "tool_call.succeeded") return "tool.completed"
-  if (type === "tool_call.failed") return "tool.failed"
-  if (type === "tool_call.rejected") return "tool.rejected"
-  return type
 }

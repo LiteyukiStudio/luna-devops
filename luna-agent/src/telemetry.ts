@@ -21,7 +21,7 @@ import type pinoPrettyFactory from "pino-pretty"
 import type { Pool } from "pg"
 import { loadTelemetryConfig, type AgentTelemetryConfig } from "./config.js"
 import { findDiagnosticError } from "./diagnostic-error.js"
-import { configureGenAIAgentVersion, genAISchemaURL } from "./genai-semconv.js"
+import { configureGenAIAgentVersion, genAISchemaURL, genAIToolCallObject, genAIToolSpanAttributes } from "./genai-semconv.js"
 import { redact } from "./redaction.js"
 
 const instrumentationName = "luna-agent"
@@ -616,14 +616,73 @@ function errorChain(error: Error): string {
   return messages.join(": ")
 }
 
-export function serverSpanOptions(attributes: Attributes = {}): SpanOptions {
-  return { kind: SpanKind.SERVER, attributes }
-}
-
 export function internalSpanOptions(attributes: Attributes = {}): SpanOptions {
   return { kind: SpanKind.INTERNAL, attributes }
 }
 
 export function clientSpanOptions(attributes: Attributes = {}): SpanOptions {
   return { kind: SpanKind.CLIENT, attributes }
+}
+
+export async function withToolExecutionSpan<T>(input: {
+  toolName: string
+  runId: string
+  callId?: string
+  traceInput: unknown
+  captureContent?: boolean
+  transformOutputForTrace?: (result: T) => unknown
+  outcomeFromResult?: (result: T) => string | undefined
+  operation: () => Promise<T>
+}): Promise<T> {
+  const startedAt = performance.now()
+  const captureContent = input.captureContent ?? true
+  let outcome = "succeeded"
+  try {
+    return await withSpan(`execute_tool ${input.toolName}`, internalSpanOptions({
+      ...genAIToolSpanAttributes({ name: input.toolName, ...(input.callId ? { callId: input.callId } : {}) }),
+      "luna.run.id": input.runId,
+    }), async (span) => {
+      if (captureContent) {
+        recordAIContent(span, "luna.gen_ai.tool.content.input", "gen_ai.tool.call.arguments", genAIToolCallObject(input.traceInput), {
+          "gen_ai.tool.name": input.toolName,
+        })
+      }
+      let result: T
+      try {
+        result = await input.operation()
+      }
+      catch (error) {
+        outcome = stableErrorCode(error)
+        if (captureContent) {
+          recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", {
+            error: {
+              type: error instanceof Error ? error.name : "UnknownError",
+              code: outcome,
+            },
+          }, {
+            "gen_ai.tool.name": input.toolName,
+          })
+        }
+        throw error
+      }
+      const derivedOutcome = input.outcomeFromResult?.(result)
+      if (derivedOutcome) outcome = derivedOutcome
+      if (captureContent) {
+        const safeOutput = input.transformOutputForTrace ? input.transformOutputForTrace(result) : result
+        recordAIContent(span, "luna.gen_ai.tool.content.output", "gen_ai.tool.call.result", genAIToolCallObject(safeOutput), {
+          "gen_ai.tool.name": input.toolName,
+        })
+      }
+      return result
+    })
+  }
+  catch (error) {
+    if (outcome === "succeeded") outcome = stableErrorCode(error)
+    throw error
+  }
+  finally {
+    const attributes = { tool: input.toolName, outcome }
+    agentMetrics.toolCalls.add(1, attributes)
+    agentMetrics.toolDuration.record((performance.now() - startedAt) / 1000, attributes)
+  }
 }

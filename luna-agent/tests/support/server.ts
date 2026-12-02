@@ -1,9 +1,9 @@
+import { DeterministicLunaApiClient, MemoryToolCallStore } from "./tool-doubles.js"
 import { DevelopmentRequestVerifier } from "../../src/auth.js"
 import { loadConfig } from "../../src/config.js"
 import { InMemoryRunStreamBus } from "../../src/run-stream-bus.js"
 import { buildServer, type BuildServerDependencies } from "../../src/server.js"
-import { DeterministicLunaApiClient } from "../../src/tools/luna-api-client.js"
-import { MemoryToolCallStore, ToolOrchestrator } from "../../src/tools/orchestrator.js"
+import { ToolOrchestrator } from "../../src/tools/orchestrator.js"
 import { testRemoteConfigSource } from "./remote-config.js"
 
 type TestServerDependencies = Pick<BuildServerDependencies, "repository">

@@ -10,16 +10,13 @@ import { api } from '@/api'
 import { useSession } from '@/app/session-context'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { DataList } from '@/components/common/data-list'
-import { FormField as Field } from '@/components/common/form-field'
 import { HelpTip } from '@/components/common/help-tip'
 import { OverflowList } from '@/components/common/overflow-list'
 import { PageChromeHeading, PageChromeTools } from '@/components/common/page-chrome'
 import { PageShell } from '@/components/common/page-shell'
-import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
-import { formatSmartDateTime } from '@/components/common/time-format'
+import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
@@ -28,6 +25,12 @@ import { usePaginationSearchParams } from '@/lib/use-pagination-search-params'
 import { cn } from '@/lib/utils'
 import { NotificationChannelDialog } from './notification-channel-dialog'
 import { NOTIFICATION_PAGE_SIZE } from './notification-models'
+import {
+  buildNotificationPagination,
+  notificationEnabledColumn,
+  notificationLastDeliveryColumn,
+} from './notification-shared-columns'
+import { NotificationTestChannelDialog } from './notification-test-channel-dialog'
 
 export function IntegrationNotificationChannelsPage() {
   const { t } = useTranslation()
@@ -201,33 +204,8 @@ export function IntegrationNotificationChannelsPage() {
         )
       },
     },
-    {
-      key: 'enabled',
-      header: t('common.status'),
-      width: 'status',
-      render: item => (
-        <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>
-          {item.enabled ? t('common.enabled') : t('common.disabled')}
-        </StatusBadge>
-      ),
-    },
-    {
-      key: 'lastDeliveryStatus',
-      header: t('notificationsPage.lastDelivery'),
-      width: 'normal',
-      render: item => item.lastDeliveryStatus
-        ? (
-            <div className="min-w-0">
-              <StatusValueBadge value={item.lastDeliveryStatus} />
-              {item.lastDeliveredAt && (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {formatSmartDateTime(item.lastDeliveredAt, t)}
-                </p>
-              )}
-            </div>
-          )
-        : '-',
-    },
+    notificationEnabledColumn(t),
+    notificationLastDeliveryColumn(t),
     {
       key: 'actions',
       header: t('common.actions'),
@@ -284,24 +262,12 @@ export function IntegrationNotificationChannelsPage() {
     },
   ], [presetNameById, presets.isPending, projectNameById, projects.isPending, t])
 
-  const total = channels.data?.total ?? 0
-  const pagination = total > 0
-    ? {
-        defaultPageSize: NOTIFICATION_PAGE_SIZE,
-        page: channels.data?.page ?? page,
-        pageSize: channels.data?.pageSize ?? pageSize,
-        syncSearchParams: true,
-        total,
-        totalPages: channels.data?.totalPages ?? 1,
-        pageInfoLabel: t('notificationsPage.pageInfo', {
-          page: channels.data?.page ?? page,
-          totalPages: channels.data?.totalPages ?? 1,
-          total,
-        }),
-        onPageChange: setPage,
-        onPageSizeChange: setPageSize,
-      }
-    : undefined
+  const pagination = buildNotificationPagination(channels.data, page, setPage, t, {
+    defaultPageSize: NOTIFICATION_PAGE_SIZE,
+    pageSize,
+    syncSearchParams: true,
+    onPageSizeChange: setPageSize,
+  })
 
   return (
     <PageShell>
@@ -412,33 +378,17 @@ export function IntegrationNotificationChannelsPage() {
         onSave={(payload, channelId) => saveChannel.mutate({ channelId, payload })}
       />
 
-      <ConfirmDialog
-        cancelText={t('common.cancel')}
-        confirmText={t('notificationsPage.sendTest')}
-        confirmVariant="default"
-        content={testTarget?.adapterKind === 'smtp'
-          ? (
-              <Field label={t('notificationsPage.testRecipientLabel')}>
-                <Input
-                  placeholder={t('notificationsPage.testRecipientPlaceholder')}
-                  type="email"
-                  value={testRecipient}
-                  onChange={event => setTestRecipient(event.target.value)}
-                />
-              </Field>
-            )
-          : undefined}
-        description={t('notificationsPage.testChannelDescription', { name: testTarget?.name ?? '' })}
-        open={Boolean(testTarget)}
+      <NotificationTestChannelDialog
         pending={testChannel.isPending}
-        title={t('notificationsPage.testChannelTitle')}
-        onConfirm={() => testTarget && testChannel.mutate({ channelId: testTarget.id, recipient: testRecipient })}
-        onOpenChange={(open) => {
-          if (!open) {
-            setTestTarget(null)
-            setTestRecipient('')
-          }
+        recipient={testRecipient}
+        t={t}
+        target={testTarget}
+        onClose={() => {
+          setTestTarget(null)
+          setTestRecipient('')
         }}
+        onConfirm={() => testTarget && testChannel.mutate({ channelId: testTarget.id, recipient: testRecipient })}
+        onRecipientChange={setTestRecipient}
       />
 
       <ConfirmDialog

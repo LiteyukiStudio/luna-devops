@@ -8,7 +8,6 @@ import {
   formatTargetRuntimeSize,
   latestReleaseByTarget,
   previousSuccessfulRelease,
-  resourceUsageToneClass,
 } from './application-deployments-panel-utils'
 
 describe('deployment panel utils', () => {
@@ -72,17 +71,6 @@ describe('deployment panel utils', () => {
     { left: '-', right: '8Gi', want: '- / 8Gi' },
   ])('formats resource pair $left and $right -> $want', ({ left, right, want }) => {
     expect(formatMetricsPair(left, right)).toBe(want)
-  })
-
-  it.each([
-    { percent: undefined, want: 'text-muted-foreground' },
-    { percent: 0, want: 'text-success' },
-    { percent: 69.9, want: 'text-success' },
-    { percent: 70, want: 'text-warning' },
-    { percent: 89.9, want: 'text-warning' },
-    { percent: 90, want: 'text-danger' },
-  ])('maps usage percent $percent to $want', ({ percent, want }) => {
-    expect(resourceUsageToneClass(percent)).toBe(want)
   })
 
   it('picks the rollback target with the backend rule: latest earlier successful revision of the same target', () => {

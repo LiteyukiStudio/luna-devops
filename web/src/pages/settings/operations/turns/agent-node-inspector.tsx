@@ -12,6 +12,7 @@ import { DescriptionListItem } from '@/components/common/description-list-item'
 import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { formatSpanDuration as formatDuration, formatOperationsNumber } from '@/pages/settings/operations/formatters'
 import {
   agentModelOutput,
   agentSpanContentSections,
@@ -642,11 +643,5 @@ function spanStatusTone(status: string): 'success' | 'danger' | 'neutral' {
 }
 
 function formatNumber(value: number, language: string) {
-  return new Intl.NumberFormat(language).format(value)
-}
-
-function formatDuration(value: number) {
-  if (value <= 0)
-    return '0 ms'
-  return value < 1 ? `${Math.round(value * 1000)} μs` : value < 1000 ? `${value.toFixed(value < 10 ? 2 : 1)} ms` : `${(value / 1000).toFixed(2)} s`
+  return formatOperationsNumber(value, { language })
 }

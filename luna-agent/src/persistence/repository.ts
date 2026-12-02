@@ -227,7 +227,6 @@ export interface Repository {
   appendRunInput(runId: string, text: string): Promise<TimelineItem>
   updateRun(runId: string, from: Run["status"], to: Run["status"], fields?: UpdateRunOptions): Promise<Run>
   appendItem(item: Omit<TimelineItem, "id" | "timelineIndex" | "revision" | "createdAt"> & { id?: string }): Promise<TimelineItem>
-  updateItem(itemId: string, status: TimelineItem["status"], content: Record<string, unknown>): Promise<TimelineItem>
   appendItemWithEvent(item: Omit<TimelineItem, "id" | "timelineIndex" | "revision" | "createdAt"> & { id?: string }, eventType: string, eventData?: Record<string, unknown>): Promise<TimelineMutation>
   updateItemWithEvent(itemId: string, status: TimelineItem["status"], content: Record<string, unknown>, eventType: string, eventData?: Record<string, unknown>): Promise<TimelineMutation>
   completeToolItemWithEvent(
