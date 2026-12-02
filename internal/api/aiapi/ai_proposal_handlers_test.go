@@ -95,9 +95,9 @@ func TestProjectAIActionProposalPreviewLockAllowlistAndSandbox(t *testing.T) {
 	}
 	host := &proposalTestHost{
 		stubAIToolHost: newStubAIToolHost(newStubGormDB(t, state), reg, "", ""),
-		currentUser: model.User{ID: "usr_alice", Role: authz.PlatformRoleUser},
-		project:     model.Project{ID: "prj_prop", Identifier: "prop"},
-		hasSession:  false,
+		currentUser:    model.User{ID: "usr_alice", Role: authz.PlatformRoleUser},
+		project:        model.Project{ID: "prj_prop", Identifier: "prop"},
+		hasSession:     false,
 	}
 	handler := New(host)
 	router := gin.New()

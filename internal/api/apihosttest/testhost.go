@@ -29,8 +29,8 @@ type TestHost struct {
 	DB         *gorm.DB
 	Store      secret.Store
 	User       model.User
-	CanInspect bool
 	Audits     []string
+	CanInspect bool
 }
 
 func (h *TestHost) DBFor(ctx *gin.Context) *gorm.DB {

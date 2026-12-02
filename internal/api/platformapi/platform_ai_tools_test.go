@@ -25,7 +25,7 @@ type stubPlatformHost struct {
 	allowed map[string]model.Project
 }
 
-func (s *stubPlatformHost) Config() sharedconfig.APIConfig                { return sharedconfig.APIConfig{} }
+func (s *stubPlatformHost) Config() sharedconfig.APIConfig                   { return sharedconfig.APIConfig{} }
 func (s *stubPlatformHost) RequestAllowsScope(_ *gin.Context, _ string) bool { return true }
 func (s *stubPlatformHost) AIConversationProjectID(_ *gin.Context) string    { return "" }
 func (s *stubPlatformHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, _ authz.Action) (model.User, model.Project, bool) {

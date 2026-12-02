@@ -595,7 +595,6 @@ func projectVisibilityClause(column string, execScope searchExecutionScope) (whe
 
 type searchSQLSpec struct {
 	itemType         string
-	kindOrder        int
 	idExpr           string
 	titleExpr        string
 	subtitleExpr     string
@@ -618,6 +617,7 @@ type searchSQLSpec struct {
 	relatedArgs      []any
 	matchFilter      string
 	matchArgs        []any
+	kindOrder        int
 	limit            int
 }
 
@@ -730,17 +730,17 @@ func renderStandardSearchBranch(spec searchSQLSpec, exact, prefix string) search
 
 type scopedLateralSearchSpec struct {
 	itemType       string
-	kindOrder      int
 	resourceType   string
 	table          string
 	alias          string
-	allowUserScope bool
 	projectIDs     []string
 	extraWhere     string
 	innerCols      string
 	subtitleExpr   string
 	identifierExpr string
 	containsCols   []string
+	kindOrder      int
+	allowUserScope bool
 }
 
 func buildScopedLateralSearchBranch(spec scopedLateralSearchSpec, exact, prefix, contains string, parsed parsedSearchQuery, execScope searchExecutionScope) (searchSQLBranch, bool) {
@@ -900,11 +900,11 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			ma = []any{parsed.urlHostLower, urlHostContains, urlHostContains}
 		}
 		return withProject(searchSQLSpec{
-			idExpr: "gr.id",
-			titleExpr: `CASE WHEN gr.path <> '' AND gr.path <> '/' THEN gr.host || gr.path ELSE gr.host END`,
+			idExpr:       "gr.id",
+			titleExpr:    `CASE WHEN gr.path <> '' AND gr.path <> '/' THEN gr.host || gr.path ELSE gr.host END`,
 			subtitleExpr: "gr.tls_mode", identifierExpr: "gr.path",
 			statusExpr: `CASE WHEN gr.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END`,
-			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "gr.updated_at",
+			appIDExpr:  "a.id", appNameExpr: "a.name", updatedAtExpr: "gr.updated_at",
 			rankExactCols:  []string{"gr.id", "gr.host"},
 			rankPrefixCols: []string{"gr.id", "gr.host"},
 			rankArgs:       []any{exact, hostExact, prefix, escapeSQLLikeLiteral(hostExact) + "%"},
@@ -949,8 +949,8 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			[]string{"rcs.name"})
 		return withProject(searchSQLSpec{
 			idExpr: "rcs.id", titleExpr: "rcs.name", identifierExpr: "rcs.id",
-			scopeExpr:  "CAST('project' AS TEXT)",
-			statusExpr: `CASE WHEN rcs.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END`,
+			scopeExpr:      "CAST('project' AS TEXT)",
+			statusExpr:     `CASE WHEN rcs.enabled THEN CAST('enabled' AS TEXT) ELSE CAST('disabled' AS TEXT) END`,
 			updatedAtExpr:  "rcs.updated_at",
 			rankExactCols:  []string{"rcs.id", "rcs.name"},
 			rankPrefixCols: []string{"rcs.id", "rcs.name"},
@@ -964,7 +964,7 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			itemType: SearchTypeBuildVariableSet, kindOrder: kindOrder,
 			resourceType: "build_variable_set", table: "build_variable_sets", alias: "bvs",
 			allowUserScope: true, projectIDs: execScope.relatedProjectIDs,
-			innerCols: "bvs.id, bvs.name, bvs.scope, bvs.enabled, bvs.updated_at",
+			innerCols:      "bvs.id, bvs.name, bvs.scope, bvs.enabled, bvs.updated_at",
 			identifierExpr: "matched.id", containsCols: []string{"bvs.name"},
 		}, exact, prefix, contains, parsed, execScope)
 
@@ -973,8 +973,8 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			itemType: SearchTypeNotificationChannel, kindOrder: kindOrder,
 			resourceType: notification.ScopedResourceChannelType, table: "notification_channels", alias: "nc",
 			allowUserScope: false, projectIDs: execScope.notificationProjectIDs,
-			extraWhere: "nc.owner_user_id = ''",
-			innerCols:  "nc.id, nc.name, nc.adapter_kind, nc.preset_id, nc.scope, nc.enabled, nc.updated_at",
+			extraWhere:   "nc.owner_user_id = ''",
+			innerCols:    "nc.id, nc.name, nc.adapter_kind, nc.preset_id, nc.scope, nc.enabled, nc.updated_at",
 			subtitleExpr: "matched.adapter_kind", identifierExpr: "matched.preset_id",
 			containsCols: []string{"nc.name", "nc.adapter_kind", "nc.preset_id"},
 		}, exact, prefix, contains, parsed, execScope)
@@ -992,7 +992,7 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			rankExactCols: []string{"rc.id", "rc.name"}, rankPrefixCols: []string{"rc.id", "rc.name"},
 			fromJoinSQL: "runtime_clusters rc",
 			whereSQL:    "rc.deleted_at IS NULL AND rc.delete_status = 'active' AND " + visWhere,
-			args: visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
+			args:        visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
 		}, exact, prefix), true
 
 	case SearchTypeArtifactRegistry:
@@ -1008,7 +1008,7 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 			rankExactCols: []string{"ar.id", "ar.name"}, rankPrefixCols: []string{"ar.id", "ar.name"},
 			fromJoinSQL: "artifact_registries ar",
 			whereSQL:    "ar.deleted_at IS NULL AND " + visWhere,
-			args: visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
+			args:        visArgs, relatedArgs: relatedArgs, matchFilter: mf, matchArgs: ma, limit: execScope.limitPerType,
 		}, exact, prefix), true
 
 	case SearchTypeBuildRun:
@@ -1021,7 +1021,7 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 		return withProject(searchSQLSpec{
 			idExpr: "br.id", titleExpr: "br.id", subtitleExpr: "br.image_ref",
 			identifierExpr: `CASE WHEN br.source_commit <> '' THEN SUBSTR(br.source_commit, 1, 12) ELSE br.source_branch END`,
-			scopeExpr: "br.source_branch", statusExpr: "br.status",
+			scopeExpr:      "br.source_branch", statusExpr: "br.status",
 			appIDExpr: "a.id", appNameExpr: "a.name", updatedAtExpr: "br.updated_at",
 			rankExactCols:  []string{"br.id", "br.source_commit"},
 			rankPrefixCols: []string{"br.id", "br.source_commit"},
@@ -1059,7 +1059,7 @@ func buildSearchBranch(itemType string, parsed parsedSearchQuery, execScope sear
 		return renderStandardSearchBranch(searchSQLSpec{
 			itemType: itemType, kindOrder: kindOrder,
 			idExpr: "u.id", titleExpr: "u.name", subtitleExpr: "u.email", identifierExpr: "u.role",
-			statusExpr: `CASE WHEN u.disabled THEN CAST('disabled' AS TEXT) ELSE CAST('active' AS TEXT) END`,
+			statusExpr:    `CASE WHEN u.disabled THEN CAST('disabled' AS TEXT) ELSE CAST('active' AS TEXT) END`,
 			isRelatedExpr: "TRUE", updatedAtExpr: "u.updated_at",
 			rankExactCols: []string{"u.id", "u.name", "u.email"}, rankPrefixCols: []string{"u.id", "u.name", "u.email"},
 			fromJoinSQL: "users u",

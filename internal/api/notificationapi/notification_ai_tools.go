@@ -629,7 +629,6 @@ func mapChannelSaveTxError(txErr error, notFoundMsg, inUseMsg string) error {
 }
 
 type notificationRuleDraftSpec struct {
-	user                  model.User
 	projectID             string
 	existing              *model.NotificationRule
 	resolveChannelID      func(ref string) (string, error)
@@ -641,7 +640,6 @@ type notificationRuleDraftSpec struct {
 	upsertChannelTargets  []ruleChannelTargetPatchInput
 	removeChannelTargets  []string
 	templateID            string
-	trackTemplateChange   bool
 	filter                notification.RuleFilter
 	locale                *string
 	timeZone              *string
@@ -651,6 +649,8 @@ type notificationRuleDraftSpec struct {
 	enabled               *bool
 	invalidMsg            string
 	validateExtra         func(scratchGin *gin.Context, rec *httptest.ResponseRecorder, validated model.NotificationRule) error
+	user                  model.User
+	trackTemplateChange   bool
 }
 
 func (h *Handler) buildNotificationRuleSaveDraft(tc *aitool.ToolContext, spec notificationRuleDraftSpec) (model.NotificationRule, []aitool.PreviewChange, error) {
