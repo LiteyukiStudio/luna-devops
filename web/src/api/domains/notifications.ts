@@ -1,4 +1,9 @@
 import type {
+  Announcement,
+  AnnouncementDeliverPayload,
+  AnnouncementDelivery,
+  AnnouncementListParams,
+  AnnouncementPayload,
   MailSettings,
   MyNotificationChannel,
   MyNotificationChannelCreatePayload,
@@ -74,16 +79,8 @@ export const notificationsApi = {
     request<NotificationDelivery>(`/me/notification-deliveries/${encodeURIComponent(deliveryId)}/retry`, { method: 'POST' }),
 
   listNotificationPresets: () => request<NotificationPreset[]>('/notifications/presets'),
-  createNotificationChannelFromPreset: (presetId: string, payload: { name: string, secrets: Record<string, string>, enabled: boolean }) =>
-    request<{ channel: NotificationChannel, template: NotificationTemplate }>(`/notifications/presets/${encodeURIComponent(presetId)}/channels`, { method: 'POST', body: JSON.stringify(payload) }),
   listNotificationChannels: (params: NotificationChannelListParams) =>
     request<PaginatedResponse<NotificationChannel>>(`/notifications/channels?${notificationChannelQuery(params)}`),
-  createNotificationChannel: (payload: NotificationChannelPayload) =>
-    request<NotificationChannel>('/notifications/channels', { method: 'POST', body: JSON.stringify(payload) }),
-  updateNotificationChannel: (channelId: string, payload: NotificationChannelPayload) =>
-    request<NotificationChannel>(`/notifications/channels/${encodeURIComponent(channelId)}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteNotificationChannel: (channelId: string) =>
-    request<void>(`/notifications/channels/${encodeURIComponent(channelId)}`, { method: 'DELETE' }),
   testNotificationChannel: (channelId: string, testRecipient?: string) =>
     request<{ status: string }>(`/notifications/channels/${encodeURIComponent(channelId)}/test`, {
       method: 'POST',
@@ -145,4 +142,27 @@ export const notificationsApi = {
     request<PaginatedResponse<NotificationDelivery>>(`/projects/${encodeURIComponent(projectId)}/notifications/deliveries?${notificationDeliveryQuery(params)}`),
   retryProjectNotificationDelivery: (projectId: string, deliveryId: string) =>
     request<NotificationDelivery>(`/projects/${encodeURIComponent(projectId)}/notifications/deliveries/${encodeURIComponent(deliveryId)}/retry`, { method: 'POST' }),
+
+  listAnnouncements: (params: AnnouncementListParams) => {
+    const search = new URLSearchParams(paginationQuery(params))
+    if (params.status && params.status !== 'all')
+      search.set('status', params.status)
+    if (params.tone && params.tone !== 'all')
+      search.set('tone', params.tone)
+    return request<PaginatedResponse<Announcement>>(`/announcements?${search.toString()}`)
+  },
+  listActiveAnnouncementBanners: () =>
+    request<{ items: Announcement[] }>('/announcements/banners'),
+  getAnnouncement: (announcementId: string) =>
+    request<Announcement>(`/announcements/${encodeURIComponent(announcementId)}`),
+  createAnnouncement: (payload: AnnouncementPayload) =>
+    request<Announcement>('/announcements', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAnnouncement: (announcementId: string, payload: AnnouncementPayload) =>
+    request<Announcement>(`/announcements/${encodeURIComponent(announcementId)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteAnnouncement: (announcementId: string) =>
+    request<{ status: string }>(`/announcements/${encodeURIComponent(announcementId)}`, { method: 'DELETE' }),
+  deliverAnnouncement: (announcementId: string, payload: AnnouncementDeliverPayload) =>
+    request<AnnouncementDelivery>(`/announcements/${encodeURIComponent(announcementId)}/deliver`, { method: 'POST', body: JSON.stringify(payload) }),
+  listAnnouncementDeliveries: (announcementId: string) =>
+    request<{ items: AnnouncementDelivery[] }>(`/announcements/${encodeURIComponent(announcementId)}/deliveries`),
 }

@@ -25,6 +25,7 @@ const (
 	TypeApplicationDelete       = "application:delete"
 	TypeResourceCleanup         = "resource:cleanup"
 	TypeNotificationDeliver     = "notification:deliver"
+	TypeAnnouncementDeliver     = "announcement:deliver"
 	TypeNotificationEmailDigest = "notification:email-digest"
 	TypeNotificationReconcile   = "notification:reconcile"
 	TypeGitAccountRefresh       = "git:accounts:refresh"
@@ -76,6 +77,11 @@ type ResourceCleanupPayload struct {
 }
 
 type NotificationDeliverPayload struct {
+	DeliveryID string `json:"deliveryId"`
+	ActorID    string `json:"actorId"`
+}
+
+type AnnouncementDeliverPayload struct {
 	DeliveryID string `json:"deliveryId"`
 	ActorID    string `json:"actorId"`
 }
@@ -198,6 +204,15 @@ func (c *Client) EnqueueNotificationDeliver(ctx context.Context, payload Notific
 	}
 
 	return c.enqueueWithPolicy(ctx, task, PolicyForType(TypeNotificationDeliver))
+}
+
+func (c *Client) EnqueueAnnouncementDeliver(ctx context.Context, payload AnnouncementDeliverPayload) (*asynq.TaskInfo, error) {
+	task, err := NewAnnouncementDeliverTask(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	return c.enqueueWithPolicy(ctx, task, PolicyForType(TypeAnnouncementDeliver))
 }
 
 func (c *Client) EnqueueNotificationEmailDigest(ctx context.Context, payload NotificationEmailDigestPayload) (*asynq.TaskInfo, error) {
@@ -343,6 +358,8 @@ func PolicyForType(taskType string) EnqueuePolicy {
 		return EnqueuePolicy{Queue: QueueDeploy, MaxRetry: 3, Timeout: 15 * time.Minute, Retention: 24 * time.Hour, Unique: 2 * time.Hour}
 	case TypeNotificationDeliver:
 		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 5, Timeout: 2 * time.Minute, Retention: 24 * time.Hour, Unique: 30 * time.Second}
+	case TypeAnnouncementDeliver:
+		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 3, Timeout: 5 * time.Minute, Retention: 24 * time.Hour, Unique: 30 * time.Second}
 	case TypeNotificationEmailDigest:
 		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 5, Timeout: 2 * time.Minute, Retention: 24 * time.Hour, Unique: 24 * time.Hour}
 	case TypeNotificationReconcile:
@@ -463,6 +480,18 @@ func NewNotificationDeliverTask(payload NotificationDeliverPayload) (*asynq.Task
 		return nil, err
 	}
 	return asynq.NewTask(TypeNotificationDeliver, data), nil
+}
+
+func NewAnnouncementDeliverTask(payload AnnouncementDeliverPayload) (*asynq.Task, error) {
+	if strings.TrimSpace(payload.DeliveryID) == "" {
+		return nil, errors.New("announcement delivery id is required")
+	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	return asynq.NewTask(TypeAnnouncementDeliver, data), nil
 }
 
 func NewNotificationEmailDigestTask(payload NotificationEmailDigestPayload) (*asynq.Task, error) {

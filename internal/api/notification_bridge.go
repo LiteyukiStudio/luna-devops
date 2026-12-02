@@ -25,6 +25,11 @@ func (host notificationHost) DeliveryEnqueuer() notification.DeliveryEnqueuer {
 	return host.handlers.taskClient
 }
 
+func (host notificationHost) AnnouncementDeliveryEnqueuer() notificationapi.AnnouncementDeliveryEnqueuer {
+	enqueuer, _ := host.handlers.taskClient.(notificationapi.AnnouncementDeliveryEnqueuer)
+	return enqueuer
+}
+
 func (host notificationHost) NormalizeRegistrationEmail(value string) (string, error) {
 	return normalizedRegistrationEmail(value)
 }

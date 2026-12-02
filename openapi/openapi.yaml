@@ -7237,6 +7237,232 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/announcements:
+    get:
+      operationId: listAnnouncements
+      tags: [Announcements]
+      summary: List announcements
+      description: Returns published active announcements for regular users, or all announcements (filterable by status) for platform administrators.
+      x-luna-cli:
+        requiredScopes: ["user:read"]
+        hidden: true
+        exclusionReason: Announcements are managed and read in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [publishedAt, updatedAt, createdAt]
+            default: publishedAt
+        - $ref: "#/components/parameters/SortOrder"
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: tone
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated announcements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedAnnouncements"
+    post:
+      operationId: createAnnouncement
+      tags: [Announcements]
+      summary: Create an announcement
+      x-luna-cli:
+        requiredScopes: ["notification:manage"]
+        hidden: true
+        exclusionReason: Announcements are managed in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementCreateRequest"
+      responses:
+        "201":
+          description: Created announcement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+  /api/v1/announcements/banners:
+    get:
+      operationId: listActiveAnnouncementBanners
+      tags: [Announcements]
+      summary: List active topbar announcement banners
+      x-luna-cli:
+        requiredScopes: ["user:read"]
+        hidden: true
+        exclusionReason: Banners are rendered in the web console topbar.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Active banner announcements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Announcement"
+  /api/v1/announcements/{announcementId}:
+    get:
+      operationId: getAnnouncement
+      tags: [Announcements]
+      summary: Get an announcement
+      x-luna-cli:
+        requiredScopes: ["user:read"]
+        hidden: true
+        exclusionReason: Announcements are read in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - name: announcementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Announcement detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+    patch:
+      operationId: updateAnnouncement
+      tags: [Announcements]
+      summary: Update an announcement
+      x-luna-cli:
+        requiredScopes: ["notification:manage"]
+        hidden: true
+        exclusionReason: Announcements are managed in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - name: announcementId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementUpdateRequest"
+      responses:
+        "200":
+          description: Updated announcement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+    delete:
+      operationId: deleteAnnouncement
+      tags: [Announcements]
+      summary: Delete an announcement
+      x-luna-cli:
+        requiredScopes: ["notification:manage"]
+        hidden: true
+        exclusionReason: Announcements are managed in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - name: announcementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Announcement deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+  /api/v1/announcements/{announcementId}/deliver:
+    post:
+      operationId: deliverAnnouncement
+      tags: [Announcements]
+      summary: Deliver a published announcement to users and optional external notification channels
+      x-luna-cli:
+        requiredScopes: ["notification:manage"]
+        hidden: true
+        exclusionReason: Announcements are delivered from the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - name: announcementId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementDeliverRequest"
+      responses:
+        "202":
+          description: Announcement delivery accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementDelivery"
+  /api/v1/announcements/{announcementId}/deliveries:
+    get:
+      operationId: listAnnouncementDeliveries
+      tags: [Announcements]
+      summary: List delivery history for an announcement
+      x-luna-cli:
+        requiredScopes: ["notification:manage"]
+        hidden: true
+        exclusionReason: Announcement delivery history is viewed in the web console.
+      security:
+        - SessionCookie: []
+        - BearerToken: []
+      parameters:
+        - name: announcementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Announcement delivery records.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnnouncementDelivery"
   /api/v1/inbox:
     get:
       operationId: listInboxMessages
@@ -13220,6 +13446,115 @@ components:
           format: date-time
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    AnnouncementTone:
+      type: string
+      enum: [info, warning, danger, promo]
+    AnnouncementStatus:
+      type: string
+      enum: [draft, published, archived]
+    Announcement:
+      type: object
+      additionalProperties: false
+      required: [id, title, summary, contentMarkdown, tone, status, pinned, bannerEnabled, bannerText, bannerDismissible, bannerLinkUrl, createdBy, updatedBy, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        contentMarkdown: { type: string }
+        tone: { $ref: "#/components/schemas/AnnouncementTone" }
+        status: { $ref: "#/components/schemas/AnnouncementStatus" }
+        pinned: { type: boolean }
+        bannerEnabled: { type: boolean }
+        bannerText: { type: string }
+        bannerDismissible: { type: boolean }
+        bannerLinkUrl: { type: string }
+        startsAt: { type: [string, "null"], format: date-time }
+        endsAt: { type: [string, "null"], format: date-time }
+        publishedAt: { type: [string, "null"], format: date-time }
+        createdBy: { type: string }
+        updatedBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PaginatedAnnouncements:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, sortBy, sortOrder, total, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Announcement" }
+        page: { type: integer }
+        pageSize: { type: integer }
+        sortBy: { type: string }
+        sortOrder: { type: string }
+        total: { type: integer }
+        totalPages: { type: integer }
+    AnnouncementCreateRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        contentMarkdown: { type: string }
+        tone: { $ref: "#/components/schemas/AnnouncementTone" }
+        status: { $ref: "#/components/schemas/AnnouncementStatus" }
+        pinned: { type: boolean }
+        bannerEnabled: { type: boolean }
+        bannerText: { type: string }
+        bannerDismissible: { type: boolean }
+        bannerLinkUrl: { type: string }
+        startsAt: { type: [string, "null"], format: date-time }
+        endsAt: { type: [string, "null"], format: date-time }
+    AnnouncementUpdateRequest:
+      type: object
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        contentMarkdown: { type: string }
+        tone: { $ref: "#/components/schemas/AnnouncementTone" }
+        status: { $ref: "#/components/schemas/AnnouncementStatus" }
+        pinned: { type: boolean }
+        bannerEnabled: { type: boolean }
+        bannerText: { type: string }
+        bannerDismissible: { type: boolean }
+        bannerLinkUrl: { type: string }
+        startsAt: { type: [string, "null"], format: date-time }
+        endsAt: { type: [string, "null"], format: date-time }
+        clearStartsAt: { type: boolean }
+        clearEndsAt: { type: boolean }
+    AnnouncementDeliverRequest:
+      type: object
+      properties:
+        deliverInbox: { type: boolean }
+        audienceType:
+          type: string
+          enum: [all_users, selected_users, channels_only]
+        userIds:
+          type: array
+          items: { type: string }
+        channelIds:
+          type: array
+          items: { type: string }
+    AnnouncementDelivery:
+      type: object
+      additionalProperties: false
+      required: [id, announcementId, audienceType, targetUserIdsJson, deliverInbox, channelIdsJson, status, inboxRecipientCount, inboxDeliveredCount, channelTotalCount, channelDeliveredCount, errorMessage, triggeredBy, createdAt]
+      properties:
+        id: { type: string }
+        announcementId: { type: string }
+        audienceType: { type: string }
+        targetUserIdsJson: { type: string }
+        deliverInbox: { type: boolean }
+        channelIdsJson: { type: string }
+        status: { type: string }
+        inboxRecipientCount: { type: integer }
+        inboxDeliveredCount: { type: integer }
+        channelTotalCount: { type: integer }
+        channelDeliveredCount: { type: integer }
+        errorMessage: { type: string }
+        triggeredBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
     InboxMessage:
       type: object
       additionalProperties: false

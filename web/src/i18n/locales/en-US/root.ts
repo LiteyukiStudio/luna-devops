@@ -3,6 +3,7 @@ const root = {
   dashboard: 'Dashboard',
   projects: 'Project Spaces',
   events: 'Events',
+  announcements: 'Announcements',
   aiAssistantNav: 'Luna AI',
   applications: 'Applications',
   codeRepositories: 'Code Repositories',

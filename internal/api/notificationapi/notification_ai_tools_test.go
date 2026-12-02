@@ -109,6 +109,10 @@ func (s *stubNotificationAIHost) Secrets() SecretStore { return s.secrets }
 func (s *stubNotificationAIHost) DeliveryEnqueuer() notification.DeliveryEnqueuer {
 	return s.enqueuer
 }
+func (s *stubNotificationAIHost) AnnouncementDeliveryEnqueuer() AnnouncementDeliveryEnqueuer {
+	return nil
+}
+func (s *stubNotificationAIHost) PublicBaseURL() string { return "" }
 func (s *stubNotificationAIHost) NormalizeRegistrationEmail(value string) (string, error) {
 	value = strings.TrimSpace(strings.ToLower(value))
 	if !strings.Contains(value, "@") {

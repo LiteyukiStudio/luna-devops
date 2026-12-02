@@ -3,6 +3,7 @@ const root = {
   dashboard: '看板',
   projects: '專案空間',
   events: '事件',
+  announcements: '公告',
   aiAssistantNav: 'Luna AI',
   applications: '應用',
   codeRepositories: '程式碼倉庫',

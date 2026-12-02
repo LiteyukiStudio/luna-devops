@@ -72,6 +72,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000143_add_oauth_dynamic_client_registration",
 		"000144_cleanup_expired_ai_run_events",
 		"000145_add_runtime_cpu_cursors",
+		"000146_add_announcements",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {

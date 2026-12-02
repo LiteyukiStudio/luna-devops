@@ -6,8 +6,10 @@ import { NotFoundPage } from './components/common/not-found-page'
 import { TooltipProvider } from './components/ui/tooltip'
 import { loadTranslationBundles } from './i18n'
 
-const AppLayout = lazyTranslated(() => import('./layouts/AppLayout'), 'AppLayout', ['nav', 'inbox', 'accountPage', 'aiAssistant', 'projectSpaces', 'apps'])
+const AppLayout = lazyTranslated(() => import('./layouts/AppLayout'), 'AppLayout', ['nav', 'inbox', 'accountPage', 'aiAssistant', 'projectSpaces', 'apps', 'announcementsPage'])
 const AccountPage = lazyTranslated(() => import('./pages/settings/account/AccountPage'), 'AccountPage', ['accountPage', 'accessTokens', 'settings', 'usersPage', 'notificationsPage', 'eventsPage'])
+const AnnouncementsPage = lazyTranslated(() => import('./pages/announcements/AnnouncementsPage'), 'AnnouncementsPage', ['announcementsPage'])
+const AnnouncementDetailPage = lazyTranslated(() => import('./pages/announcements/AnnouncementDetailPage'), 'AnnouncementDetailPage', ['announcementsPage'])
 const AppTemplatesPage = lazyTranslated(() => import('./pages/app-templates/AppTemplatesPage'), 'AppTemplatesPage', ['appTemplatesPage', 'deploymentsPage', 'projectSpaces', 'projectVolumes'])
 const ApplicationConfigPage = lazyTranslated(() => import('./pages/applications/ApplicationConfigPage'), 'ApplicationConfigPage', ['apps', 'buildTemplates', 'buildsPage', 'deploymentsPage', 'gatewayRoutesPage', 'repositories', 'runtimeConfigSets', 'runtimeConfigFilesEditor', 'clustersPage', 'billingPage', 'projectHooks', 'codeRepositoriesView', 'projectVolumes'])
 const AuthProvidersPage = lazyTranslated(() => import('./pages/settings/identity/AuthProvidersPage'), 'AuthProvidersPage', ['authProvidersPage', 'settings', 'usersPage'])
@@ -48,6 +50,8 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/events" element={<EventsPage />} />
+            <Route path="/announcements" element={<AnnouncementsPage />} />
+            <Route path="/announcements/:announcementId" element={<AnnouncementDetailPage />} />
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
             <Route path="/projects/:projectId/apps/:applicationId" element={<ApplicationConfigPage />} />

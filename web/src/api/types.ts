@@ -28,13 +28,6 @@ export interface AgentObservabilityTestResult {
   code: string
 }
 
-export interface AgentObservabilityTrace {
-  traceId: string
-  rootServiceName: string
-  rootTraceName: string
-  startTimeUnixNano: string
-  durationMs: number
-}
 export interface AgentObservabilityTraceSpanEvent {
   name: string
   timeUnixNano: string
@@ -2949,4 +2942,76 @@ export interface SearchQueryParams {
   types?: SearchResourceType[]
   limitPerType?: number
   visibility?: ResultVisibility
+}
+
+export type AnnouncementTone = 'info' | 'warning' | 'danger' | 'promo'
+export type AnnouncementStatus = 'draft' | 'published' | 'archived'
+export type AnnouncementAudienceType = 'all_users' | 'selected_users' | 'channels_only'
+
+export interface Announcement {
+  id: string
+  title: string
+  summary: string
+  contentMarkdown: string
+  tone: AnnouncementTone
+  status: AnnouncementStatus
+  pinned: boolean
+  bannerEnabled: boolean
+  bannerText: string
+  bannerDismissible: boolean
+  bannerLinkUrl: string
+  startsAt?: string | null
+  endsAt?: string | null
+  publishedAt?: string | null
+  createdBy: string
+  updatedBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AnnouncementListParams extends PaginationParams {
+  status?: AnnouncementStatus | 'all'
+  tone?: AnnouncementTone | 'all'
+}
+
+export interface AnnouncementPayload {
+  title: string
+  summary?: string
+  contentMarkdown?: string
+  tone?: AnnouncementTone
+  status?: AnnouncementStatus
+  pinned?: boolean
+  bannerEnabled?: boolean
+  bannerText?: string
+  bannerDismissible?: boolean
+  bannerLinkUrl?: string
+  startsAt?: string | null
+  endsAt?: string | null
+  clearStartsAt?: boolean
+  clearEndsAt?: boolean
+}
+
+export interface AnnouncementDeliverPayload {
+  deliverInbox?: boolean
+  audienceType?: AnnouncementAudienceType
+  userIds?: string[]
+  channelIds?: string[]
+}
+
+export interface AnnouncementDelivery {
+  id: string
+  announcementId: string
+  audienceType: AnnouncementAudienceType
+  targetUserIdsJson: string
+  deliverInbox: boolean
+  channelIdsJson: string
+  status: 'queued' | 'sending' | 'succeeded' | 'partial_failed' | 'failed'
+  inboxRecipientCount: number
+  inboxDeliveredCount: number
+  channelTotalCount: number
+  channelDeliveredCount: number
+  errorMessage: string
+  triggeredBy: string
+  createdAt: string
+  completedAt?: string | null
 }

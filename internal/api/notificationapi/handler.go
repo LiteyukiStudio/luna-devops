@@ -12,9 +12,15 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/inbox"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
+	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/gin-gonic/gin"
+	"github.com/hibiken/asynq"
 	"gorm.io/gorm"
 )
+
+type AnnouncementDeliveryEnqueuer interface {
+	EnqueueAnnouncementDeliver(ctx context.Context, payload tasks.AnnouncementDeliverPayload) (*asynq.TaskInfo, error)
+}
 
 var ErrInboxDecisionUnavailable = errors.New("inbox decision handler is unavailable")
 
@@ -49,6 +55,8 @@ type Host interface {
 	WriteProjectAuthorizationError(ctx *gin.Context, err error)
 	Secrets() SecretStore
 	DeliveryEnqueuer() notification.DeliveryEnqueuer
+	AnnouncementDeliveryEnqueuer() AnnouncementDeliveryEnqueuer
+	PublicBaseURL() string
 	NormalizeRegistrationEmail(value string) (string, error)
 	AllowPersonalNotificationTest(ctx *gin.Context, userID string) bool
 	InboxService() InboxService

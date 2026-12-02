@@ -143,6 +143,7 @@ func registerTaskHandlers(mux *asynq.ServeMux, runner *Runner) {
 	mux.HandleFunc(tasks.TypeApplicationDelete, runner.withTaskContext((*Runner).handleApplicationDelete))
 	mux.HandleFunc(tasks.TypeResourceCleanup, runner.withTaskContext((*Runner).handleResourceCleanup))
 	mux.HandleFunc(tasks.TypeNotificationDeliver, runner.withTaskContext((*Runner).handleNotificationDeliver))
+	mux.HandleFunc(tasks.TypeAnnouncementDeliver, runner.withTaskContext((*Runner).handleAnnouncementDeliver))
 	mux.HandleFunc(tasks.TypeNotificationEmailDigest, runner.withTaskContext((*Runner).handleNotificationEmailDigest))
 	mux.HandleFunc(tasks.TypeNotificationReconcile, runner.withTaskContext((*Runner).handleNotificationReconcile))
 	mux.HandleFunc(tasks.TypeGitAccountRefresh, runner.withTaskContext((*Runner).handleGitAccountRefresh))

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { AIAssistantView } from '@/components/common/ai-assistant/route-state'
 import type { ProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronsUpDown, CircleAlert, Container, Fingerprint, FolderKanban, GitBranch, LayoutDashboard, PanelLeft, Server, Settings, Sparkles, Store, Users } from 'lucide-react'
+import { ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronsUpDown, CircleAlert, Container, Fingerprint, FolderKanban, GitBranch, LayoutDashboard, Megaphone, PanelLeft, Server, Settings, Sparkles, Store, Users } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +21,7 @@ import {
 } from '@/components/common/ai-assistant/route-state'
 import { useAIAssistantRuntime } from '@/components/common/ai-assistant/runtime-context'
 import { AIAssistantRuntimeProvider } from '@/components/common/ai-assistant/runtime-provider'
+import { AnnouncementBanner } from '@/components/common/announcement-banner'
 import { CommandPalette } from '@/components/common/command-palette'
 import { HelpMenu } from '@/components/common/help-menu'
 import { InboxTrigger } from '@/components/common/inbox/inbox-trigger'
@@ -85,6 +86,7 @@ const navSections: NavSection[] = [
       { to: '/projects', labelKey: 'projects', icon: FolderKanban, activeMatch: pathname => pathname === '/projects' || pathname.startsWith('/projects/') },
       { to: '/app-templates', labelKey: 'appTemplates', icon: Store },
       { to: '/events', labelKey: 'events', icon: CircleAlert },
+      { to: '/announcements', labelKey: 'announcements', icon: Megaphone, activeMatch: pathname => pathname === '/announcements' || pathname.startsWith('/announcements/') },
     ],
   },
   {
@@ -117,6 +119,7 @@ const pageMetaRules = [
   { match: (pathname: string) => /^\/projects\/[^/]+$/.test(pathname), titleKey: 'projectSpaces.workspaceTitle' },
   { match: (pathname: string) => pathname === '/projects', titleKey: 'projectSpaces.title' },
   { match: (pathname: string) => pathname === '/events', titleKey: 'eventsPage.title' },
+  { match: (pathname: string) => pathname === '/announcements' || pathname.startsWith('/announcements/'), titleKey: 'announcementsPage.title' },
   { match: (pathname: string) => pathname === '/inbox', titleKey: 'inbox.title' },
   { match: (pathname: string) => pathname === '/app-templates', titleKey: 'appTemplates' },
   { match: (pathname: string) => pathname === '/code-repositories', titleKey: 'codeRepositories' },
@@ -566,6 +569,7 @@ export function AppLayout() {
                     <InboxTrigger />
                     <HelpMenu />
                   </header>
+                  <AnnouncementBanner />
                   {/* 工作区是页面布局的尺寸容器：纵向内边距放在内部内容层而非滚动容器本身，确保吸顶表头（sticky top-0）紧贴 Topbar 下沿无空隙 */}
                   <main className="@container/workspace min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-page-inline" data-slot="workspace-main">
                     <div className="flex min-h-full min-w-0 flex-col gap-group py-page-block" data-slot="workspace-main-content">
