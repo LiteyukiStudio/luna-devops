@@ -95,6 +95,7 @@ const errors = {
     internal_error: '部署配置處理失敗，請稍後重試。',
   },
   gateway_route: {
+    external_cert_mode_required: '僅已啟用且 TLS 模式為外部憑證橋接的存取入口支援觸發憑證驗證。',
     target_internal: '此部署設定是內部服務，不能建立存取入口。',
   },
   deployment_target: {
@@ -120,6 +121,9 @@ const errors = {
     resource_name_required: '請輸入資源名稱。',
   },
   runtime_cluster: {
+    external_cert_base_url_invalid: '外部憑證服務位址格式無效，請填寫合法的 http:// 或 https:// 位址。',
+    external_cert_timeout_invalid: '外部憑證請求逾時必須在 0 到 60 秒之間。',
+    external_cert_secret_store_failed: '外部憑證簽名金鑰加密儲存失敗，請稍後重試。',
     egress_exception_name_invalid: '名稱必須是 1–64 個字。',
     egress_exception_reason_invalid: '審批理由必填，最多 500 個字。',
     egress_exception_cidr_invalid: '目標網段無效：不能是 /0、IPv4 對應寫法或雲端中繼資料位址。',
@@ -366,6 +370,20 @@ const errors = {
     in_use: '該映像站仍被部署配置引用，請先調整或刪除關聯部署配置。',
     credential_in_use: '該映像憑據仍被程式碼建置部署配置依賴，請先補充可用的推送憑據或調整關聯部署配置。',
     credential_scope_conflict: '請先調整下屬映像憑據的共享專案範圍。',
+  },
+  gateway: {
+    external_cert_not_configured: '目前叢集未設定或已停用外部憑證橋接服務。',
+    external_cert_rate_limited: '憑證驗證觸發過於頻繁，請稍候冷卻結束後再試。',
+    external_cert_dns_failed: '網域解析尚未生效或未指向目標接入點，請檢查 DNS 後重試。',
+    external_cert_bridge_unavailable: '外部憑證橋接服務暫時無法連線，請稍後重試。',
+  },
+  external_cert: {
+    settings_load_failed: '無法讀取外部憑證服務設定，請稍後重試。',
+    settings_invalid: '外部憑證服務設定參數無效，請檢查位址與逾時/冷卻範圍。',
+    secret_store_failed: '簽名金鑰儲存失敗，請檢查金鑰儲存服務狀態。',
+    settings_update_failed: '外部憑證服務設定儲存失敗，請稍後重試。',
+    not_configured: '請先填寫並儲存外部憑證服務位址。',
+    bridge_unavailable: '無法連線外部憑證橋接服務或簽名驗證未通過。',
   },
 }
 

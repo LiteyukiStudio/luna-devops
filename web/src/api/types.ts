@@ -1918,6 +1918,10 @@ export interface RuntimeCluster {
   gatewayWildcardCertDomain: string
   gatewayWildcardCertSecretName: string
   gatewayExternalTLSMode: 'none' | 'gateway' | 'upstream'
+  gatewayExternalCertScope?: 'platform' | 'cluster' | 'disabled'
+  gatewayExternalCertBaseUrl?: string
+  gatewayExternalCertSecretSet?: boolean
+  gatewayExternalCertTimeoutSeconds?: number
   gatewayForwardedHeadersMode: 'preserve' | 'overwrite' | 'none'
   gatewayTrustedProxyCIDRs: string
   networkBlockedCIDRs: string
@@ -2367,8 +2371,8 @@ export interface GatewayRoute {
   domainSuffix: string
   path: string
   servicePort: number
-  tlsMode: 'http-only' | 'http-challenge' | 'manual-cert'
-  certificateStatus: 'disabled' | 'pending' | 'issued' | 'failed' | 'expired'
+  tlsMode: 'http-only' | 'http-challenge' | 'manual-cert' | 'external'
+  certificateStatus: 'disabled' | 'pending' | 'issued' | 'ready' | 'degraded' | 'failed' | 'expired' | 'not-configured' | 'unavailable'
   certificateMessage?: string
   certificateNotAfter?: string | null
   certificateIssuerKind?: string
@@ -2398,6 +2402,40 @@ export interface GatewayRoute {
   isDefault: boolean
   createdBy: string
   createdAt: string
+}
+
+export interface PlatformExternalCertSettings {
+  enabled: boolean
+  baseUrl: string
+  signingSecretSet: boolean
+  timeoutSeconds: number
+  cooldownSeconds: number
+  forceCooldownSeconds: number
+}
+
+export interface PlatformExternalCertSettingsPayload {
+  enabled: boolean
+  baseUrl: string
+  signingSecret?: string
+  clearSigningSecret?: boolean
+  timeoutSeconds?: number
+  cooldownSeconds?: number
+  forceCooldownSeconds?: number
+}
+
+export interface ExternalCertTriggerResult {
+  action: string
+  code?: string
+  domains?: Array<{
+    domain: string
+    status: string
+    coveredBy?: string
+    expiresAt?: string | null
+    messageCode?: string
+    reasonCode?: string
+    expected?: string
+    observed?: string
+  }>
 }
 
 export interface GatewayDomainCheckResult {

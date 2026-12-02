@@ -367,10 +367,10 @@ func validateStrictTLSMode(raw *string, fallbackDefault string) (string, error) 
 	}
 	val := strings.TrimSpace(*raw)
 	switch val {
-	case "http-only", "http-challenge", "manual-cert":
+	case "http-only", "http-challenge", "manual-cert", "external":
 		return val, nil
 	default:
-		return "", aitool.BadRequest("argument_invalid", fmt.Sprintf("invalid tlsMode %q; allowed values: http-only, http-challenge, manual-cert", val))
+		return "", aitool.BadRequest("argument_invalid", fmt.Sprintf("invalid tlsMode %q; allowed values: http-only, http-challenge, manual-cert, external", val))
 	}
 }
 
@@ -560,7 +560,7 @@ type networkCreateGatewayRouteInput struct {
 	Path                   *string `json:"path,omitempty" default:"/" desc:"路由匹配路径"`
 	PathMatchType          *string `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort            *int    `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
-	TLSMode                *string `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert" default:"http-only" desc:"TLS 证书模式（http-only: 不启用 TLS/纯 HTTP 即 none；http-challenge: 自动签发 HTTP-01 证书；manual-cert: 手动上传证书）"`
+	TLSMode                *string `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
 	SectionName            *string `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
 	ParentGatewayName      *string `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
 	ParentGatewayNamespace *string `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
@@ -588,7 +588,7 @@ type networkUpdateGatewayRouteInput struct {
 	Path                        *string                   `json:"path,omitempty" desc:"修改路由路径"`
 	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" desc:"修改路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort                 *int                      `json:"servicePort,omitempty" min:"1" max:"65535" desc:"修改后端服务端口"`
-	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert" desc:"修改 TLS 证书模式（http-only: 不启用 TLS/纯 HTTP 即 none；http-challenge: 自动签发 HTTP-01 证书；manual-cert: 手动证书）"`
+	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" desc:"修改 TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动证书；external: 外部 CDN/证书桥接托管）"`
 	SectionName                 *string                   `json:"sectionName,omitempty" desc:"指定父 Gateway 监听器名称"`
 	ClearSectionName            *bool                     `json:"clearSectionName,omitempty" desc:"清空自定义监听器名称"`
 	ParentGatewayName           *string                   `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
@@ -1311,6 +1311,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			}
 
 			h.host.AuditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
+			h.notifyExternalCertRouteSaved(tc.Context(), route, nil, user.Email)
 			route.Status = "progressing"
 			route.ObservationCode = "gateway_route.apply_queued"
 			return toAIGatewayRouteDTO(route), nil
@@ -1394,6 +1395,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				return aiGatewayRouteDTO{}, err
 			}
 
+			previousRoute := route
 			route.ApplicationID = next.ApplicationID
 			route.DeploymentTargetID = next.DeploymentTargetID
 			route.Host = next.Host
@@ -1428,6 +1430,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			}
 
 			h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
+			h.notifyExternalCertRouteSaved(tc.Context(), route, &previousRoute, user.Email)
 			route.Status = "progressing"
 			route.ObservationCode = "gateway_route.apply_queued"
 			return toAIGatewayRouteDTO(route), nil
@@ -1534,6 +1537,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				return nil, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.cleanup_enqueue_failed", "failed to enqueue gateway route cleanup")
 			}
 			h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", tc.Context())
+			h.notifyExternalCertRouteDeleted(tc.Context(), route, user.Email)
 			return map[string]any{
 				"id":           route.ID,
 				"routeId":      route.ID,

@@ -207,6 +207,7 @@ export function GatewayRouteFormFields({
                   <SelectItem value="http-only">{t('gatewayRoutesPage.tlsHttpOnly')}</SelectItem>
                   <SelectItem value="http-challenge">{t('gatewayRoutesPage.tlsHttpChallenge')}</SelectItem>
                   <SelectItem value="manual-cert">{t('gatewayRoutesPage.tlsManualCert')}</SelectItem>
+                  <SelectItem value="external">{t('gatewayRoutesPage.tlsExternal')}</SelectItem>
                 </SelectContent>
               </Select>
             )}

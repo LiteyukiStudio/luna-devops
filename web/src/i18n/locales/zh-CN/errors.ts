@@ -95,6 +95,7 @@ const errors = {
     internal_error: '部署配置处理失败，请稍后重试。',
   },
   gateway_route: {
+    external_cert_mode_required: '仅已启用且 TLS 模式为外部证书桥接的访问入口支持触发证书验证。',
     target_internal: '该部署配置是内部服务，不能创建访问入口。',
   },
   deployment_target: {
@@ -120,6 +121,9 @@ const errors = {
     resource_name_required: '请输入资源名称。',
   },
   runtime_cluster: {
+    external_cert_base_url_invalid: '外部证书服务地址格式无效，请填写合法的 http:// 或 https:// 地址。',
+    external_cert_timeout_invalid: '外部证书请求超时必须在 0 到 60 秒之间。',
+    external_cert_secret_store_failed: '外部证书签名密钥加密保存失败，请稍后重试。',
     egress_exception_name_invalid: '名称必须是 1–64 个字。',
     egress_exception_reason_invalid: '审批理由必填，最多 500 个字。',
     egress_exception_cidr_invalid: '目标网段无效：不能是 /0、IPv4 映射写法或云元数据地址。',
@@ -366,6 +370,20 @@ const errors = {
     in_use: '该镜像站仍被部署配置引用，请先调整或删除关联部署配置。',
     credential_in_use: '该镜像凭据仍被代码构建部署配置依赖，请先补充可用的推送凭据或调整关联部署配置。',
     credential_scope_conflict: '请先调整下属镜像凭据的共享项目范围。',
+  },
+  gateway: {
+    external_cert_not_configured: '当前集群未配置或已禁用外部证书桥接服务。',
+    external_cert_rate_limited: '证书验证触发过于频繁，请稍后冷却结束后再试。',
+    external_cert_dns_failed: '域名解析尚未生效或未指向目标接入点，请检查 DNS 后重试。',
+    external_cert_bridge_unavailable: '外部证书桥接服务暂时不可达，请稍后重试。',
+  },
+  external_cert: {
+    settings_load_failed: '无法读取外部证书服务配置，请稍后重试。',
+    settings_invalid: '外部证书服务配置参数无效，请检查地址和超时/冷却范围。',
+    secret_store_failed: '签名密钥保存失败，请检查密钥存储服务状态。',
+    settings_update_failed: '外部证书服务配置保存失败，请稍后重试。',
+    not_configured: '请先填写并保存外部证书服务地址。',
+    bridge_unavailable: '无法连接外部证书桥接服务或签名验证未通过。',
   },
 }
 

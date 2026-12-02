@@ -18,7 +18,8 @@ import (
 const gatewayObservationTimeout = 8 * time.Second
 
 func (h *Handlers) observeGatewayRoutes(ctx context.Context, routes []model.GatewayRoute) []model.GatewayRoute {
-	return h.observeGatewayRoutesWith(ctx, routes, h.observeGatewayRoute)
+	observed := h.observeGatewayRoutesWith(ctx, routes, h.observeGatewayRoute)
+	return h.observeExternalCertificatesBatch(ctx, observed)
 }
 
 // observeGatewayRouteStatuses 只读取 HTTPRoute 状态，不探测 DNS 与证书，供只需要就绪计数的聚合视图使用。
@@ -34,7 +35,7 @@ func (h *Handlers) observeGatewayRouteStatuses(ctx context.Context, routes []mod
 // observeGatewayRouteDiagnostics 实时读取 HTTPRoute 状态、TLS 证书状态并计算 AccessURL，
 // 不执行外部 CNAME DNS 网络探测，供项目与部署诊断聚合接口使用。
 func (h *Handlers) observeGatewayRouteDiagnostics(ctx context.Context, routes []model.GatewayRoute) []model.GatewayRoute {
-	return h.observeGatewayRoutesWith(ctx, routes, func(ctx context.Context, route model.GatewayRoute) model.GatewayRoute {
+	observed := h.observeGatewayRoutesWith(ctx, routes, func(ctx context.Context, route model.GatewayRoute) model.GatewayRoute {
 		probeCtx, cancel := context.WithTimeout(ctx, gatewayObservationTimeout)
 		defer cancel()
 		if withURL, err := h.gatewayRouteWithAccessURL(route, probeCtx); err == nil {
@@ -54,6 +55,7 @@ func (h *Handlers) observeGatewayRouteDiagnostics(ctx context.Context, routes []
 		observeGatewayRouteCertificate(probeCtx, probe.client, probe.cluster, probe.namespace, probe.resourceName, &route)
 		return route
 	})
+	return h.observeExternalCertificatesBatch(ctx, observed)
 }
 
 func (h *Handlers) observeGatewayRoutesWith(ctx context.Context, routes []model.GatewayRoute, observe func(context.Context, model.GatewayRoute) model.GatewayRoute) []model.GatewayRoute {
@@ -126,8 +128,13 @@ func (h *Handlers) observeGatewayRouteStatus(ctx context.Context, route model.Ga
 		route.ObservationCode = "gateway_route.runtime_cluster_not_configured"
 		return route, nil, true
 	}
-	route.CertificateIssuerKind = gatewayRouteCertificateIssuerKind(cluster)
-	route.CertificateIssuerName = strings.TrimSpace(cluster.GatewayCertIssuerName)
+	if strings.TrimSpace(route.TLSMode) != "external" {
+		route.CertificateIssuerKind = gatewayRouteCertificateIssuerKind(cluster)
+		route.CertificateIssuerName = strings.TrimSpace(cluster.GatewayCertIssuerName)
+	} else {
+		route.CertificateIssuerKind = ""
+		route.CertificateIssuerName = ""
+	}
 
 	kubeconfig := strings.TrimSpace(h.secrets.ResolveContext(ctx, cluster.KubeconfigRef))
 	if strings.TrimSpace(cluster.KubeconfigRef) == "" || kubeconfig == "" {
@@ -252,6 +259,8 @@ func gatewayRouteCertificateFallback(route model.GatewayRoute) string {
 		return "disabled"
 	case "manual-cert":
 		return "manual"
+	case "external":
+		return observation.StatusNotConfigured
 	default:
 		return observation.StatusUnavailable
 	}

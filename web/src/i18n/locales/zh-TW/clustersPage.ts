@@ -258,6 +258,19 @@ const clustersPage = {
     confirmTitle: '核准跨專案共享',
     confirmDescription: '核准後，「{{consumer}}」可以存取「{{provider}}」共享的服務。此操作會寫入稽核。',
   },
+  gatewayExternalCertScope: '外部憑證橋接作用域',
+  gatewayExternalCertScopeHint: '預設繼承平台級外部憑證服務設定，也可為目前叢集單獨指定或停用。',
+  gatewayExternalCertScopePlatform: '繼承平台預設',
+  gatewayExternalCertScopeCluster: '叢集獨立設定',
+  gatewayExternalCertScopeDisabled: '停用',
+  gatewayExternalCertBaseUrl: '叢集外部憑證服務位址',
+  gatewayExternalCertBaseUrlHint: '僅當作用域為「叢集獨立設定」時生效，例如 https://cert-bridge.internal。',
+  gatewayExternalCertSecret: '簽名金鑰（HMAC Secret）',
+  gatewayExternalCertSecretHint: '用於對發往外部憑證服務的請求進行 HMAC-SHA256 簽名。',
+  gatewayExternalCertSecretConfiguredHint: '已設定金鑰；留空表示維持現有金鑰不變。',
+  gatewayExternalCertTimeoutSeconds: '請求逾時（秒）',
+  gatewayExternalCertTimeoutHint: '填 0 表示沿用平台預設逾時。',
+  gatewayExternalCertClearSecret: '清除已儲存的叢集簽名金鑰',
 }
 
 export default clustersPage

@@ -258,6 +258,19 @@ const clustersPage = {
     confirmTitle: 'プロジェクト間共有を承認',
     confirmDescription: '承認すると「{{consumer}}」は「{{provider}}」が共有したサービスにアクセスできます。この操作は監査に記録されます。',
   },
+  gatewayExternalCertScope: '外部証明書ブリッジのスコープ',
+  gatewayExternalCertScopeHint: '既定ではプラットフォーム設定を継承します。クラスター単位で上書きまたは無効化できます。',
+  gatewayExternalCertScopePlatform: 'プラットフォーム既定を継承',
+  gatewayExternalCertScopeCluster: 'クラスター個別設定',
+  gatewayExternalCertScopeDisabled: '無効',
+  gatewayExternalCertBaseUrl: 'クラスター外部証明書サービス URL',
+  gatewayExternalCertBaseUrlHint: 'スコープが「クラスター個別設定」の場合に有効です（例: https://cert-bridge.internal）。',
+  gatewayExternalCertSecret: '署名シークレット（HMAC）',
+  gatewayExternalCertSecretHint: '外部証明書サービスへのリクエストを HMAC-SHA256 で署名します。',
+  gatewayExternalCertSecretConfiguredHint: 'シークレットは設定済みです。空欄のままにすると現在の値を維持します。',
+  gatewayExternalCertTimeoutSeconds: 'タイムアウト（秒）',
+  gatewayExternalCertTimeoutHint: '0 を指定するとプラットフォーム既定のタイムアウトを使用します。',
+  gatewayExternalCertClearSecret: '保存済みのクラスター署名シークレットを削除',
 }
 
 export default clustersPage

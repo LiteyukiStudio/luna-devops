@@ -29,9 +29,9 @@ export const runtimeApi = {
     request<NetworkServiceShare>(`/runtime/clusters/${clusterId}/network-share-approvals/${shareId}/approve`, { method: 'POST' }),
   deleteRuntimeClusterEgressException: (clusterId: string, exceptionId: string) =>
     request<void>(`/runtime/clusters/${clusterId}/egress-exceptions/${exceptionId}`, { method: 'DELETE' }),
-  createRuntimeCluster: (payload: Omit<RuntimeCluster, 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt'> & { kubeconfig?: string }) =>
+  createRuntimeCluster: (payload: Omit<RuntimeCluster, 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt' | 'gatewayExternalCertSecretSet'> & { kubeconfig?: string, gatewayExternalCertSecret?: string, gatewayExternalCertClearSecret?: boolean }) =>
     request<RuntimeCluster>('/runtime/clusters', { method: 'POST', body: JSON.stringify(payload) }),
-  updateRuntimeCluster: (clusterId: string, payload: Omit<RuntimeCluster, 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt'> & { kubeconfig?: string }) =>
+  updateRuntimeCluster: (clusterId: string, payload: Omit<RuntimeCluster, 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt' | 'gatewayExternalCertSecretSet'> & { kubeconfig?: string, gatewayExternalCertSecret?: string, gatewayExternalCertClearSecret?: boolean }) =>
     request<RuntimeCluster>(`/runtime/clusters/${clusterId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteRuntimeCluster: (clusterId: string) =>
     request<void>(`/runtime/clusters/${clusterId}`, { method: 'DELETE' }),

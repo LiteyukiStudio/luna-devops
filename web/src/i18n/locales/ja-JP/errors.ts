@@ -95,6 +95,7 @@ const errors = {
     internal_error: 'デプロイ設定の処理に失敗しました。後ほど再試行してください。',
   },
   gateway_route: {
+    external_cert_mode_required: '有効かつ外部証明書モードのアクセス経路のみ検証を実行できます。',
     target_internal: 'このデプロイ設定は内部サービスのため、アクセスエントリを作成できません。',
   },
   deployment_target: {
@@ -120,6 +121,9 @@ const errors = {
     resource_name_required: 'リソース名を入力してください。',
   },
   runtime_cluster: {
+    external_cert_base_url_invalid: '外部証明書ブリッジ URL が無効です。正しい http:// または https:// URL を入力してください。',
+    external_cert_timeout_invalid: '外部証明書ブリッジのタイムアウトは 0〜60 秒の間で指定してください。',
+    external_cert_secret_store_failed: '外部証明書署名シークレットの暗号化保存に失敗しました。',
     egress_exception_name_invalid: '名前は 1–64 文字で入力してください。',
     egress_exception_reason_invalid: '承認理由は必須で、最大 500 文字です。',
     egress_exception_cidr_invalid: '宛先 CIDR が無効です。/0、IPv4 マップ形式、クラウドのメタデータアドレスは使用できません。',
@@ -366,6 +370,20 @@ const errors = {
     in_use: 'このレジストリはデプロイ設定で参照されています。先に関連するデプロイ設定を変更または削除してください。',
     credential_in_use: 'このレジストリクレデンシャルはリポジトリデプロイ設定で必要とされています。先に別のプッシュ用クレデンシャルを追加するか、関連するデプロイ設定を変更してください。',
     credential_scope_conflict: '先に配下のレジストリクレデンシャルの共有プロジェクト範囲を調整してください。',
+  },
+  gateway: {
+    external_cert_not_configured: 'このクラスターでは外部証明書ブリッジが未設定または無効です。',
+    external_cert_rate_limited: '証明書検証の実行頻度が高すぎます。クールダウン後に再試行してください。',
+    external_cert_dns_failed: 'ドメインの DNS 解決が未反映か、想定の接続先を指していません。',
+    external_cert_bridge_unavailable: '外部証明書ブリッジに接続できません。しばらくしてから再試行してください。',
+  },
+  external_cert: {
+    settings_load_failed: '外部証明書ブリッジ設定の読み込みに失敗しました。',
+    settings_invalid: '外部証明書ブリッジ設定が無効です。URL やタイムアウト値を確認してください。',
+    secret_store_failed: '署名シークレットの保存に失敗しました。',
+    settings_update_failed: '外部証明書ブリッジ設定の保存に失敗しました。',
+    not_configured: '先に外部証明書ブリッジの Base URL を保存してください。',
+    bridge_unavailable: '外部証明書ブリッジへ接続できないか、署名検証に失敗しました。',
   },
 }
 

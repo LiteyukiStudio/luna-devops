@@ -154,7 +154,8 @@ func gatewayRuntimeName(route model.GatewayRoute) string {
 }
 
 func gatewayTLSSecretName(route model.GatewayRoute) string {
-	if strings.TrimSpace(route.TLSMode) == "http-only" {
+	mode := strings.TrimSpace(route.TLSMode)
+	if mode == "http-only" || mode == "external" {
 		return ""
 	}
 	return dnsLabel("tls-" + route.Host)

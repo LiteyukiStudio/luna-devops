@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"strings"
+	"sync"
+	"time"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
 	"github.com/LiteyukiStudio/devops/internal/authz"
@@ -35,8 +37,10 @@ type Host interface {
 }
 
 type Handler struct {
-	host    Host
-	secrets secret.Store
+	host                   Host
+	secrets                secret.Store
+	externalCertCooldownMu sync.Mutex
+	externalCertCooldown   map[string]time.Time
 }
 
 // Handlers keeps the migrated receiver names compact while Handler remains the
@@ -44,7 +48,11 @@ type Handler struct {
 type Handlers = Handler
 
 func New(host Host) *Handler {
-	return &Handler{host: host, secrets: host.SecretStore()}
+	return &Handler{
+		host:                 host,
+		secrets:              host.SecretStore(),
+		externalCertCooldown: make(map[string]time.Time),
+	}
 }
 
 type paginationParams = transportapi.PaginationParams

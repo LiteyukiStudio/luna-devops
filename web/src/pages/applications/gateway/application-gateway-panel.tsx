@@ -1,7 +1,7 @@
 import type { GatewayRouteFormValues } from './application-gateway-form-fields'
 import type { DeploymentTarget, GatewayRoute, RuntimeCluster } from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MoreHorizontal, Pencil, Plus, SearchCheck, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { Controller, useController, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -59,6 +59,7 @@ const gatewayRouteTlsModeLabels: Record<GatewayRoute['tlsMode'], string> = {
   'http-challenge': 'gatewayRoutesPage.tlsHttpChallenge',
   'http-only': 'gatewayRoutesPage.tlsHttpOnly',
   'manual-cert': 'gatewayRoutesPage.tlsManualCert',
+  'external': 'gatewayRoutesPage.tlsExternal',
 }
 
 export interface ApplicationGatewayPanelHandle {
@@ -140,6 +141,19 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     },
     onError: error => toast.error(error.message),
   })
+  const triggerExternalCert = useMutation({
+    mutationFn: ({ force, routeId }: { force?: boolean, routeId: string }) =>
+      api.triggerGatewayRouteExternalCertificate(projectId, routeId, { force }),
+    onSuccess: (result) => {
+      toast.success(
+        result.action === 'skipped_covered'
+          ? t('gatewayRoutesPage.externalCertSkippedCovered')
+          : t('gatewayRoutesPage.externalCertTriggered'),
+      )
+      queryClient.invalidateQueries({ queryKey: ['gateway-routes', projectId] })
+    },
+    onError: error => toast.error(error.message),
+  })
   const checkDomain = useMutation({
     mutationFn: ({ deploymentTargetId, domainSuffix, host, routeId }: { deploymentTargetId?: string, domainSuffix?: string, host: string, routeId?: string }) => api.checkGatewayDomain(projectId, {
       deploymentTargetId,
@@ -198,6 +212,18 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                       <SearchCheck className="size-4" />
                       {t('gatewayRoutesPage.checkDomain')}
                     </DropdownMenuItem>
+                    {item.tlsMode === 'external' && (
+                      <>
+                        <DropdownMenuItem disabled={deleting || triggerExternalCert.isPending} onSelect={() => triggerExternalCert.mutate({ force: false, routeId: item.id })}>
+                          <ShieldCheck className="size-4" />
+                          {t('gatewayRoutesPage.triggerExternalCert')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={deleting || triggerExternalCert.isPending} onSelect={() => triggerExternalCert.mutate({ force: true, routeId: item.id })}>
+                          <RefreshCw className="size-4" />
+                          {t('gatewayRoutesPage.forceExternalCert')}
+                        </DropdownMenuItem>
+                      </>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem disabled={deleting} variant="destructive" onSelect={() => setRouteToDelete(item)}>
                       <Trash2 className="size-4" />
@@ -347,7 +373,7 @@ function GatewayRouteTlsSummary({ item }: { item: GatewayRoute }) {
   const { t } = useTranslation()
   const displayStatus = item.tlsMode === 'manual-cert' ? 'manual' : item.certificateStatus
   const failureMessage = item.certificateStatus === 'failed' ? item.certificateMessage?.trim() : ''
-  const expiresAt = (item.certificateStatus === 'issued' || item.certificateStatus === 'expired') && item.certificateNotAfter
+  const expiresAt = (item.certificateStatus === 'issued' || item.certificateStatus === 'ready' || item.certificateStatus === 'expired' || item.certificateStatus === 'degraded') && item.certificateNotAfter
     ? formatAbsoluteDateTime(item.certificateNotAfter)
     : ''
   const issuerKind = item.certificateIssuerKind?.trim()

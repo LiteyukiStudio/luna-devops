@@ -21,17 +21,21 @@ import { clusterResourcePolicySchema } from '../resources/cluster-resource-polic
 import { canInspectClusterKubeconfig, defaultGatewayPublicPort, formatGatewayDomainSuffixes, kubeconfigContextOptionLabel, normalizeFormPort, parseGatewayDomainSuffixes } from './cluster-helpers'
 import { ClusterNetworkPolicyStatus } from './cluster-network-policy-status'
 
-type ClusterForm = Omit<RuntimeCluster, 'gatewayDomainSuffixes' | 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt'> & {
+type ClusterForm = Omit<RuntimeCluster, 'gatewayDomainSuffixes' | 'id' | 'createdBy' | 'createdAt' | 'kubeconfigSet' | 'lastCheckedAt' | 'gatewayExternalCertSecretSet'> & {
   gatewayDomainSuffixesText: string
   kubeconfig?: string
+  gatewayExternalCertSecret?: string
+  gatewayExternalCertClearSecret?: boolean
 }
 
-const clusterNetworkErrorFields: Partial<Record<string, 'networkBlockedCIDRs' | 'networkGatewayNamespace' | 'buildEgressMode' | 'buildPrivateEgressCIDRs' | 'buildPrivateEgressPorts'>> = {
+const clusterNetworkErrorFields: Partial<Record<string, 'networkBlockedCIDRs' | 'networkGatewayNamespace' | 'buildEgressMode' | 'buildPrivateEgressCIDRs' | 'buildPrivateEgressPorts' | 'gatewayExternalCertBaseUrl' | 'gatewayExternalCertTimeoutSeconds'>> = {
   'runtime_cluster.network_blocked_cidrs_invalid': 'networkBlockedCIDRs',
   'runtime_cluster.network_gateway_namespace_invalid': 'networkGatewayNamespace',
   'runtime_cluster.build_egress_mode_invalid': 'buildEgressMode',
   'runtime_cluster.build_private_egress_cidrs_invalid': 'buildPrivateEgressCIDRs',
   'runtime_cluster.build_private_egress_ports_invalid': 'buildPrivateEgressPorts',
+  'runtime_cluster.external_cert_base_url_invalid': 'gatewayExternalCertBaseUrl',
+  'runtime_cluster.external_cert_timeout_invalid': 'gatewayExternalCertTimeoutSeconds',
 }
 
 const clusterDefaults: ClusterForm = {
@@ -43,6 +47,11 @@ const clusterDefaults: ClusterForm = {
   gatewayDefaultRequestHeaders: '',
   gatewayDefaultResponseHeaders: '',
   gatewayExternalTLSMode: 'none',
+  gatewayExternalCertScope: 'platform',
+  gatewayExternalCertBaseUrl: '',
+  gatewayExternalCertSecret: '',
+  gatewayExternalCertClearSecret: false,
+  gatewayExternalCertTimeoutSeconds: 0,
   gatewayForwardedHeadersMode: 'preserve',
   gatewayName: 'luna-gateway',
   gatewayNamespace: 'kube-system',
@@ -181,8 +190,17 @@ export function ClusterFormDialog({ editingCluster, open, projects, projectsErro
     const maxConcurrentBuilds = Number.isFinite(values.maxConcurrentBuilds) && values.maxConcurrentBuilds > 0
       ? Math.floor(values.maxConcurrentBuilds)
       : 4
+    const extCertScope = values.gatewayExternalCertScope || 'platform'
+    const extCertTimeout = Number.isFinite(values.gatewayExternalCertTimeoutSeconds) && (values.gatewayExternalCertTimeoutSeconds ?? 0) >= 0
+      ? Math.min(60, Math.trunc(values.gatewayExternalCertTimeoutSeconds ?? 0))
+      : 0
     saveCluster.mutate({
       ...values,
+      gatewayExternalCertScope: extCertScope,
+      gatewayExternalCertBaseUrl: extCertScope === 'cluster' ? (values.gatewayExternalCertBaseUrl ?? '').trim() : '',
+      gatewayExternalCertSecret: extCertScope === 'cluster' && !values.gatewayExternalCertClearSecret ? (values.gatewayExternalCertSecret ?? '').trim() : '',
+      gatewayExternalCertClearSecret: extCertScope === 'cluster' ? Boolean(values.gatewayExternalCertClearSecret) : false,
+      gatewayExternalCertTimeoutSeconds: extCertScope === 'cluster' ? extCertTimeout : 0,
       gatewayHttpListenerPort: normalizeFormPort(values.gatewayHttpListenerPort, 8080),
       gatewayHttpsListenerPort: normalizeFormPort(values.gatewayHttpsListenerPort, 8443),
       gatewayPublicPort: normalizeFormPort(values.gatewayPublicPort, defaultGatewayPublicPort(values.gatewayPublicScheme)),
@@ -407,6 +425,47 @@ export function ClusterFormDialog({ editingCluster, open, projects, projectsErro
                       />
                     )}
                   </Field>
+                  <Field hint={t('clustersPage.gatewayExternalCertScopeHint')} label={t('clustersPage.gatewayExternalCertScope')}>
+                    {fieldControl => (
+                      <Controller
+                        control={form.control}
+                        name="gatewayExternalCertScope"
+                        render={({ field }) => (
+                          <Select value={field.value || 'platform'} onValueChange={field.onChange}>
+                            <SelectTrigger {...fieldControl} className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="platform">{t('clustersPage.gatewayExternalCertScopePlatform')}</SelectItem>
+                              <SelectItem value="cluster">{t('clustersPage.gatewayExternalCertScopeCluster')}</SelectItem>
+                              <SelectItem value="disabled">{t('clustersPage.gatewayExternalCertScopeDisabled')}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    )}
+                  </Field>
+                  {form.watch('gatewayExternalCertScope') === 'cluster' && (
+                    <>
+                      <Field error={form.formState.errors.gatewayExternalCertBaseUrl?.message} hint={t('clustersPage.gatewayExternalCertBaseUrlHint')} label={t('clustersPage.gatewayExternalCertBaseUrl')}>
+                        <Input {...form.register('gatewayExternalCertBaseUrl')} placeholder="https://cert-bridge.internal.example.com" />
+                      </Field>
+                      <Field hint={editingCluster?.gatewayExternalCertSecretSet ? t('clustersPage.gatewayExternalCertSecretConfiguredHint') : t('clustersPage.gatewayExternalCertSecretHint')} label={t('clustersPage.gatewayExternalCertSecret')}>
+                        <Input {...form.register('gatewayExternalCertSecret')} autoComplete="new-password" disabled={Boolean(form.watch('gatewayExternalCertClearSecret'))} placeholder={editingCluster?.gatewayExternalCertSecretSet ? '••••••••' : ''} type="password" />
+                      </Field>
+                      {editingCluster?.gatewayExternalCertSecretSet && (
+                        <div className="md:col-span-2">
+                          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <input {...form.register('gatewayExternalCertClearSecret')} className="size-4 rounded border-border" type="checkbox" />
+                            <span>{t('clustersPage.gatewayExternalCertClearSecret')}</span>
+                          </label>
+                        </div>
+                      )}
+                      <Field error={form.formState.errors.gatewayExternalCertTimeoutSeconds?.message} hint={t('clustersPage.gatewayExternalCertTimeoutHint')} label={t('clustersPage.gatewayExternalCertTimeoutSeconds')}>
+                        <Input {...form.register('gatewayExternalCertTimeoutSeconds', { max: 60, min: 0, valueAsNumber: true })} max={60} min={0} type="number" />
+                      </Field>
+                    </>
+                  )}
                 </div>
               </ProgressiveSection>
               <ProgressiveSection description={t('clustersPage.gatewayInternalConfigDescription')} summary={`${watchedGateway.gatewayControllerType} · ${watchedGateway.gatewayHttpListenerPort} / ${watchedGateway.gatewayHttpsListenerPort}`} title={t('clustersPage.gatewayInternalConfig')}>
@@ -532,6 +591,11 @@ function formValuesFromCluster(cluster: RuntimeCluster): ClusterForm {
     gatewayDefaultRequestHeaders: cluster.gatewayDefaultRequestHeaders || '',
     gatewayDefaultResponseHeaders: cluster.gatewayDefaultResponseHeaders || '',
     gatewayExternalTLSMode: cluster.gatewayExternalTLSMode || 'none',
+    gatewayExternalCertScope: cluster.gatewayExternalCertScope || 'platform',
+    gatewayExternalCertBaseUrl: cluster.gatewayExternalCertBaseUrl || '',
+    gatewayExternalCertSecret: '',
+    gatewayExternalCertClearSecret: false,
+    gatewayExternalCertTimeoutSeconds: cluster.gatewayExternalCertTimeoutSeconds ?? 0,
     gatewayForwardedHeadersMode: cluster.gatewayForwardedHeadersMode || 'preserve',
     gatewayName: cluster.gatewayName || 'luna-gateway',
     gatewayNamespace: cluster.gatewayNamespace || 'kube-system',

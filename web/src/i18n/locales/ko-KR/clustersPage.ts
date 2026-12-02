@@ -258,6 +258,19 @@ const clustersPage = {
     confirmTitle: '프로젝트 간 공유 승인',
     confirmDescription: '승인하면 "{{consumer}}"가 "{{provider}}"이 공유한 서비스에 접근할 수 있습니다. 이 작업은 감사 로그에 기록됩니다.',
   },
+  gatewayExternalCertScope: '외부 인증서 브리지 범위',
+  gatewayExternalCertScopeHint: '기본적으로 플랫폼 외부 인증서 설정을 상속하며, 클러스터별로 재정의하거나 비활성화할 수 있습니다.',
+  gatewayExternalCertScopePlatform: '플랫폼 기본값 상속',
+  gatewayExternalCertScopeCluster: '클러스터 개별 설정',
+  gatewayExternalCertScopeDisabled: '비활성화',
+  gatewayExternalCertBaseUrl: '클러스터 외부 인증서 서비스 URL',
+  gatewayExternalCertBaseUrlHint: '범위가 클러스터 개별 설정일 때 사용됩니다(예: https://cert-bridge.internal).',
+  gatewayExternalCertSecret: '서명 시크릿 (HMAC)',
+  gatewayExternalCertSecretHint: '외부 인증서 서비스로 보내는 요청에 HMAC-SHA256 서명을 추가합니다.',
+  gatewayExternalCertSecretConfiguredHint: '시크릿이 이미 설정되어 있습니다. 비워 두면 기존 값을 유지합니다.',
+  gatewayExternalCertTimeoutSeconds: '요청 타임아웃 (초)',
+  gatewayExternalCertTimeoutHint: '0으로 설정하면 플랫폼 기본 타임아웃을 사용합니다.',
+  gatewayExternalCertClearSecret: '저장된 클러스터 서명 시크릿 삭제',
 }
 
 export default clustersPage

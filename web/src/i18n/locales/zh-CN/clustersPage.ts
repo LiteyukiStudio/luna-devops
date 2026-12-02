@@ -258,6 +258,19 @@ const clustersPage = {
     confirmTitle: '批准跨项目共享',
     confirmDescription: '批准后，“{{consumer}}”可以访问“{{provider}}”共享的服务。该操作会写入审计。',
   },
+  gatewayExternalCertScope: '外部证书桥接作用域',
+  gatewayExternalCertScopeHint: '默认继承平台级外部证书服务配置，也可为当前集群单独指定或禁用。',
+  gatewayExternalCertScopePlatform: '继承平台默认',
+  gatewayExternalCertScopeCluster: '集群独立配置',
+  gatewayExternalCertScopeDisabled: '禁用',
+  gatewayExternalCertBaseUrl: '集群外部证书服务地址',
+  gatewayExternalCertBaseUrlHint: '仅当作用域为“集群独立配置”时生效，例如 https://cert-bridge.internal。',
+  gatewayExternalCertSecret: '签名密钥（HMAC Secret）',
+  gatewayExternalCertSecretHint: '用于对发往外部证书服务的请求进行 HMAC-SHA256 签名。',
+  gatewayExternalCertSecretConfiguredHint: '已配置密钥；留空表示保持现有密钥不变。',
+  gatewayExternalCertTimeoutSeconds: '请求超时（秒）',
+  gatewayExternalCertTimeoutHint: '填 0 表示沿用平台默认超时。',
+  gatewayExternalCertClearSecret: '清除已保存的集群签名密钥',
 }
 
 export default clustersPage

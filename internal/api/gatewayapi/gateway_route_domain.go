@@ -232,6 +232,12 @@ func gatewayRouteAccessURL(route model.GatewayRoute, scheme string, publicPort i
 	if host == "" {
 		return ""
 	}
+	if strings.EqualFold(strings.TrimSpace(route.TLSMode), "external") {
+		if scheme != "https" && publicPort == 80 {
+			publicPort = 443
+		}
+		scheme = "https"
+	}
 	if scheme != "https" {
 		scheme = "http"
 	}

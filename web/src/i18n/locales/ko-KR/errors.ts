@@ -95,6 +95,7 @@ const errors = {
     internal_error: '배포 구성 처리에 실패했습니다. 잠시 후 다시 시도하세요.',
   },
   gateway_route: {
+    external_cert_mode_required: '활성화되어 있고 외부 인증서 모드를 사용하는 경로만 검증을 트리거할 수 있습니다.',
     target_internal: '이 배포 설정은 내부 서비스이므로 접근 경로를 만들 수 없습니다.',
   },
   deployment_target: {
@@ -120,6 +121,9 @@ const errors = {
     resource_name_required: '리소스 이름을 입력하세요.',
   },
   runtime_cluster: {
+    external_cert_base_url_invalid: '외부 인증서 브리지 URL 형식이 올바르지 않습니다. 유효한 http:// 또는 https:// URL을 입력하세요.',
+    external_cert_timeout_invalid: '외부 인증서 브리지 타임아웃은 0~60초 사이여야 합니다.',
+    external_cert_secret_store_failed: '외부 인증서 서명 시크릿을 안전하게 저장하지 못했습니다.',
     egress_exception_name_invalid: '이름은 1–64자여야 합니다.',
     egress_exception_reason_invalid: '승인 사유는 필수이며 최대 500자입니다.',
     egress_exception_cidr_invalid: '대상 CIDR이 잘못되었습니다. /0, IPv4 매핑 형식, 클라우드 메타데이터 주소는 사용할 수 없습니다.',
@@ -366,6 +370,20 @@ const errors = {
     in_use: '이 레지스트리는 배포 구성에서 참조 중입니다. 관련 배포 구성을 먼저 수정하거나 삭제하세요.',
     credential_in_use: '이 레지스트리 자격 증명은 리포지토리 배포 구성에 필요합니다. 다른 푸시 자격 증명을 추가하거나 관련 배포 구성을 먼저 수정하세요.',
     credential_scope_conflict: '하위 레지스트리 자격 증명의 공유 프로젝트 범위를 먼저 조정하세요.',
+  },
+  gateway: {
+    external_cert_not_configured: '이 클러스터에 외부 인증서 브리지가 설정되지 않았거나 비활성화되어 있습니다.',
+    external_cert_rate_limited: '인증서 검증 요청이 너무 빈번합니다. 쿨다운 후 다시 시도하세요.',
+    external_cert_dns_failed: '도메인 DNS 해석이 아직 반영되지 않았거나 대상 진입점을 가리키지 않습니다.',
+    external_cert_bridge_unavailable: '외부 인증서 브리지에 연결할 수 없습니다. 잠시 후 다시 시도하세요.',
+  },
+  external_cert: {
+    settings_load_failed: '외부 인증서 브리지 설정을 불러오지 못했습니다.',
+    settings_invalid: '외부 인증서 브리지 설정이 올바르지 않습니다. URL과 타임아웃/쿨다운 값을 확인하세요.',
+    secret_store_failed: '서명 시크릿을 안전하게 저장하지 못했습니다.',
+    settings_update_failed: '외부 인증서 브리지 설정을 저장하지 못했습니다.',
+    not_configured: '먼저 외부 인증서 브리지 기본 URL을 입력하고 저장하세요.',
+    bridge_unavailable: '외부 인증서 브리지에 연결할 수 없거나 서명 검증에 실패했습니다.',
   },
 }
 

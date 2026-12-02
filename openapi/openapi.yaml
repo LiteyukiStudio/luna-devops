@@ -623,6 +623,69 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /api/v1/gateway/external-cert-settings:
+    get:
+      operationId: getPlatformExternalCertSettings
+      tags: [Gateway]
+      summary: Get platform external certificate bridge settings
+      x-luna-cli:
+        requiredScopes: ["config:read"]
+      responses:
+        "200":
+          description: Current platform external certificate bridge settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformExternalCertSettings" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: updatePlatformExternalCertSettings
+      tags: [Gateway]
+      summary: Update platform external certificate bridge settings
+      x-luna-cli:
+        requiredScopes: ["config:write"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlatformExternalCertSettingsInput" }
+      responses:
+        "200":
+          description: Updated platform external certificate bridge settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformExternalCertSettings" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/gateway/external-cert-settings/test:
+    post:
+      operationId: testPlatformExternalCertSettings
+      tags: [Gateway]
+      summary: Test platform external certificate bridge connectivity
+      x-luna-cli:
+        requiredScopes: ["config:write"]
+      responses:
+        "200":
+          description: Bridge is reachable and accepted the signed probe.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: External certificate bridge rejected the probe or was unreachable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /api/v1/auth/providers:
     get:
       operationId: listAuthProviders
@@ -10705,6 +10768,63 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/gateway-routes/{routeId}/certificate/trigger:
+    post:
+      operationId: triggerGatewayRouteExternalCertificate
+      tags: [Gateway]
+      summary: Trigger external certificate verification and issuance
+      x-luna-cli:
+        requiredScopes: ["gateway:manage"]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: routeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExternalCertTriggerInput" }
+      responses:
+        "200":
+          description: External certificate trigger accepted or skipped because an existing certificate covers the domain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExternalCertTriggerResponse" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: DNS verification failed on external certificate bridge.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: Cooldown active for this route.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "502":
+          description: External certificate bridge unreachable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "503":
+          description: Cluster runtime unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /api/v1/projects/{projectId}/gateway-routes/check-domain:
     get:
       operationId: checkGatewayDomain
@@ -16368,6 +16488,11 @@ components:
           description: Domain covered by the managed wildcard certificate. Empty input uses the first gatewayDomainSuffixes value.
         gatewayWildcardCertSecretName: { type: string }
         gatewayExternalTLSMode: { type: string, enum: [none, gateway, upstream] }
+        gatewayExternalCertScope: { type: string, enum: [platform, cluster, disabled], default: platform }
+        gatewayExternalCertBaseUrl: { type: string }
+        gatewayExternalCertSecret: { type: string, writeOnly: true }
+        gatewayExternalCertClearSecret: { type: boolean, writeOnly: true }
+        gatewayExternalCertTimeoutSeconds: { type: integer, minimum: 0, maximum: 60 }
         gatewayForwardedHeadersMode: { type: string, enum: [preserve, overwrite, none] }
         gatewayTrustedProxyCIDRs: { type: string }
         networkBlockedCIDRs:
@@ -16390,6 +16515,48 @@ components:
           description: Comma-separated TCP ports allowed to buildPrivateEgressCIDRs, 1-65535, at most 16; empty means 443 (`runtime_cluster.build_private_egress_ports_invalid`).
         gatewayDefaultRequestHeaders: { type: string }
         gatewayDefaultResponseHeaders: { type: string }
+    PlatformExternalCertSettings:
+      type: object
+      required: [enabled, baseUrl, signingSecretSet, timeoutSeconds, cooldownSeconds, forceCooldownSeconds]
+      properties:
+        enabled: { type: boolean }
+        baseUrl: { type: string }
+        signingSecretSet: { type: boolean }
+        timeoutSeconds: { type: integer, minimum: 1, maximum: 60 }
+        cooldownSeconds: { type: integer, minimum: 0, maximum: 86400 }
+        forceCooldownSeconds: { type: integer, minimum: 0, maximum: 86400 }
+    PlatformExternalCertSettingsInput:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        baseUrl: { type: string }
+        signingSecret: { type: string, writeOnly: true }
+        clearSigningSecret: { type: boolean, writeOnly: true }
+        timeoutSeconds: { type: integer, minimum: 1, maximum: 60 }
+        cooldownSeconds: { type: integer, minimum: 0, maximum: 86400 }
+        forceCooldownSeconds: { type: integer, minimum: 0, maximum: 86400 }
+    ExternalCertTriggerInput:
+      type: object
+      properties:
+        force: { type: boolean, default: false }
+    ExternalCertTriggerResponse:
+      type: object
+      properties:
+        action: { type: string }
+        code: { type: string }
+        domains:
+          type: array
+          items:
+            type: object
+            properties:
+              domain: { type: string }
+              status: { type: string }
+              coveredBy: { type: string }
+              expiresAt: { type: string, format: date-time, nullable: true }
+              messageCode: { type: string }
+              reasonCode: { type: string }
+              expected: { type: string }
+              observed: { type: string }
     RuntimeCluster:
       allOf:
         - $ref: "#/components/schemas/RuntimeClusterInput"
@@ -16398,6 +16565,7 @@ components:
           properties:
             id: { type: string, pattern: '^clu_' }
             kubeconfigSet: { type: boolean }
+            gatewayExternalCertSecretSet: { type: boolean }
             deleteStatus: { type: string, enum: [active, deleting, delete_failed, deleted] }
             deleteStartedAt: { type: string, format: date-time }
             deleteFinishedAt: { type: string, format: date-time }

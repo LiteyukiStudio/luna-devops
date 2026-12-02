@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
+	"github.com/LiteyukiStudio/devops/internal/externalcert"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	projectservice "github.com/LiteyukiStudio/devops/internal/project"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
@@ -81,12 +82,15 @@ func (h *Handlers) runtimeClusterResponseForUser(user model.User, cluster model.
 	cluster.GatewayDomainSuffixes = runtimecluster.DecodeGatewayDomainSuffixes(cluster.GatewayDomainSuffixesRaw)
 	cluster.KubeconfigSet = cluster.KubeconfigRef != ""
 	cluster.Kubeconfig = ""
+	cluster.GatewayExternalCertScope = externalcert.NormalizeScope(cluster.GatewayExternalCertScope)
+	cluster.GatewayExternalCertSecretSet = strings.TrimSpace(cluster.GatewayExternalCertSecretRef) != ""
 	canInspect, err := h.host.CanInspectScopedResourceConfigByID(user, cluster.Scope, cluster.OwnerRef, scopedResourceRuntimeCluster, cluster.ID, ctx)
 	if err != nil {
 		return model.RuntimeCluster{}, err
 	}
 	if !canInspect {
 		cluster.Endpoint = ""
+		cluster.GatewayExternalCertBaseURL = ""
 	}
 	return cluster, nil
 }

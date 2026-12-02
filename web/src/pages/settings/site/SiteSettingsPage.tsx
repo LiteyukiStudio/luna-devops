@@ -33,13 +33,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { buildEnvironmentToRows, rowsToBuildEnvironment } from '@/lib/environment-variables'
 import { AIAssistantSettingsPanel } from '@/pages/settings/ai/ai-assistant-settings-panel'
 import { BrandColorPresetField } from '@/pages/settings/appearance/brand-color-preset-field'
+import { ExternalCertSettingsPanel } from '@/pages/settings/gateway/external-cert-settings-panel'
 import { AuthRegistrationSettingsPanel } from '@/pages/settings/identity/auth-registration-settings-panel'
 import { MailSettingsPanel } from '@/pages/settings/mail/mail-settings-panel'
 import { configDefinitionText } from './config-definition-text'
 import { changedConfigValues } from './site-settings-values'
 
 const siteBrandColorPresetKey = 'site.brandColorPreset'
-const SITE_SETTINGS_TABS = ['brand', 'registration', 'mail', 'security', 'build', 'billing', 'retention', 'ai'] as const
+const SITE_SETTINGS_TABS = ['brand', 'registration', 'mail', 'gateway', 'security', 'build', 'billing', 'retention', 'ai'] as const
 
 function resolveInitialSiteSettingsTab(): string {
   const hash = window.location.hash.replace(/^#/, '')
@@ -149,7 +150,7 @@ export function SiteSettingsPage() {
     return renderLoaded()
   }
 
-  const isConfigFormTab = !['registration', 'mail', 'build', 'ai'].includes(activeTab)
+  const isConfigFormTab = !['registration', 'mail', 'gateway', 'build', 'ai'].includes(activeTab)
 
   return (
     <PageShell spacing="compact" width="settings">
@@ -159,6 +160,7 @@ export function SiteSettingsPage() {
             { value: 'brand', label: t('settings.siteConfigTitle') },
             { value: 'registration', label: t('settings.registration.tab') },
             { value: 'mail', label: t('settings.mail.tab') },
+            { value: 'gateway', label: t('settings.externalCert.tab') },
             { value: 'security', label: t('settings.securityEgressTitle') },
             { value: 'build', label: t('settings.buildConfigTitle') },
             { value: 'billing', label: t('settings.billingConfigTitle') },
@@ -182,6 +184,9 @@ export function SiteSettingsPage() {
           </TabsContent>
           <TabsContent value="mail">
             <MailSettingsPanel />
+          </TabsContent>
+          <TabsContent value="gateway">
+            <ExternalCertSettingsPanel />
           </TabsContent>
           <TabsContent value="security">
             <div className="max-w-3xl">

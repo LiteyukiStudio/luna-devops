@@ -105,6 +105,7 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 	}
 	// 持有出站例外的项目空间对外开放入口时可能成为内网跳板，审计中标出例外数量。
 	h.host.AuditWithContext(user.ID, "gateway_route.create", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), project.ID), ctx.Request.Context())
+	h.notifyExternalCertRouteSaved(ctx.Request.Context(), route, nil, user.Email)
 	route.Status = "progressing"
 	route.ObservationCode = "gateway_route.apply_queued"
 	ctx.JSON(http.StatusCreated, route)
@@ -142,6 +143,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		h.writeGatewayRuntimeClusterError(ctx, err)
 		return
 	}
+	previousRoute := route
 	route.ApplicationID = next.ApplicationID
 	route.DeploymentTargetID = next.DeploymentTargetID
 	route.Host = next.Host
@@ -177,6 +179,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		return
 	}
 	h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), project.ID), ctx.Request.Context())
+	h.notifyExternalCertRouteSaved(ctx.Request.Context(), route, &previousRoute, user.Email)
 	route.Status = "progressing"
 	route.ObservationCode = "gateway_route.apply_queued"
 	ctx.JSON(http.StatusOK, route)
@@ -213,6 +216,7 @@ func (h *Handlers) DeleteGatewayRoute(ctx *gin.Context) {
 		return
 	}
 	h.host.AuditWithContext(user.ID, "gateway.delete", route.ID, true, "cleanup_queued", ctx.Request.Context())
+	h.notifyExternalCertRouteDeleted(ctx.Request.Context(), route, user.Email)
 	ctx.Status(http.StatusNoContent)
 }
 

@@ -337,7 +337,7 @@ func gatewayRouteInputEnabled(value *bool) bool {
 
 func normalizeTLSMode(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "http-challenge", "manual-cert":
+	case "http-challenge", "manual-cert", "external":
 		return strings.ToLower(strings.TrimSpace(value))
 	default:
 		return "http-only"

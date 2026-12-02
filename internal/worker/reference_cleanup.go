@@ -373,6 +373,9 @@ func cleanupOrphanProjectScopedResources(ctx context.Context, tx *gorm.DB, secre
 			if err := secrets.DeleteRefContextWithDB(ctx, tx, cluster.KubeconfigRef, "runtime_cluster:"+cluster.ID+":kubeconfig"); err != nil {
 				return err
 			}
+			if err := secrets.DeleteRefContextWithDB(ctx, tx, cluster.GatewayExternalCertSecretRef, "runtime_cluster:"+cluster.ID+":external_cert_secret"); err != nil {
+				return err
+			}
 			var exceptionIDs []string
 			if err := tx.Model(&model.NetworkEgressException{}).Where("runtime_cluster_id = ?", cluster.ID).Pluck("id", &exceptionIDs).Error; err != nil {
 				return err
@@ -386,10 +389,11 @@ func cleanupOrphanProjectScopedResources(ctx context.Context, tx *gorm.DB, secre
 				}
 			}
 			if err := tx.Model(&model.RuntimeCluster{}).Where("id = ?", cluster.ID).Updates(map[string]any{
-				"delete_status":      "deleted",
-				"delete_message":     "",
-				"delete_finished_at": &finishedAt,
-				"kubeconfig_ref":     "",
+				"delete_status":                    "deleted",
+				"delete_message":                   "",
+				"delete_finished_at":               &finishedAt,
+				"kubeconfig_ref":                   "",
+				"gateway_external_cert_secret_ref": "",
 			}).Error; err != nil {
 				return err
 			}

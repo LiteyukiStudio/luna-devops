@@ -225,11 +225,12 @@ func summarizeProjectDiagnosticsAccessRoutes(routes []model.GatewayRoute, observ
 	var ready int64
 	anyUnavailable := false
 	for _, route := range routes {
-		certUnavailable := route.TLSMode == "http-challenge" && route.CertificateStatus == observation.StatusUnavailable
+		certUnavailable := (route.TLSMode == "http-challenge" || route.TLSMode == "external") && route.CertificateStatus == observation.StatusUnavailable
 		if route.Status == observation.StatusUnavailable || certUnavailable {
 			anyUnavailable = true
 		}
-		certHealthy := route.TLSMode != "http-challenge" || route.CertificateStatus == "issued"
+		certHealthy := (route.TLSMode != "http-challenge" || route.CertificateStatus == "issued") &&
+			(route.TLSMode != "external" || route.CertificateStatus == "ready")
 		if route.Status == observation.StatusReady && certHealthy {
 			ready++
 			continue

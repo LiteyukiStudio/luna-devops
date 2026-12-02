@@ -95,6 +95,7 @@ const errors = {
     internal_error: 'The deploy config operation failed. Try again later.',
   },
   gateway_route: {
+    external_cert_mode_required: 'Only enabled gateway routes using external certificate mode can trigger verification.',
     target_internal: 'This deployment target is internal and cannot have routes.',
   },
   deployment_target: {
@@ -120,6 +121,9 @@ const errors = {
     resource_name_required: 'Enter the resource name.',
   },
   runtime_cluster: {
+    external_cert_base_url_invalid: 'Invalid external certificate bridge URL. Use a valid http:// or https:// URL.',
+    external_cert_timeout_invalid: 'External certificate bridge timeout must be between 0 and 60 seconds.',
+    external_cert_secret_store_failed: 'Failed to securely store the external certificate signing secret.',
     egress_exception_name_invalid: 'The name must be 1–64 characters.',
     egress_exception_reason_invalid: 'An approval reason is required, at most 500 characters.',
     egress_exception_cidr_invalid: 'The target CIDR is invalid: it cannot be /0, IPv4-mapped, or a cloud metadata address.',
@@ -366,6 +370,20 @@ const errors = {
     in_use: 'This artifact registry is still referenced by deployment configs. Update or delete those deployment configs first.',
     credential_in_use: 'This registry credential is required by repository deployment configs. Add another push credential or update those deployment configs first.',
     credential_scope_conflict: 'Update the project scope of child registry credentials first.',
+  },
+  gateway: {
+    external_cert_not_configured: 'External certificate bridge is not configured or is disabled for this cluster.',
+    external_cert_rate_limited: 'Certificate verification was triggered too recently. Please wait for the cooldown to expire.',
+    external_cert_dns_failed: 'Domain DNS resolution has not propagated or does not point to the expected target.',
+    external_cert_bridge_unavailable: 'External certificate bridge is currently unreachable. Please try again later.',
+  },
+  external_cert: {
+    settings_load_failed: 'Failed to load external certificate bridge settings.',
+    settings_invalid: 'Invalid external certificate bridge settings. Check the URL and timeout/cooldown values.',
+    secret_store_failed: 'Failed to store the signing secret securely.',
+    settings_update_failed: 'Failed to save external certificate bridge settings.',
+    not_configured: 'Configure and save the external certificate bridge base URL first.',
+    bridge_unavailable: 'External certificate bridge is unreachable or rejected the signed probe.',
   },
 }
 

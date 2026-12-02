@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
+	"github.com/LiteyukiStudio/devops/internal/externalcert"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
 	"github.com/LiteyukiStudio/devops/internal/resourcepolicy"
@@ -87,6 +88,36 @@ func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, in
 		writeErrorCode(ctx, http.StatusBadRequest, "runtime.resource_policy_invalid", err.Error())
 		return model.RuntimeCluster{}, "", false
 	}
+	extCertScope := externalcert.NormalizeScope(input.GatewayExternalCertScope)
+	extCertBaseURL := externalcert.NormalizeBaseURL(input.GatewayExternalCertBaseURL)
+	rawExtCertSecret := strings.TrimSpace(input.GatewayExternalCertSecret)
+	if !authz.IsPlatformAdmin(user.Role) && (extCertScope != externalcert.ScopePlatform || extCertBaseURL != "" || rawExtCertSecret != "" || input.GatewayExternalCertClearSecret || input.GatewayExternalCertTimeoutSeconds != 0) {
+		writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "only platform admins can override cluster external certificate bridge settings")
+		return model.RuntimeCluster{}, "", false
+	}
+	if extCertScope != externalcert.ScopeCluster {
+		extCertBaseURL = ""
+	}
+	if extCertScope == externalcert.ScopeCluster {
+		if err := externalcert.ValidateBaseURL(extCertBaseURL); err != nil {
+			writeErrorCode(ctx, http.StatusBadRequest, "runtime_cluster.external_cert_base_url_invalid", err.Error())
+			return model.RuntimeCluster{}, "", false
+		}
+	}
+	if input.GatewayExternalCertTimeoutSeconds < 0 || input.GatewayExternalCertTimeoutSeconds > externalcert.MaxTimeoutSeconds {
+		writeErrorCode(ctx, http.StatusBadRequest, "runtime_cluster.external_cert_timeout_invalid", "gatewayExternalCertTimeoutSeconds must be between 0 and 60")
+		return model.RuntimeCluster{}, "", false
+	}
+	extCertSecretRef := ""
+	if input.GatewayExternalCertClearSecret || extCertScope != externalcert.ScopeCluster {
+		extCertSecretRef = "__clear__"
+	} else if rawExtCertSecret != "" {
+		if !h.secrets.Available() {
+			writeErrorCode(ctx, http.StatusInternalServerError, "runtime_cluster.external_cert_secret_store_failed", "secret store is unavailable")
+			return model.RuntimeCluster{}, "", false
+		}
+		extCertSecretRef = "__raw__:" + rawExtCertSecret
+	}
 	return model.RuntimeCluster{
 		ID:                            clusterID,
 		Name:                          strings.TrimSpace(input.Name),
@@ -120,8 +151,12 @@ func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, in
 		GatewayWildcardCertEnabled:    input.GatewayWildcardCertEnabled,
 		GatewayWildcardCertDomain:     runtimecluster.NormalizeGatewayDomainSuffix(input.GatewayWildcardCertDomain),
 		GatewayWildcardCertSecretName: dnsLabelName(input.GatewayWildcardCertSecretName),
-		GatewayExternalTLSMode:        normalizeGatewayExternalTLSMode(input.GatewayExternalTLSMode),
-		GatewayForwardedHeadersMode:   normalizeGatewayForwardedHeadersMode(input.GatewayForwardedHeadersMode),
+		GatewayExternalTLSMode:            normalizeGatewayExternalTLSMode(input.GatewayExternalTLSMode),
+		GatewayExternalCertScope:          extCertScope,
+		GatewayExternalCertBaseURL:        extCertBaseURL,
+		GatewayExternalCertSecretRef:      extCertSecretRef,
+		GatewayExternalCertTimeoutSeconds: input.GatewayExternalCertTimeoutSeconds,
+		GatewayForwardedHeadersMode:       normalizeGatewayForwardedHeadersMode(input.GatewayForwardedHeadersMode),
 		GatewayTrustedProxyCIDRs:      strings.TrimSpace(input.GatewayTrustedProxyCIDRs),
 		NetworkBlockedCIDRs:           networkBlockedCIDRs,
 		NetworkGatewayNamespace:       networkGatewayNamespace,
@@ -149,6 +184,15 @@ var (
 
 func (h *Handlers) createRuntimeClusterWithDefault(cluster model.RuntimeCluster, flattenedKubeconfig, userID string, ctx context.Context) (model.RuntimeCluster, error) {
 	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if cluster.GatewayExternalCertSecretRef == "__clear__" {
+			cluster.GatewayExternalCertSecretRef = ""
+		} else if rawSecret, ok := strings.CutPrefix(cluster.GatewayExternalCertSecretRef, "__raw__:"); ok {
+			ref, storeErr := h.secrets.StoreContextWithDB(ctx, tx, rawSecret, userID, "runtime_cluster:"+cluster.ID+":external_cert_secret")
+			if storeErr != nil {
+				return storeErr
+			}
+			cluster.GatewayExternalCertSecretRef = ref
+		}
 		if strings.TrimSpace(flattenedKubeconfig) != "" && h.secrets.Available() {
 			ref, storeErr := h.secrets.StoreContextWithDB(ctx, tx, flattenedKubeconfig, userID, "runtime_cluster:"+cluster.ID+":kubeconfig")
 			if storeErr != nil {
@@ -233,6 +277,29 @@ func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.
 		locked.GatewayWildcardCertDomain = next.GatewayWildcardCertDomain
 		locked.GatewayWildcardCertSecretName = next.GatewayWildcardCertSecretName
 		locked.GatewayExternalTLSMode = next.GatewayExternalTLSMode
+		locked.GatewayExternalCertScope = externalcert.NormalizeScope(next.GatewayExternalCertScope)
+		locked.GatewayExternalCertBaseURL = next.GatewayExternalCertBaseURL
+		locked.GatewayExternalCertTimeoutSeconds = next.GatewayExternalCertTimeoutSeconds
+		extCertResource := "runtime_cluster:" + locked.ID + ":external_cert_secret"
+		if next.GatewayExternalCertSecretRef == "__clear__" {
+			if strings.TrimSpace(previous.GatewayExternalCertSecretRef) != "" {
+				if delErr := h.secrets.DeleteRefContextWithDB(ctx, tx, previous.GatewayExternalCertSecretRef, extCertResource); delErr != nil {
+					return delErr
+				}
+			}
+			locked.GatewayExternalCertSecretRef = ""
+		} else if rawSecret, ok := strings.CutPrefix(next.GatewayExternalCertSecretRef, "__raw__:"); ok {
+			newRef, storeErr := h.secrets.StoreContextWithDB(ctx, tx, rawSecret, userID, extCertResource)
+			if storeErr != nil {
+				return storeErr
+			}
+			if strings.TrimSpace(previous.GatewayExternalCertSecretRef) != "" && previous.GatewayExternalCertSecretRef != newRef {
+				if delErr := h.secrets.DeleteRefContextWithDB(ctx, tx, previous.GatewayExternalCertSecretRef, extCertResource); delErr != nil {
+					return delErr
+				}
+			}
+			locked.GatewayExternalCertSecretRef = newRef
+		}
 		locked.GatewayForwardedHeadersMode = next.GatewayForwardedHeadersMode
 		locked.NetworkBlockedCIDRs = next.NetworkBlockedCIDRs
 		locked.NetworkGatewayNamespace = next.NetworkGatewayNamespace
@@ -418,8 +485,13 @@ type runtimeClusterInput struct {
 	GatewayCertificateNamespace   string   `json:"gatewayCertificateNamespace"`
 	GatewayWildcardCertDomain     string   `json:"gatewayWildcardCertDomain"`
 	GatewayWildcardCertSecretName string   `json:"gatewayWildcardCertSecretName"`
-	GatewayExternalTLSMode        string   `json:"gatewayExternalTLSMode"`
-	GatewayForwardedHeadersMode   string   `json:"gatewayForwardedHeadersMode"`
+	GatewayExternalTLSMode            string   `json:"gatewayExternalTLSMode"`
+	GatewayExternalCertScope          string   `json:"gatewayExternalCertScope"`
+	GatewayExternalCertBaseURL        string   `json:"gatewayExternalCertBaseUrl"`
+	GatewayExternalCertSecret         string   `json:"gatewayExternalCertSecret"`
+	GatewayExternalCertClearSecret    bool     `json:"gatewayExternalCertClearSecret"`
+	GatewayExternalCertTimeoutSeconds int      `json:"gatewayExternalCertTimeoutSeconds"`
+	GatewayForwardedHeadersMode       string   `json:"gatewayForwardedHeadersMode"`
 	GatewayTrustedProxyCIDRs      string   `json:"gatewayTrustedProxyCIDRs"`
 	NetworkBlockedCIDRs           string   `json:"networkBlockedCIDRs"`
 	NetworkGatewayNamespace       string   `json:"networkGatewayNamespace"`

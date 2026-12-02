@@ -1,4 +1,4 @@
-import type { AccessToken, AccessTokenScopeCatalog, GatewayDomainCheckResult, GatewayRoute, PaginatedResponse, PaginationParams } from '../types'
+import type { AccessToken, AccessTokenScopeCatalog, ExternalCertTriggerResult, GatewayDomainCheckResult, GatewayRoute, PaginatedResponse, PaginationParams, PlatformExternalCertSettings, PlatformExternalCertSettingsPayload } from '../types'
 import { paginationQuery, request } from '../core'
 import { selectionItems, selectionPageParams } from '../selection-page'
 
@@ -23,6 +23,14 @@ export const gatewayApi = {
     request<GatewayRoute>(`/projects/${projectId}/gateway-routes/${routeId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteGatewayRoute: (projectId: string, routeId: string) =>
     request<void>(`/projects/${projectId}/gateway-routes/${routeId}`, { method: 'DELETE' }),
+  triggerGatewayRouteExternalCertificate: (projectId: string, routeId: string, payload: { force?: boolean } = {}) =>
+    request<ExternalCertTriggerResult>(`/projects/${projectId}/gateway-routes/${routeId}/certificate/trigger`, { method: 'POST', body: JSON.stringify(payload) }),
+  getPlatformExternalCertSettings: () =>
+    request<PlatformExternalCertSettings>('/gateway/external-cert-settings'),
+  updatePlatformExternalCertSettings: (payload: PlatformExternalCertSettingsPayload) =>
+    request<PlatformExternalCertSettings>('/gateway/external-cert-settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  testPlatformExternalCertSettings: () =>
+    request<{ ok: boolean }>('/gateway/external-cert-settings/test', { method: 'POST' }),
   checkGatewayDomain: (projectId: string, params: GatewayDomainCheckParams) =>
     request<GatewayDomainCheckResult>(`/projects/${projectId}/gateway-routes/check-domain?${new URLSearchParams({
       host: params.host,

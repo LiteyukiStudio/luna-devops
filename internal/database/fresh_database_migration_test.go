@@ -1217,6 +1217,7 @@ func assertStableModelMigrationCoverage(t *testing.T, db *gorm.DB) {
 		&model.AuthAdmissionPolicy{},
 		&model.AuthRegistrationSettings{},
 		&model.PlatformMailSettings{},
+		&model.PlatformExternalCertSettings{},
 		&model.EmailRegistrationChallenge{},
 		&model.UserNotificationPreference{},
 		&model.Project{},

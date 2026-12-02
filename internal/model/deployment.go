@@ -38,8 +38,13 @@ type RuntimeCluster struct {
 	GatewayCertificateNamespace   string         `gorm:"not null;default:''" json:"gatewayCertificateNamespace"`
 	GatewayWildcardCertDomain     string         `gorm:"not null;default:''" json:"gatewayWildcardCertDomain"`
 	GatewayWildcardCertSecretName string         `gorm:"not null;default:''" json:"gatewayWildcardCertSecretName"`
-	GatewayExternalTLSMode        string         `gorm:"not null;default:none" json:"gatewayExternalTLSMode"`
-	GatewayForwardedHeadersMode   string         `gorm:"not null;default:preserve" json:"gatewayForwardedHeadersMode"`
+	GatewayExternalTLSMode            string         `gorm:"not null;default:none" json:"gatewayExternalTLSMode"`
+	GatewayExternalCertScope          string         `gorm:"not null;default:platform" json:"gatewayExternalCertScope"`
+	GatewayExternalCertBaseURL        string         `gorm:"not null;default:''" json:"gatewayExternalCertBaseUrl"`
+	GatewayExternalCertSecretRef      string         `gorm:"not null;default:''" json:"-"`
+	GatewayExternalCertTimeoutSeconds int            `gorm:"not null;default:0" json:"gatewayExternalCertTimeoutSeconds"`
+	GatewayExternalCertSecretSet      bool           `gorm:"-" json:"gatewayExternalCertSecretSet"`
+	GatewayForwardedHeadersMode       string         `gorm:"not null;default:preserve" json:"gatewayForwardedHeadersMode"`
 	GatewayTrustedProxyCIDRs      string         `gorm:"column:gateway_trusted_proxy_cidrs;type:text;not null;default:''" json:"gatewayTrustedProxyCIDRs"`
 	GatewayDefaultRequestHeaders  string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultRequestHeaders"`
 	GatewayDefaultResponseHeaders string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultResponseHeaders"`

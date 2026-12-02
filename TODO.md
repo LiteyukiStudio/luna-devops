@@ -59,6 +59,7 @@
 
 ## 产品与文档
 
+- [ ] 品牌名称迁移为 `Luna PaaS`：仅修改用户可见文案（前端 5 套语言 i18n、文档站、README、邮件/通知卡片标题、AI Prompt/MCP 描述、OpenAPI 标题与 `AGENTS.md`），不改动历史 `migrations/`、`luna-devops` / `luna.devops` / `luna-gateway` / `luna_devops_` 运行标识与线上域名。
 - [ ] 确定产品定位（私有化部署或公有 SaaS），统一 AGENTS.md、代码中的邮箱自助注册和公开文档的注册口径。
 - [ ] 公开文档补充租户路径：注册 → 创建项目空间 → 第一个应用上线；说明余额、欠费与配额行为。
 - [ ] 默认项目空间名称改由前端 i18n 生成，后端不返回本地化文案。

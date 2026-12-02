@@ -258,6 +258,19 @@ const clustersPage = {
     confirmTitle: 'Approve cross-project share',
     confirmDescription: '"{{consumer}}" will be able to reach the service shared by "{{provider}}". This action is audited.',
   },
+  gatewayExternalCertScope: 'External cert bridge scope',
+  gatewayExternalCertScopeHint: 'Inherits the platform external certificate bridge by default, or overrides/disables it for this cluster.',
+  gatewayExternalCertScopePlatform: 'Inherit platform default',
+  gatewayExternalCertScopeCluster: 'Cluster override',
+  gatewayExternalCertScopeDisabled: 'Disabled',
+  gatewayExternalCertBaseUrl: 'Cluster external cert bridge URL',
+  gatewayExternalCertBaseUrlHint: 'Used when scope is set to Cluster override, e.g. https://cert-bridge.internal.',
+  gatewayExternalCertSecret: 'Signing secret (HMAC)',
+  gatewayExternalCertSecretHint: 'Signs outbound requests to the external certificate bridge with HMAC-SHA256.',
+  gatewayExternalCertSecretConfiguredHint: 'A secret is already configured; leave blank to keep it unchanged.',
+  gatewayExternalCertTimeoutSeconds: 'Request timeout (seconds)',
+  gatewayExternalCertTimeoutHint: 'Set to 0 to inherit the platform default timeout.',
+  gatewayExternalCertClearSecret: 'Clear stored cluster signing secret',
 }
 
 export default clustersPage
