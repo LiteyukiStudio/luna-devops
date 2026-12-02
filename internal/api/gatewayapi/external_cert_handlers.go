@@ -19,22 +19,22 @@ import (
 )
 
 type PlatformExternalCertSettingsInput struct {
-	Enabled              bool   `json:"enabled"`
-	BaseURL              string `json:"baseUrl"`
-	SigningSecret        string `json:"signingSecret"`
-	ClearSigningSecret   bool   `json:"clearSigningSecret"`
 	TimeoutSeconds       *int   `json:"timeoutSeconds"`
 	CooldownSeconds      *int   `json:"cooldownSeconds"`
 	ForceCooldownSeconds *int   `json:"forceCooldownSeconds"`
+	BaseURL              string `json:"baseUrl"`
+	SigningSecret        string `json:"signingSecret"`
+	Enabled              bool   `json:"enabled"`
+	ClearSigningSecret   bool   `json:"clearSigningSecret"`
 }
 
 type PlatformExternalCertSettingsResponse struct {
-	Enabled              bool   `json:"enabled"`
 	BaseURL              string `json:"baseUrl"`
-	SigningSecretSet     bool   `json:"signingSecretSet"`
 	TimeoutSeconds       int    `json:"timeoutSeconds"`
 	CooldownSeconds      int    `json:"cooldownSeconds"`
 	ForceCooldownSeconds int    `json:"forceCooldownSeconds"`
+	Enabled              bool   `json:"enabled"`
+	SigningSecretSet     bool   `json:"signingSecretSet"`
 }
 
 type triggerExternalCertInput struct {
@@ -561,9 +561,9 @@ func certStatusSeverity(status string) int {
 // so listing gateway routes avoids N+1 HTTP calls to the external cert bridge.
 func (h *Handlers) observeExternalCertificatesBatch(ctx context.Context, routes []model.GatewayRoute) []model.GatewayRoute {
 	type clusterGroup struct {
-		cluster model.RuntimeCluster
 		indices []int
 		domains []string
+		cluster model.RuntimeCluster
 	}
 	groups := make(map[string]*clusterGroup)
 	for i := range routes {

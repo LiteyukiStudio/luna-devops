@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 146
+	latestMigrationVersion   = 147
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -73,6 +73,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000144_cleanup_expired_ai_run_events",
 		"000145_add_runtime_cpu_cursors",
 		"000146_add_announcements",
+		"000147_add_external_cert_bridge",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {

@@ -119,53 +119,53 @@ func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, in
 		extCertSecretRef = "__raw__:" + rawExtCertSecret
 	}
 	return model.RuntimeCluster{
-		ID:                            clusterID,
-		Name:                          strings.TrimSpace(input.Name),
-		Endpoint:                      strings.TrimSpace(input.Endpoint),
-		Scope:                         scope,
-		OwnerRef:                      ownerRef,
-		ProjectIDs:                    projectIDs,
-		IsDefault:                     input.IsDefault,
-		MaxConcurrentBuilds:           normalizeBuildConcurrency(input.MaxConcurrentBuilds, defaultClusterBuildConcurrency),
-		CPURequestPercent:             policy.CPURequestPercent,
-		MemoryRequestPercent:          policy.MemoryRequestPercent,
-		CPULimitPercent:               policy.CPULimitPercent,
-		MemoryLimitPercent:            policy.MemoryLimitPercent,
-		GatewayDomainSuffixesRaw:      runtimecluster.EncodeGatewayDomainSuffixes(gatewayDomainSuffixes),
-		GatewayDomainSuffixes:         gatewayDomainSuffixes,
-		GatewayPublicScheme:           normalizeGatewayPublicScheme(input.GatewayPublicScheme),
-		GatewayPublicPort:             normalizeGatewayPublicPort(input.GatewayPublicPort, input.GatewayPublicScheme),
-		GatewayControllerType:         normalizeGatewayControllerType(input.GatewayControllerType),
-		GatewayClassName:              fallback(strings.TrimSpace(input.GatewayClassName), "traefik"),
-		GatewayName:                   fallback(dnsLabelName(input.GatewayName), "luna-gateway"),
-		GatewayNamespace:              fallback(dnsLabelName(input.GatewayNamespace), "kube-system"),
-		GatewayHTTPListenerName:       fallback(dnsLabelName(input.GatewayHTTPListenerName), "web"),
-		GatewayHTTPListenerPort:       normalizePort(input.GatewayHTTPListenerPort, 8080),
-		GatewayHTTPSListenerName:      fallback(dnsLabelName(input.GatewayHTTPSListenerName), "websecure"),
-		GatewayHTTPSListenerPort:      normalizePort(input.GatewayHTTPSListenerPort, 8443),
-		GatewayTLSSecretName:          dnsLabelName(input.GatewayTLSSecretName),
-		GatewayTLSSecretNamespace:     dnsLabelName(input.GatewayTLSSecretNamespace),
-		GatewayCertIssuerKind:         normalizeGatewayCertIssuerKind(input.GatewayCertIssuerKind),
-		GatewayCertIssuerName:         dnsLabelName(input.GatewayCertIssuerName),
-		GatewayCertificateNamespace:   dnsLabelName(input.GatewayCertificateNamespace),
-		GatewayWildcardCertEnabled:    input.GatewayWildcardCertEnabled,
-		GatewayWildcardCertDomain:     runtimecluster.NormalizeGatewayDomainSuffix(input.GatewayWildcardCertDomain),
-		GatewayWildcardCertSecretName: dnsLabelName(input.GatewayWildcardCertSecretName),
+		ID:                                clusterID,
+		Name:                              strings.TrimSpace(input.Name),
+		Endpoint:                          strings.TrimSpace(input.Endpoint),
+		Scope:                             scope,
+		OwnerRef:                          ownerRef,
+		ProjectIDs:                        projectIDs,
+		IsDefault:                         input.IsDefault,
+		MaxConcurrentBuilds:               normalizeBuildConcurrency(input.MaxConcurrentBuilds, defaultClusterBuildConcurrency),
+		CPURequestPercent:                 policy.CPURequestPercent,
+		MemoryRequestPercent:              policy.MemoryRequestPercent,
+		CPULimitPercent:                   policy.CPULimitPercent,
+		MemoryLimitPercent:                policy.MemoryLimitPercent,
+		GatewayDomainSuffixesRaw:          runtimecluster.EncodeGatewayDomainSuffixes(gatewayDomainSuffixes),
+		GatewayDomainSuffixes:             gatewayDomainSuffixes,
+		GatewayPublicScheme:               normalizeGatewayPublicScheme(input.GatewayPublicScheme),
+		GatewayPublicPort:                 normalizeGatewayPublicPort(input.GatewayPublicPort, input.GatewayPublicScheme),
+		GatewayControllerType:             normalizeGatewayControllerType(input.GatewayControllerType),
+		GatewayClassName:                  fallback(strings.TrimSpace(input.GatewayClassName), "traefik"),
+		GatewayName:                       fallback(dnsLabelName(input.GatewayName), "luna-gateway"),
+		GatewayNamespace:                  fallback(dnsLabelName(input.GatewayNamespace), "kube-system"),
+		GatewayHTTPListenerName:           fallback(dnsLabelName(input.GatewayHTTPListenerName), "web"),
+		GatewayHTTPListenerPort:           normalizePort(input.GatewayHTTPListenerPort, 8080),
+		GatewayHTTPSListenerName:          fallback(dnsLabelName(input.GatewayHTTPSListenerName), "websecure"),
+		GatewayHTTPSListenerPort:          normalizePort(input.GatewayHTTPSListenerPort, 8443),
+		GatewayTLSSecretName:              dnsLabelName(input.GatewayTLSSecretName),
+		GatewayTLSSecretNamespace:         dnsLabelName(input.GatewayTLSSecretNamespace),
+		GatewayCertIssuerKind:             normalizeGatewayCertIssuerKind(input.GatewayCertIssuerKind),
+		GatewayCertIssuerName:             dnsLabelName(input.GatewayCertIssuerName),
+		GatewayCertificateNamespace:       dnsLabelName(input.GatewayCertificateNamespace),
+		GatewayWildcardCertEnabled:        input.GatewayWildcardCertEnabled,
+		GatewayWildcardCertDomain:         runtimecluster.NormalizeGatewayDomainSuffix(input.GatewayWildcardCertDomain),
+		GatewayWildcardCertSecretName:     dnsLabelName(input.GatewayWildcardCertSecretName),
 		GatewayExternalTLSMode:            normalizeGatewayExternalTLSMode(input.GatewayExternalTLSMode),
 		GatewayExternalCertScope:          extCertScope,
 		GatewayExternalCertBaseURL:        extCertBaseURL,
 		GatewayExternalCertSecretRef:      extCertSecretRef,
 		GatewayExternalCertTimeoutSeconds: input.GatewayExternalCertTimeoutSeconds,
 		GatewayForwardedHeadersMode:       normalizeGatewayForwardedHeadersMode(input.GatewayForwardedHeadersMode),
-		GatewayTrustedProxyCIDRs:      strings.TrimSpace(input.GatewayTrustedProxyCIDRs),
-		NetworkBlockedCIDRs:           networkBlockedCIDRs,
-		NetworkGatewayNamespace:       networkGatewayNamespace,
-		BuildEgressMode:               buildEgressMode,
-		BuildPrivateEgressCIDRs:       buildPrivateEgressCIDRs,
-		BuildPrivateEgressPorts:       buildPrivateEgressPorts,
-		GatewayDefaultRequestHeaders:  encodeGatewayHeaderMap(requestHeaders),
-		GatewayDefaultResponseHeaders: encodeGatewayHeaderMap(responseHeaders),
-		CreatedBy:                     user.ID,
+		GatewayTrustedProxyCIDRs:          strings.TrimSpace(input.GatewayTrustedProxyCIDRs),
+		NetworkBlockedCIDRs:               networkBlockedCIDRs,
+		NetworkGatewayNamespace:           networkGatewayNamespace,
+		BuildEgressMode:                   buildEgressMode,
+		BuildPrivateEgressCIDRs:           buildPrivateEgressCIDRs,
+		BuildPrivateEgressPorts:           buildPrivateEgressPorts,
+		GatewayDefaultRequestHeaders:      encodeGatewayHeaderMap(requestHeaders),
+		GatewayDefaultResponseHeaders:     encodeGatewayHeaderMap(responseHeaders),
+		CreatedBy:                         user.ID,
 	}, flattenedKubeconfig, true
 }
 
@@ -462,52 +462,52 @@ func (h *Handlers) saveRuntimeClusterWithDefaultTx(tx *gorm.DB, cluster model.Ru
 }
 
 type runtimeClusterInput struct {
-	CPURequestPercent             *int     `json:"cpuRequestPercent"`
-	MemoryRequestPercent          *int     `json:"memoryRequestPercent"`
-	CPULimitPercent               *int     `json:"cpuLimitPercent"`
-	MemoryLimitPercent            *int     `json:"memoryLimitPercent"`
-	Name                          string   `json:"name" binding:"required"`
-	Endpoint                      string   `json:"endpoint"`
-	Scope                         string   `json:"scope"`
-	OwnerRef                      string   `json:"ownerRef"`
-	Kubeconfig                    string   `json:"kubeconfig"`
-	GatewayPublicScheme           string   `json:"gatewayPublicScheme"`
-	GatewayControllerType         string   `json:"gatewayControllerType"`
-	GatewayClassName              string   `json:"gatewayClassName"`
-	GatewayName                   string   `json:"gatewayName"`
-	GatewayNamespace              string   `json:"gatewayNamespace"`
-	GatewayHTTPListenerName       string   `json:"gatewayHttpListenerName"`
-	GatewayHTTPSListenerName      string   `json:"gatewayHttpsListenerName"`
-	GatewayTLSSecretName          string   `json:"gatewayTlsSecretName"`
-	GatewayTLSSecretNamespace     string   `json:"gatewayTlsSecretNamespace"`
-	GatewayCertIssuerKind         string   `json:"gatewayCertIssuerKind"`
-	GatewayCertIssuerName         string   `json:"gatewayCertIssuerName"`
-	GatewayCertificateNamespace   string   `json:"gatewayCertificateNamespace"`
-	GatewayWildcardCertDomain     string   `json:"gatewayWildcardCertDomain"`
-	GatewayWildcardCertSecretName string   `json:"gatewayWildcardCertSecretName"`
+	CPURequestPercent                 *int     `json:"cpuRequestPercent"`
+	MemoryRequestPercent              *int     `json:"memoryRequestPercent"`
+	CPULimitPercent                   *int     `json:"cpuLimitPercent"`
+	MemoryLimitPercent                *int     `json:"memoryLimitPercent"`
+	Name                              string   `json:"name" binding:"required"`
+	Endpoint                          string   `json:"endpoint"`
+	Scope                             string   `json:"scope"`
+	OwnerRef                          string   `json:"ownerRef"`
+	Kubeconfig                        string   `json:"kubeconfig"`
+	GatewayPublicScheme               string   `json:"gatewayPublicScheme"`
+	GatewayControllerType             string   `json:"gatewayControllerType"`
+	GatewayClassName                  string   `json:"gatewayClassName"`
+	GatewayName                       string   `json:"gatewayName"`
+	GatewayNamespace                  string   `json:"gatewayNamespace"`
+	GatewayHTTPListenerName           string   `json:"gatewayHttpListenerName"`
+	GatewayHTTPSListenerName          string   `json:"gatewayHttpsListenerName"`
+	GatewayTLSSecretName              string   `json:"gatewayTlsSecretName"`
+	GatewayTLSSecretNamespace         string   `json:"gatewayTlsSecretNamespace"`
+	GatewayCertIssuerKind             string   `json:"gatewayCertIssuerKind"`
+	GatewayCertIssuerName             string   `json:"gatewayCertIssuerName"`
+	GatewayCertificateNamespace       string   `json:"gatewayCertificateNamespace"`
+	GatewayWildcardCertDomain         string   `json:"gatewayWildcardCertDomain"`
+	GatewayWildcardCertSecretName     string   `json:"gatewayWildcardCertSecretName"`
 	GatewayExternalTLSMode            string   `json:"gatewayExternalTLSMode"`
 	GatewayExternalCertScope          string   `json:"gatewayExternalCertScope"`
 	GatewayExternalCertBaseURL        string   `json:"gatewayExternalCertBaseUrl"`
 	GatewayExternalCertSecret         string   `json:"gatewayExternalCertSecret"`
-	GatewayExternalCertClearSecret    bool     `json:"gatewayExternalCertClearSecret"`
-	GatewayExternalCertTimeoutSeconds int      `json:"gatewayExternalCertTimeoutSeconds"`
 	GatewayForwardedHeadersMode       string   `json:"gatewayForwardedHeadersMode"`
-	GatewayTrustedProxyCIDRs      string   `json:"gatewayTrustedProxyCIDRs"`
-	NetworkBlockedCIDRs           string   `json:"networkBlockedCIDRs"`
-	NetworkGatewayNamespace       string   `json:"networkGatewayNamespace"`
-	BuildEgressMode               string   `json:"buildEgressMode"`
-	BuildPrivateEgressCIDRs       string   `json:"buildPrivateEgressCIDRs"`
-	BuildPrivateEgressPorts       string   `json:"buildPrivateEgressPorts"`
-	GatewayDefaultRequestHeaders  string   `json:"gatewayDefaultRequestHeaders"`
-	GatewayDefaultResponseHeaders string   `json:"gatewayDefaultResponseHeaders"`
-	ProjectIDs                    []string `json:"projectIds"`
-	GatewayDomainSuffixes         []string `json:"gatewayDomainSuffixes"`
-	MaxConcurrentBuilds           int      `json:"maxConcurrentBuilds"`
-	GatewayPublicPort             int      `json:"gatewayPublicPort"`
-	GatewayHTTPListenerPort       int      `json:"gatewayHttpListenerPort"`
-	GatewayHTTPSListenerPort      int      `json:"gatewayHttpsListenerPort"`
-	IsDefault                     bool     `json:"isDefault"`
-	GatewayWildcardCertEnabled    bool     `json:"gatewayWildcardCertEnabled"`
+	GatewayTrustedProxyCIDRs          string   `json:"gatewayTrustedProxyCIDRs"`
+	NetworkBlockedCIDRs               string   `json:"networkBlockedCIDRs"`
+	NetworkGatewayNamespace           string   `json:"networkGatewayNamespace"`
+	BuildEgressMode                   string   `json:"buildEgressMode"`
+	BuildPrivateEgressCIDRs           string   `json:"buildPrivateEgressCIDRs"`
+	BuildPrivateEgressPorts           string   `json:"buildPrivateEgressPorts"`
+	GatewayDefaultRequestHeaders      string   `json:"gatewayDefaultRequestHeaders"`
+	GatewayDefaultResponseHeaders     string   `json:"gatewayDefaultResponseHeaders"`
+	ProjectIDs                        []string `json:"projectIds"`
+	GatewayDomainSuffixes             []string `json:"gatewayDomainSuffixes"`
+	GatewayExternalCertTimeoutSeconds int      `json:"gatewayExternalCertTimeoutSeconds"`
+	MaxConcurrentBuilds               int      `json:"maxConcurrentBuilds"`
+	GatewayPublicPort                 int      `json:"gatewayPublicPort"`
+	GatewayHTTPListenerPort           int      `json:"gatewayHttpListenerPort"`
+	GatewayHTTPSListenerPort          int      `json:"gatewayHttpsListenerPort"`
+	GatewayExternalCertClearSecret    bool     `json:"gatewayExternalCertClearSecret"`
+	IsDefault                         bool     `json:"isDefault"`
+	GatewayWildcardCertEnabled        bool     `json:"gatewayWildcardCertEnabled"`
 }
 
 func runtimeClusterResourcePolicy(input runtimeClusterInput) resourcepolicy.Policy {

@@ -38,9 +38,9 @@ type Host interface {
 
 type Handler struct {
 	host                   Host
+	externalCertCooldown   map[string]time.Time
 	secrets                secret.Store
 	externalCertCooldownMu sync.Mutex
-	externalCertCooldown   map[string]time.Time
 }
 
 // Handlers keeps the migrated receiver names compact while Handler remains the

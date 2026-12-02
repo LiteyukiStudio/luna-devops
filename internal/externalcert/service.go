@@ -65,18 +65,18 @@ type EffectiveConfig struct {
 }
 
 type DomainTLSEventPayload struct {
+	OccurredAt     time.Time `json:"occurredAt"`
 	EventID        string    `json:"eventId"`
 	EventType      string    `json:"eventType"`
 	IdempotencyKey string    `json:"idempotencyKey"`
-	OccurredAt     time.Time `json:"occurredAt"`
 	ClusterID      string    `json:"clusterId"`
 	ProjectID      string    `json:"projectId"`
 	ApplicationID  string    `json:"applicationId"`
 	RouteID        string    `json:"routeId"`
-	Domains        []string  `json:"domains"`
-	RemovedDomains []string  `json:"removedDomains"`
 	CNAMETarget    string    `json:"cnameTarget,omitempty"`
 	ContactEmail   string    `json:"contactEmail,omitempty"`
+	Domains        []string  `json:"domains"`
+	RemovedDomains []string  `json:"removedDomains"`
 	Force          bool      `json:"force"`
 }
 
@@ -112,10 +112,10 @@ type BatchStatusResponse struct {
 }
 
 type BridgeError struct {
-	StatusCode int
 	Code       string
 	Message    string
 	Domains    []DomainEventResult
+	StatusCode int
 }
 
 func (e *BridgeError) Error() string {

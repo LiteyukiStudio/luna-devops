@@ -9,71 +9,71 @@ import (
 )
 
 type RuntimeCluster struct {
-	CreatedAt                     time.Time      `json:"createdAt"`
-	UpdatedAt                     time.Time      `json:"updatedAt"`
-	NetworkPolicyProbedAt         *time.Time     `json:"networkPolicyProbedAt,omitempty"`
-	DeleteStartedAt               *time.Time     `json:"deleteStartedAt,omitempty"`
-	DeleteFinishedAt              *time.Time     `json:"deleteFinishedAt,omitempty"`
-	LastCheckedAt                 *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
-	DeletedAt                     gorm.DeletedAt `gorm:"index" json:"-"`
-	ID                            string         `gorm:"primaryKey" json:"id"`
-	Name                          string         `gorm:"not null" json:"name"`
-	Endpoint                      string         `json:"endpoint"`
-	Scope                         string         `gorm:"index;not null;default:global" json:"scope"`
-	OwnerRef                      string         `gorm:"index" json:"ownerRef"`
-	KubeconfigRef                 string         `json:"-"`
-	Kubeconfig                    string         `gorm:"-" json:"kubeconfig,omitempty"`
-	GatewayDomainSuffixesRaw      string         `gorm:"column:gateway_domain_suffixes;type:text;not null;default:''" json:"-"`
-	GatewayPublicScheme           string         `gorm:"not null;default:http" json:"gatewayPublicScheme"`
-	GatewayControllerType         string         `gorm:"not null;default:traefik" json:"gatewayControllerType"`
-	GatewayClassName              string         `gorm:"not null;default:traefik" json:"gatewayClassName"`
-	GatewayName                   string         `gorm:"not null;default:luna-gateway" json:"gatewayName"`
-	GatewayNamespace              string         `gorm:"not null;default:kube-system" json:"gatewayNamespace"`
-	GatewayHTTPListenerName       string         `gorm:"not null;default:web" json:"gatewayHttpListenerName"`
-	GatewayHTTPSListenerName      string         `gorm:"column:gateway_https_listener_name;not null;default:websecure" json:"gatewayHttpsListenerName"`
-	GatewayTLSSecretName          string         `gorm:"not null;default:''" json:"gatewayTlsSecretName"`
-	GatewayTLSSecretNamespace     string         `gorm:"not null;default:''" json:"gatewayTlsSecretNamespace"`
-	GatewayCertIssuerKind         string         `gorm:"not null;default:ClusterIssuer" json:"gatewayCertIssuerKind"`
-	GatewayCertIssuerName         string         `gorm:"not null;default:''" json:"gatewayCertIssuerName"`
-	GatewayCertificateNamespace   string         `gorm:"not null;default:''" json:"gatewayCertificateNamespace"`
-	GatewayWildcardCertDomain     string         `gorm:"not null;default:''" json:"gatewayWildcardCertDomain"`
-	GatewayWildcardCertSecretName string         `gorm:"not null;default:''" json:"gatewayWildcardCertSecretName"`
+	CreatedAt                         time.Time      `json:"createdAt"`
+	UpdatedAt                         time.Time      `json:"updatedAt"`
+	NetworkPolicyProbedAt             *time.Time     `json:"networkPolicyProbedAt,omitempty"`
+	DeleteStartedAt                   *time.Time     `json:"deleteStartedAt,omitempty"`
+	DeleteFinishedAt                  *time.Time     `json:"deleteFinishedAt,omitempty"`
+	LastCheckedAt                     *time.Time     `gorm:"-" json:"lastCheckedAt,omitempty"`
+	DeletedAt                         gorm.DeletedAt `gorm:"index" json:"-"`
+	ID                                string         `gorm:"primaryKey" json:"id"`
+	Name                              string         `gorm:"not null" json:"name"`
+	Endpoint                          string         `json:"endpoint"`
+	Scope                             string         `gorm:"index;not null;default:global" json:"scope"`
+	OwnerRef                          string         `gorm:"index" json:"ownerRef"`
+	KubeconfigRef                     string         `json:"-"`
+	Kubeconfig                        string         `gorm:"-" json:"kubeconfig,omitempty"`
+	GatewayDomainSuffixesRaw          string         `gorm:"column:gateway_domain_suffixes;type:text;not null;default:''" json:"-"`
+	GatewayPublicScheme               string         `gorm:"not null;default:http" json:"gatewayPublicScheme"`
+	GatewayControllerType             string         `gorm:"not null;default:traefik" json:"gatewayControllerType"`
+	GatewayClassName                  string         `gorm:"not null;default:traefik" json:"gatewayClassName"`
+	GatewayName                       string         `gorm:"not null;default:luna-gateway" json:"gatewayName"`
+	GatewayNamespace                  string         `gorm:"not null;default:kube-system" json:"gatewayNamespace"`
+	GatewayHTTPListenerName           string         `gorm:"not null;default:web" json:"gatewayHttpListenerName"`
+	GatewayHTTPSListenerName          string         `gorm:"column:gateway_https_listener_name;not null;default:websecure" json:"gatewayHttpsListenerName"`
+	GatewayTLSSecretName              string         `gorm:"not null;default:''" json:"gatewayTlsSecretName"`
+	GatewayTLSSecretNamespace         string         `gorm:"not null;default:''" json:"gatewayTlsSecretNamespace"`
+	GatewayCertIssuerKind             string         `gorm:"not null;default:ClusterIssuer" json:"gatewayCertIssuerKind"`
+	GatewayCertIssuerName             string         `gorm:"not null;default:''" json:"gatewayCertIssuerName"`
+	GatewayCertificateNamespace       string         `gorm:"not null;default:''" json:"gatewayCertificateNamespace"`
+	GatewayWildcardCertDomain         string         `gorm:"not null;default:''" json:"gatewayWildcardCertDomain"`
+	GatewayWildcardCertSecretName     string         `gorm:"not null;default:''" json:"gatewayWildcardCertSecretName"`
 	GatewayExternalTLSMode            string         `gorm:"not null;default:none" json:"gatewayExternalTLSMode"`
 	GatewayExternalCertScope          string         `gorm:"not null;default:platform" json:"gatewayExternalCertScope"`
 	GatewayExternalCertBaseURL        string         `gorm:"not null;default:''" json:"gatewayExternalCertBaseUrl"`
 	GatewayExternalCertSecretRef      string         `gorm:"not null;default:''" json:"-"`
-	GatewayExternalCertTimeoutSeconds int            `gorm:"not null;default:0" json:"gatewayExternalCertTimeoutSeconds"`
-	GatewayExternalCertSecretSet      bool           `gorm:"-" json:"gatewayExternalCertSecretSet"`
 	GatewayForwardedHeadersMode       string         `gorm:"not null;default:preserve" json:"gatewayForwardedHeadersMode"`
-	GatewayTrustedProxyCIDRs      string         `gorm:"column:gateway_trusted_proxy_cidrs;type:text;not null;default:''" json:"gatewayTrustedProxyCIDRs"`
-	GatewayDefaultRequestHeaders  string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultRequestHeaders"`
-	GatewayDefaultResponseHeaders string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultResponseHeaders"`
-	NetworkBlockedCIDRs           string         `gorm:"column:network_blocked_cidrs;type:text;not null;default:''" json:"networkBlockedCIDRs"`
-	NetworkGatewayNamespace       string         `gorm:"not null;default:''" json:"networkGatewayNamespace"`
-	BuildEgressMode               string         `gorm:"not null;default:restricted" json:"buildEgressMode"`
-	BuildPrivateEgressCIDRs       string         `gorm:"column:build_private_egress_cidrs;type:text;not null;default:''" json:"buildPrivateEgressCIDRs"`
-	BuildPrivateEgressPorts       string         `gorm:"type:text;not null;default:'443'" json:"buildPrivateEgressPorts"`
-	NetworkPolicyEnforcement      string         `gorm:"not null;default:unknown" json:"networkPolicyEnforcement"`
-	NetworkPolicyProbeCode        string         `gorm:"not null;default:''" json:"networkPolicyProbeCode,omitempty"`
-	DeleteStatus                  string         `gorm:"index;not null;default:active" json:"deleteStatus"`
-	DeleteMessage                 string         `gorm:"type:text;not null;default:''" json:"-"`
-	DeleteObservationCode         string         `gorm:"-" json:"deleteObservationCode,omitempty"`
-	Status                        string         `gorm:"-" json:"status"`
-	ObservationCode               string         `gorm:"-" json:"observationCode,omitempty"`
-	CreatedBy                     string         `gorm:"index" json:"createdBy"`
-	ProjectIDs                    []string       `gorm:"-" json:"projectIds"`
-	GatewayDomainSuffixes         []string       `gorm:"-" json:"gatewayDomainSuffixes"`
-	MaxConcurrentBuilds           int            `gorm:"not null;default:4" json:"maxConcurrentBuilds"`
-	CPURequestPercent             int            `gorm:"not null" json:"cpuRequestPercent"`
-	MemoryRequestPercent          int            `gorm:"not null" json:"memoryRequestPercent"`
-	CPULimitPercent               int            `gorm:"not null" json:"cpuLimitPercent"`
-	MemoryLimitPercent            int            `gorm:"not null" json:"memoryLimitPercent"`
-	GatewayPublicPort             int            `gorm:"not null;default:80" json:"gatewayPublicPort"`
-	GatewayHTTPListenerPort       int            `gorm:"not null;default:8080" json:"gatewayHttpListenerPort"`
-	GatewayHTTPSListenerPort      int            `gorm:"column:gateway_https_listener_port;not null;default:8443" json:"gatewayHttpsListenerPort"`
-	KubeconfigSet                 bool           `gorm:"-" json:"kubeconfigSet"`
-	IsDefault                     bool           `gorm:"not null;default:false" json:"isDefault"`
-	GatewayWildcardCertEnabled    bool           `gorm:"not null;default:false" json:"gatewayWildcardCertEnabled"`
+	GatewayTrustedProxyCIDRs          string         `gorm:"column:gateway_trusted_proxy_cidrs;type:text;not null;default:''" json:"gatewayTrustedProxyCIDRs"`
+	GatewayDefaultRequestHeaders      string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultRequestHeaders"`
+	GatewayDefaultResponseHeaders     string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultResponseHeaders"`
+	NetworkBlockedCIDRs               string         `gorm:"column:network_blocked_cidrs;type:text;not null;default:''" json:"networkBlockedCIDRs"`
+	NetworkGatewayNamespace           string         `gorm:"not null;default:''" json:"networkGatewayNamespace"`
+	BuildEgressMode                   string         `gorm:"not null;default:restricted" json:"buildEgressMode"`
+	BuildPrivateEgressCIDRs           string         `gorm:"column:build_private_egress_cidrs;type:text;not null;default:''" json:"buildPrivateEgressCIDRs"`
+	BuildPrivateEgressPorts           string         `gorm:"type:text;not null;default:'443'" json:"buildPrivateEgressPorts"`
+	NetworkPolicyEnforcement          string         `gorm:"not null;default:unknown" json:"networkPolicyEnforcement"`
+	NetworkPolicyProbeCode            string         `gorm:"not null;default:''" json:"networkPolicyProbeCode,omitempty"`
+	DeleteStatus                      string         `gorm:"index;not null;default:active" json:"deleteStatus"`
+	DeleteMessage                     string         `gorm:"type:text;not null;default:''" json:"-"`
+	DeleteObservationCode             string         `gorm:"-" json:"deleteObservationCode,omitempty"`
+	Status                            string         `gorm:"-" json:"status"`
+	ObservationCode                   string         `gorm:"-" json:"observationCode,omitempty"`
+	CreatedBy                         string         `gorm:"index" json:"createdBy"`
+	ProjectIDs                        []string       `gorm:"-" json:"projectIds"`
+	GatewayDomainSuffixes             []string       `gorm:"-" json:"gatewayDomainSuffixes"`
+	GatewayExternalCertTimeoutSeconds int            `gorm:"not null;default:0" json:"gatewayExternalCertTimeoutSeconds"`
+	MaxConcurrentBuilds               int            `gorm:"not null;default:4" json:"maxConcurrentBuilds"`
+	CPURequestPercent                 int            `gorm:"not null" json:"cpuRequestPercent"`
+	MemoryRequestPercent              int            `gorm:"not null" json:"memoryRequestPercent"`
+	CPULimitPercent                   int            `gorm:"not null" json:"cpuLimitPercent"`
+	MemoryLimitPercent                int            `gorm:"not null" json:"memoryLimitPercent"`
+	GatewayPublicPort                 int            `gorm:"not null;default:80" json:"gatewayPublicPort"`
+	GatewayHTTPListenerPort           int            `gorm:"not null;default:8080" json:"gatewayHttpListenerPort"`
+	GatewayHTTPSListenerPort          int            `gorm:"column:gateway_https_listener_port;not null;default:8443" json:"gatewayHttpsListenerPort"`
+	GatewayExternalCertSecretSet      bool           `gorm:"-" json:"gatewayExternalCertSecretSet"`
+	KubeconfigSet                     bool           `gorm:"-" json:"kubeconfigSet"`
+	IsDefault                         bool           `gorm:"not null;default:false" json:"isDefault"`
+	GatewayWildcardCertEnabled        bool           `gorm:"not null;default:false" json:"gatewayWildcardCertEnabled"`
 }
 
 type Release struct {
