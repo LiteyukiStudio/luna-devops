@@ -2,6 +2,7 @@ package applicationapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"strings"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
@@ -59,17 +60,12 @@ const (
 )
 
 type Host interface {
+	apihost.Core
+	apihost.ProjectAuth
 	EnqueueNetworkPolicyProjectReconcile(ctx context.Context, projectID string) bool
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	RequirePlatformAdmin(ctx *gin.Context) bool
 	EnsureProjectCanMutate(ctx *gin.Context, project model.Project) bool
 	EnsureBillingAllowsDeployChange(ctx *gin.Context, projectID string) bool
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	SecretStore() secret.Store
 	PublicBaseURL() string
 	NotificationEnqueuer() notification.DeliveryEnqueuer
@@ -150,35 +146,8 @@ func (h *Handler) enqueueDeployRun(ctx context.Context, release model.Release) b
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func paginationFromQueryWithSort(ctx *gin.Context, allowed map[string]string, fallback string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowed, fallback)
-}
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-func orderByClause(pagination paginationParams, allowed map[string]string, fallback string) string {
-	return transportapi.OrderByClause(pagination, allowed, fallback)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func markLiveObservationResponse(ctx *gin.Context) { transportapi.MarkLiveObservationResponse(ctx) }
-func errorEnvelope(ctx *gin.Context, status int, code string) gin.H {
-	return transportapi.ErrorEnvelope(ctx, status, code)
-}
-func isDevelopmentRequest(ctx *gin.Context) bool { return transportapi.IsDevelopmentRequest(ctx) }
-func fallbackInt(value, fallbackValue int) int {
-	return transportapi.FallbackInt(value, fallbackValue)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -196,3 +165,17 @@ func optionalStringValue(value *string) string {
 	}
 	return *value
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	paginationFromQuery         = transportapi.PaginationFromQuery
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	errorEnvelope               = transportapi.ErrorEnvelope
+	isDevelopmentRequest        = transportapi.IsDevelopmentRequest
+	fallbackInt                 = transportapi.FallbackInt
+)

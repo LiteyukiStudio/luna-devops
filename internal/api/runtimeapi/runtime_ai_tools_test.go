@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/appstore"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -22,49 +23,15 @@ import (
 )
 
 type runtimeAITestHost struct {
-	db             *gorm.DB
-	secrets        secret.Store
-	currentUserVal model.User
-	projects       map[string]model.Project
-	audits         []string
-	deployRuns     []model.Release
-	cleanups       []string
-	reconciles     []string
+	*apihosttest.TestHost
+	deployRuns []model.Release
+	cleanups   []string
+	reconciles []string
 }
 
-func (m *runtimeAITestHost) DBFor(_ *gin.Context) *gorm.DB              { return m.db }
-func (m *runtimeAITestHost) DBWithContext(ctx context.Context) *gorm.DB { return m.db.WithContext(ctx) }
-func (m *runtimeAITestHost) CurrentUser(_ *gin.Context) (model.User, bool) {
-	return m.currentUserVal, m.currentUserVal.ID != ""
-}
-func (m *runtimeAITestHost) RequirePlatformAdmin(ctx *gin.Context) bool {
-	if !authz.IsPlatformAdmin(m.currentUserVal.Role) {
-		writeErrorCode(ctx, http.StatusForbidden, "config.admin.required", "admin required")
-		return false
-	}
-	return true
-}
-func (m *runtimeAITestHost) AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	return m.AuthorizeProjectRef(ctx, ctx.Param("projectId"), action)
-}
-func (m *runtimeAITestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return m.AuthorizeProjectRef(ctx, projectID, action)
-}
-func (m *runtimeAITestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	proj, err := aitool.ResolveProject(m.db, projectRef)
-	if err != nil {
-		if te, ok := aitool.AsToolError(err); ok {
-			writeErrorCode(ctx, te.Status, te.Code, te.Message)
-		} else {
-			writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		}
-		return model.User{}, model.Project{}, false
-	}
-	return m.currentUserVal, proj, true
-}
 func (m *runtimeAITestHost) EnsurePlatformSystemProject(_ model.User, _ context.Context) (model.Project, error) {
 	sysProj := model.Project{ID: "prj_system", Identifier: "luna-system", Name: "Luna System", KubernetesNamespace: "luna-system", DeleteStatus: "active"}
-	_ = m.db.Where("id = ?", sysProj.ID).FirstOrCreate(&sysProj).Error
+	_ = m.DB.Where("id = ?", sysProj.ID).FirstOrCreate(&sysProj).Error
 	return sysProj, nil
 }
 func (m *runtimeAITestHost) EnsureProjectCanMutate(_ *gin.Context, project model.Project) bool {
@@ -77,23 +44,7 @@ func (m *runtimeAITestHost) EnsureRuntimeConfigSetCanMutate(ctx *gin.Context, se
 	}
 	return true
 }
-func (m *runtimeAITestHost) DeleteStatusCanStart(status string) bool {
-	return resourceCanMutateDuringDelete(status)
-}
-func (m *runtimeAITestHost) ResourceDeleteAlreadyStarted(_ error) bool { return false }
-func (m *runtimeAITestHost) MarkResourceDeleting(tx *gorm.DB, resource any, resourceID string) error {
-	return tx.Model(resource).Where("id = ?", resourceID).Update("delete_status", "deleting").Error
-}
-func (m *runtimeAITestHost) MarkResourceDeleteFailed(db *gorm.DB, resource any, resourceID, message string) error {
-	return db.Model(resource).Where("id = ?", resourceID).Updates(map[string]any{"delete_status": "delete_failed", "delete_message": message}).Error
-}
-func (m *runtimeAITestHost) FindProjectForCurrentUserByID(_ *gin.Context, projectID string) (model.Project, bool) {
-	var p model.Project
-	if err := m.db.First(&p, "id = ?", projectID).Error; err != nil {
-		return model.Project{}, false
-	}
-	return p, true
-}
+func (m *runtimeAITestHost) ResourceDeleteAlreadyStarted(_ error) bool                   { return false }
 func (m *runtimeAITestHost) ProjectAuthorizer(_ context.Context) authz.ProjectAuthorizer { return nil }
 func (m *runtimeAITestHost) ApplyScopedResourceVisibility(_ *gin.Context, query *gorm.DB, _ string, _ model.User, _ string) (*gorm.DB, bool) {
 	return query, true
@@ -110,57 +61,9 @@ func (m *runtimeAITestHost) ApplyScopedResourceListVisibility(_ *gin.Context, qu
 	}
 	return query, true
 }
-func (m *runtimeAITestHost) NormalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, scope, ownerRef string, projectIDs []string, globalError string) (string, string, []string, bool) {
-	s := strings.ToLower(strings.TrimSpace(scope))
-	switch s {
-	case "global":
-		if !authz.IsPlatformAdmin(user.Role) {
-			writeErrorCode(ctx, http.StatusForbidden, "runtime_cluster.global_forbidden", globalError)
-			return "", "", nil, false
-		}
-		return "global", "", nil, true
-	case "project":
-		if len(projectIDs) == 0 {
-			writeErrorCode(ctx, http.StatusBadRequest, "argument_invalid", "projectIds required")
-			return "", "", nil, false
-		}
-		return "project", "", normalizeStringList(projectIDs), true
-	case "user":
-		if ownerRef == "" {
-			ownerRef = user.ID
-		}
-		return "user", ownerRef, nil, true
-	default:
-		writeErrorCode(ctx, http.StatusBadRequest, "argument_invalid", "invalid scope")
-		return "", "", nil, false
-	}
-}
-func (m *runtimeAITestHost) ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, _ []string) error {
-	if err := tx.Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
-		return err
-	}
-	for _, pid := range normalizeStringList(projectIDs) {
-		if err := tx.Create(&model.ScopedResourceProjectBinding{
-			ResourceType: resourceType,
-			ResourceID:   resourceID,
-			ProjectID:    pid,
-		}).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-func (m *runtimeAITestHost) ScopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string {
-	var ids []string
-	_ = m.db.WithContext(ctx).Model(&model.ScopedResourceProjectBinding{}).
-		Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).
-		Order("project_id asc").
-		Pluck("project_id", &ids).Error
-	return ids
-}
 func (m *runtimeAITestHost) ProjectIDsForUser(_ context.Context, _ string) []string {
 	var ids []string
-	_ = m.db.Model(&model.Project{}).Pluck("id", &ids).Error
+	_ = m.DB.Model(&model.Project{}).Pluck("id", &ids).Error
 	return ids
 }
 func (m *runtimeAITestHost) CanInspectScopedResourceConfigByID(user model.User, scope, ownerRef, _, _ string, _ context.Context) (bool, error) {
@@ -194,11 +97,8 @@ func (m *runtimeAITestHost) CanUseScopedResourceByID(user model.User, scope, own
 func (m *runtimeAITestHost) CurrentSessionFromCookie(_ *gin.Context) (model.UserSession, bool) {
 	return model.UserSession{}, false
 }
-func (m *runtimeAITestHost) AuditWithContext(_, action, resource string, _ bool, _ string, _ context.Context) {
-	m.audits = append(m.audits, action+":"+resource)
-}
 func (m *runtimeAITestHost) AuditWithSafeMetadata(_, action, resource string, _ bool, _ string, _ any, _ context.Context) {
-	m.audits = append(m.audits, action+":"+resource)
+	m.Audits = append(m.Audits, action+":"+resource)
 }
 func (m *runtimeAITestHost) EnqueueDeployRun(_ context.Context, release model.Release) bool {
 	m.deployRuns = append(m.deployRuns, release)
@@ -223,7 +123,6 @@ func (m *runtimeAITestHost) MonitorContinuousAuthorization(_ context.Context, _ 
 func (m *runtimeAITestHost) ContinuousAuthorizationActive(_ context.Context, _ continuousAuthorizationBinding, _ func(context.Context, model.User) bool) bool {
 	return false
 }
-func (m *runtimeAITestHost) SecretStore() secret.Store                   { return m.secrets }
 func (m *runtimeAITestHost) RuntimeTerminalRedis() redis.UniversalClient { return nil }
 func (m *runtimeAITestHost) Mode() string                                { return "test" }
 func (m *runtimeAITestHost) AllowedOrigin(_ string) bool                 { return true }
@@ -279,9 +178,12 @@ func setupRuntimeAITestEnv(t *testing.T, user model.User) (*Handler, *runtimeAIT
 	}
 	store := secret.NewStore(db, nil, codec)
 	host := &runtimeAITestHost{
-		db:             db,
-		secrets:        store,
-		currentUserVal: user,
+		TestHost: &apihosttest.TestHost{
+			DB:         db,
+			Store:      store,
+			User:       user,
+			CanInspect: true,
+		},
 	}
 	return New(host), host, db
 }
@@ -645,7 +547,7 @@ func TestClusterAndGovernanceAndSystemComponentAITools(t *testing.T) {
 
 	// List clusters sets Cache-Control: no-store and hides pressureScore/details from regular user.
 	regularUser := model.User{ID: "usr_member", Role: authz.PlatformRoleUser}
-	host.currentUserVal = regularUser
+	host.User = regularUser
 	userTC := newTestToolContext(db, regularUser, projA.ID)
 	listRaw, err := listClustersTool.Execute(userTC, json.RawMessage(`{"project":"proj-a"}`))
 	if err != nil {
@@ -663,7 +565,7 @@ func TestClusterAndGovernanceAndSystemComponentAITools(t *testing.T) {
 	if _, leaked := pressureMap["details"]; leaked {
 		t.Fatalf("tenant user must not receive cluster pressure details: %#v", pressureMap)
 	}
-	host.currentUserVal = admin
+	host.User = admin
 
 	// Egress exception: create scoped to target dplt_a1, then update reason omitting targets -> targets MUST be preserved!
 	if err := db.Create(&model.Application{ID: "app_a", ProjectID: projA.ID, Identifier: "api", Name: "API", DeleteStatus: "active"}).Error; err != nil {

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
-	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/inbox"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
@@ -64,30 +64,12 @@ func (e *noopDeliveryEnqueuer) EnqueueNotificationDeliver(_ context.Context, pay
 }
 
 type stubNotificationAIHost struct {
-	db       *gorm.DB
-	user     model.User
+	*apihosttest.TestHost
 	secrets  *memSecretStore
 	enqueuer *noopDeliveryEnqueuer
 	inboxSvc InboxService
 }
 
-func (s *stubNotificationAIHost) DBFor(*gin.Context) *gorm.DB { return s.db }
-func (s *stubNotificationAIHost) DBWithContext(ctx context.Context) *gorm.DB {
-	if s.db == nil {
-		return nil
-	}
-	return s.db.WithContext(ctx)
-}
-func (s *stubNotificationAIHost) CurrentUser(*gin.Context) (model.User, bool) {
-	return s.user, s.user.ID != ""
-}
-func (s *stubNotificationAIHost) RequirePlatformAdmin(ctx *gin.Context) bool {
-	if !authz.IsPlatformAdmin(s.user.Role) {
-		writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "admin required")
-		return false
-	}
-	return true
-}
 func (s *stubNotificationAIHost) AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
 	return s.AuthorizeProjectRef(ctx, ctx.Param("projectId"), action)
 }
@@ -95,27 +77,24 @@ func (s *stubNotificationAIHost) AuthorizeProjectByID(ctx *gin.Context, projectI
 	return s.AuthorizeProjectRef(ctx, projectID, action)
 }
 func (s *stubNotificationAIHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool) {
-	proj, err := aitool.ResolveProject(s.db, projectRef)
+	proj, err := aitool.ResolveProject(s.DB, projectRef)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
 		return model.User{}, model.Project{}, false
 	}
-	allowed, _ := s.ProjectRoleActionAllowed(ctx.Request.Context(), s.user, proj.ID, action)
+	allowed, _ := s.ProjectRoleActionAllowed(ctx.Request.Context(), s.User, proj.ID, action)
 	if !allowed {
 		writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "forbidden")
 		return model.User{}, model.Project{}, false
 	}
-	return s.user, proj, true
-}
-func (s *stubNotificationAIHost) EnsureProjectCanMutate(*gin.Context, model.Project) bool {
-	return true
+	return s.User, proj, true
 }
 func (s *stubNotificationAIHost) ProjectRoleActionAllowed(_ context.Context, user model.User, projectID string, action authz.Action) (bool, error) {
 	if authz.IsPlatformAdmin(user.Role) {
 		return true, nil
 	}
 	var m model.ProjectMember
-	if err := s.db.First(&m, "project_id = ? AND user_id = ?", projectID, user.ID).Error; err != nil {
+	if err := s.DB.First(&m, "project_id = ? AND user_id = ?", projectID, user.ID).Error; err != nil {
 		return false, nil
 	}
 	allowedActions := authz.ProjectActionsAllowed(user.Role, m.Role)
@@ -123,49 +102,8 @@ func (s *stubNotificationAIHost) ProjectRoleActionAllowed(_ context.Context, use
 }
 func (s *stubNotificationAIHost) ProjectIDsForUser(_ context.Context, userID string) []string {
 	var ids []string
-	_ = s.db.Model(&model.ProjectMember{}).Where("user_id = ?", userID).Pluck("project_id", &ids).Error
+	_ = s.DB.Model(&model.ProjectMember{}).Where("user_id = ?", userID).Pluck("project_id", &ids).Error
 	return ids
-}
-func (s *stubNotificationAIHost) ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, _ []string) error {
-	if err := tx.Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
-		return err
-	}
-	for _, pid := range normalizeUniqueStrings(projectIDs) {
-		if err := tx.Create(&model.ScopedResourceProjectBinding{
-			ID:           id.New("srpb"),
-			ResourceType: resourceType,
-			ResourceID:   resourceID,
-			ProjectID:    pid,
-		}).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-func (s *stubNotificationAIHost) ScopedResourceProjectIDs(resourceType, resourceID string, _ context.Context) []string {
-	var ids []string
-	_ = s.db.Model(&model.ScopedResourceProjectBinding{}).
-		Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).
-		Order("project_id asc").
-		Pluck("project_id", &ids).Error
-	return ids
-}
-func (s *stubNotificationAIHost) ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, _ context.Context) map[string][]string {
-	out := map[string][]string{}
-	if len(resourceIDs) == 0 {
-		return out
-	}
-	var rows []model.ScopedResourceProjectBinding
-	_ = s.db.Where("resource_type = ? AND resource_id IN ?", resourceType, resourceIDs).Order("project_id asc").Find(&rows).Error
-	for _, r := range rows {
-		out[r.ResourceID] = append(out[r.ResourceID], r.ProjectID)
-	}
-	return out
-}
-func (s *stubNotificationAIHost) WriteProjectAuthorizationError(ctx *gin.Context, _ error) {
-	writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "forbidden")
-}
-func (s *stubNotificationAIHost) AuditWithContext(string, string, string, bool, string, context.Context) {
 }
 func (s *stubNotificationAIHost) Secrets() SecretStore { return s.secrets }
 func (s *stubNotificationAIHost) DeliveryEnqueuer() notification.DeliveryEnqueuer {
@@ -186,7 +124,7 @@ func (s *stubNotificationAIHost) InboxDecisionAvailable() bool {
 	return true
 }
 func (s *stubNotificationAIHost) DecideInboxAction(ctx context.Context, user model.User, requestID, decision string, expectedVersion int64) error {
-	_, err := (projectservice.BillingOwnerTransferService{DB: s.db}).Decide(ctx, user.ID, requestID, decision, expectedVersion)
+	_, err := (projectservice.BillingOwnerTransferService{DB: s.DB}).Decide(ctx, user.ID, requestID, decision, expectedVersion)
 	return err
 }
 
@@ -332,8 +270,7 @@ func TestNotificationAIToolsExecutionAndSecurityContracts(t *testing.T) {
 	enqueuer := &noopDeliveryEnqueuer{}
 	inboxSvc := inbox.NewService(db)
 	host := &stubNotificationAIHost{
-		db:       db,
-		user:     owner,
+		TestHost: &apihosttest.TestHost{DB: db, User: owner},
 		secrets:  secrets,
 		enqueuer: enqueuer,
 		inboxSvc: inboxSvc,
@@ -344,7 +281,7 @@ func TestNotificationAIToolsExecutionAndSecurityContracts(t *testing.T) {
 
 	mustExec := func(user model.User, convProj, toolName string, payload any) map[string]any {
 		t.Helper()
-		host.user = user
+		host.User = user
 		raw, _ := json.Marshal(payload)
 		tool, _ := reg.Get(toolName)
 		var locked any
@@ -776,7 +713,7 @@ func TestNotificationAIToolsPureSecurityGuardsAndInboxLifecycle(t *testing.T) {
 			"areq_1": {ID: "areq_1", RecipientUserID: actor.ID, RequesterUserID: "usr_2", ProjectID: "prj_1", Type: "project.billing_owner_transfer", Status: "pending", RowVersion: 3},
 		},
 	}
-	host := &stubNotificationAIHost{user: actor, secrets: newMemSecretStore(), inboxSvc: fakeInbox}
+	host := &stubNotificationAIHost{TestHost: &apihosttest.TestHost{User: actor}, secrets: newMemSecretStore(), inboxSvc: fakeInbox}
 	reg := aitool.NewRegistry()
 	New(host).RegisterAITools(reg)
 

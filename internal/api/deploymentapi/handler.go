@@ -2,6 +2,7 @@ package deploymentapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"net/http"
 	"sort"
 	"strings"
@@ -29,6 +30,8 @@ import (
 // Host exposes the cross-domain capabilities needed by deployment and release
 // HTTP handlers without introducing a dependency on the root api package.
 type Host interface {
+	apihost.ProjectAuth
+	apihost.ResourceDelete
 	DBFor(ctx *gin.Context) *gorm.DB
 	DBWithContext(ctx context.Context) *gorm.DB
 	SecretStore() secret.Store
@@ -39,9 +42,6 @@ type Host interface {
 	CanUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool
 	MutateDeploymentTargetRuntimeSecrets(ctx *gin.Context, user model.User, project model.Project, application model.Application, target model.DeploymentTarget)
 	ApplyDeploymentTargetRuntimeSecretsTx(ctx context.Context, tx *gorm.DB, user model.User, projectID, applicationID, targetID string, input runtimeapi.RuntimeSecretMutationInput) (string, error)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	FindApplication(ctx *gin.Context) (model.Application, bool)
 	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	FindBuildEnvironmentConfig(db *gorm.DB, scope, scopeRef string) (model.BuildEnvironmentConfig, error)
@@ -50,13 +50,9 @@ type Host interface {
 	CanManageBuildEnvironmentProject(ctx *gin.Context, user model.User, projectID string) bool
 	DeploymentBuildEnvironmentFromInput(ctx *gin.Context, user model.User, projectID, targetID string, input DeploymentTargetInput, existing *model.BuildEnvironmentConfig) (*model.BuildEnvironmentConfig, bool)
 	EnsureDeploymentTargetCanMutate(ctx *gin.Context, target model.DeploymentTarget) bool
-	DeleteStatusCanStart(status string) bool
-	MarkResourceDeleting(tx *gorm.DB, resource any, resourceID string) error
 	MarkDeploymentTargetGatewayRoutesDeleting(tx *gorm.DB, target model.DeploymentTarget) error
-	MarkResourceDeleteFailed(db *gorm.DB, resource any, resourceID, message string) error
 	MarkDeploymentTargetGatewayRoutesDeleteFailed(db *gorm.DB, target model.DeploymentTarget, message string) error
 	IsResourceDeleteAlreadyStarted(err error) bool
-	EnqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool
 	EnqueueNetworkPolicyProjectReconcile(ctx context.Context, projectID string) bool
 	RuntimeClusterForProjectUse(ctx *gin.Context, user model.User, projectID, clusterID string) (model.RuntimeCluster, bool)
 	RuntimeSecretFilesFromInput(ctx *gin.Context, user model.User, ownerID, value string, existing map[string]string) (map[string]string, bool)
@@ -118,46 +114,16 @@ const (
 	sessionCookieName              = "lyd_session"
 )
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func writeArgumentErrorCode(ctx *gin.Context, status int, code, detail, path string, allowedValues []string, retryable bool) {
-	transportapi.WriteArgumentErrorCode(ctx, status, code, detail, path, allowedValues, retryable)
-}
-func requestLanguage(ctx *gin.Context) string { return transportapi.RequestLanguage(ctx) }
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
 }
 func paginateSlice[T any](items []T, pagination paginationParams) []T {
 	return transportapi.PaginateSlice(items, pagination)
 }
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func markLiveObservationResponse(ctx *gin.Context) { transportapi.MarkLiveObservationResponse(ctx) }
 func writeSSE(writer http.ResponseWriter, event, idValue string, data any) {
 	buildapi.WriteSSE(writer, event, idValue, data)
 }
 func flushSSE(writer http.ResponseWriter) { buildapi.FlushSSE(writer) }
-func terminalDisconnectedMessage(ctx *gin.Context, detail string) []byte {
-	return transportapi.TerminalDisconnectedMessage(ctx, detail)
-}
 
 func normalizeStringList(values []string) []string {
 	seen := make(map[string]bool, len(values))
@@ -341,14 +307,8 @@ func splitTargetImageRef(value string) (string, string) { return buildapi.SplitT
 func normalizeBuildArgsInput(ctx *gin.Context, raw string) (string, bool) {
 	return buildapi.NormalizeBuildArgsInput(ctx, raw)
 }
-func normalizeHookPhase(value string) string       { return projectapi.NormalizeHookPhase(value) }
-func writeVolumeError(ctx *gin.Context, err error) { volumeapi.WriteVolumeError(ctx, err) }
-func fallback(value, fallbackValue string) string {
-	return transportapi.Fallback(value, fallbackValue)
-}
-func fallbackInt(value, fallbackValue int) int {
-	return transportapi.FallbackInt(value, fallbackValue)
-}
+func normalizeHookPhase(value string) string        { return projectapi.NormalizeHookPhase(value) }
+func writeVolumeError(ctx *gin.Context, err error)  { volumeapi.WriteVolumeError(ctx, err) }
 func encodeBuildVariableSetIDs(ids []string) string { return buildapi.EncodeBuildVariableSetIDs(ids) }
 func buildTargetImageRepositoryForCredential(registry model.ArtifactRegistry, credential model.RegistryCredential, project model.Project, application model.Application, target model.DeploymentTarget) string {
 	return buildapi.BuildTargetImageRepositoryForCredential(registry, credential, project, application, target)
@@ -375,3 +335,20 @@ func requireRuntimeTerminalTicketForBearer(ctx *gin.Context, ticket string) bool
 func isDefaultImageRepository(registry model.ArtifactRegistry, project model.Project, application model.Application, repository string) bool {
 	return buildapi.IsDefaultImageRepository(registry, project, application, repository)
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	writeArgumentErrorCode      = transportapi.WriteArgumentErrorCode
+	requestLanguage             = transportapi.RequestLanguage
+	paginationFromQuery         = transportapi.PaginationFromQuery
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	terminalDisconnectedMessage = transportapi.TerminalDisconnectedMessage
+	fallback                    = transportapi.Fallback
+	fallbackInt                 = transportapi.FallbackInt
+)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"net/http"
 	"strings"
 
@@ -38,6 +39,7 @@ type PlatformActor struct {
 // Host is the narrow platform boundary used by the AI HTTP domain.
 // It keeps aiapi independent from the root internal/api package.
 type Host interface {
+	apihost.ProjectAuth
 	DBFor(ctx *gin.Context) *gorm.DB
 	CurrentUser(ctx *gin.Context) (model.User, bool)
 	CurrentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool)
@@ -62,9 +64,6 @@ type Host interface {
 	ExternalBaseURL(ctx *gin.Context) string
 	MCPPreviewSigningSecret() []byte
 	AppVersion() string
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	MonitorProjectAuthorization(ctx *gin.Context, streamCtx context.Context, user model.User, projectID string, action authz.Action, revoke func()) (<-chan struct{}, bool)
 	WriteContinuousAuthorizationRevoked(ctx *gin.Context)
 }
@@ -97,22 +96,6 @@ func (h *Handler) resolveSecret(ctx context.Context, ref string) string {
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func requestLanguage(ctx *gin.Context) string { return transportapi.RequestLanguage(ctx) }
-func requestID(ctx *gin.Context) string       { return transportapi.RequestID(ctx) }
-func errorEnvelope(ctx *gin.Context, status int, code string) gin.H {
-	return transportapi.ErrorEnvelope(ctx, status, code)
-}
-func isDevelopmentRequest(ctx *gin.Context) bool { return transportapi.IsDevelopmentRequest(ctx) }
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
 func requestContext(ctx *gin.Context) context.Context {
 	if ctx == nil || ctx.Request == nil {
 		panic("request context is required")
@@ -169,3 +152,14 @@ func flushSSE(writer http.ResponseWriter) {
 		flusher.Flush()
 	}
 }
+
+var (
+	bindJSON             = transportapi.BindJSON
+	writeErrorCode       = transportapi.WriteErrorCode
+	writeErrorKey        = transportapi.WriteErrorKey
+	requestLanguage      = transportapi.RequestLanguage
+	requestID            = transportapi.RequestID
+	errorEnvelope        = transportapi.ErrorEnvelope
+	isDevelopmentRequest = transportapi.IsDevelopmentRequest
+	paginationFromQuery  = transportapi.PaginationFromQuery
+)

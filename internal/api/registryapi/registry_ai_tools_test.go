@@ -6,205 +6,27 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
-	projectservice "github.com/LiteyukiStudio/devops/internal/project"
 	"github.com/LiteyukiStudio/devops/internal/secret"
-	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/LiteyukiStudio/devops/internal/testdb"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
+type registryHostFallback struct{ Host }
+
 type registryAITestHost struct {
-	Host
-	db         *gorm.DB
-	store      secret.Store
-	canInspect bool
+	*apihosttest.TestHost
+	registryHostFallback
 }
 
-func (h *registryAITestHost) DBFor(*gin.Context) *gorm.DB { return h.db }
-func (h *registryAITestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	return h.db.WithContext(ctx)
-}
-func (h *registryAITestHost) CurrentUser(ctx *gin.Context) (model.User, bool) {
-	v, ok := ctx.Get("luna.devops.current_user")
-	if !ok {
-		return model.User{}, false
-	}
-	u, ok := v.(model.User)
-	return u, ok
-}
-func (h *registryAITestHost) ResolveListVisibility(_ *gin.Context, user model.User) (projectservice.ListVisibility, bool) {
-	if authz.IsPlatformAdmin(user.Role) {
-		return projectservice.ListVisibilityAll, true
-	}
-	return projectservice.ListVisibilityRelated, true
-}
-func (h *registryAITestHost) ApplyScopedResourceListVisibility(_ *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool) {
-	if projectID != "" {
-		return h.ApplyScopedResourceVisibilityForProject(query, resourceType, user, projectID, context.Background()), true
-	}
-	if visibility == projectservice.ListVisibilityAll {
-		return query, true
-	}
-	return h.ApplyScopedResourceVisibilityForUser(query, resourceType, user, context.Background()), true
-}
-func (h *registryAITestHost) ApplyScopedResourceVisibilityForUser(query *gorm.DB, _ string, user model.User, _ context.Context) *gorm.DB {
-	return query.Where("scope = 'global' OR (scope = 'user' AND owner_ref = ?) OR scope = 'project'", user.ID)
-}
-func (h *registryAITestHost) ApplyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, _ context.Context) *gorm.DB {
-	sub := h.db.Model(&model.ScopedResourceProjectBinding{}).
-		Select("resource_id").
-		Where("resource_type = ? AND project_id = ?", resourceType, projectID)
-	return query.Where("scope = 'global' OR (scope = 'user' AND owner_ref = ?) OR (scope = 'project' AND id IN (?))", user.ID, sub)
-}
-func (h *registryAITestHost) NormalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, rawScope, rawOwnerRef string, rawProjectIDs []string, globalError string) (string, string, []string, bool) {
-	switch strings.ToLower(strings.TrimSpace(rawScope)) {
-	case "global":
-		if !authz.IsPlatformAdmin(user.Role) {
-			writeError(ctx, http.StatusForbidden, globalError)
-			return "", "", nil, false
-		}
-		return "global", "", nil, true
-	case "project":
-		if len(rawProjectIDs) == 0 {
-			writeError(ctx, http.StatusBadRequest, "projectIds required")
-			return "", "", nil, false
-		}
-		return "project", "", sortedProjectIDs(rawProjectIDs), true
-	default:
-		if rawOwnerRef == "" {
-			rawOwnerRef = user.ID
-		}
-		return "user", rawOwnerRef, nil, true
-	}
-}
-func (h *registryAITestHost) NormalizeCredentialScopeWithinParent(ctx *gin.Context, user model.User, rawScope string, rawProjectIDs []string, _ string, _ []string, globalError string) (string, string, []string, bool) {
-	return h.NormalizeScopedOwnerWithProjects(ctx, user, rawScope, user.ID, rawProjectIDs, globalError)
-}
-func (h *registryAITestHost) CanManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, _, _, errMsg string) bool {
-	if authz.IsPlatformAdmin(user.Role) || (scope == "user" && ownerRef == user.ID) || scope == "project" {
-		return true
-	}
-	writeError(ctx, http.StatusForbidden, errMsg)
-	return false
-}
-func (h *registryAITestHost) CanInspectScopedResourceConfigByID(_ model.User, _, _, _, _ string, _ context.Context) (bool, error) {
-	return h.canInspect, nil
-}
-func (h *registryAITestHost) ProjectRoleActionAllowed(_ context.Context, user model.User, _ string, _ authz.Action) (bool, error) {
-	return authz.IsPlatformAdmin(user.Role) || h.canInspect, nil
-}
-func (h *registryAITestHost) CanUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, _ context.Context) bool {
-	if scope == "global" || (scope == "user" && ownerRef == user.ID) {
-		return true
-	}
-	if scope == "project" {
-		var cnt int64
-		_ = h.db.Model(&model.ScopedResourceProjectBinding{}).Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).Count(&cnt).Error
-		return cnt > 0
-	}
-	return false
-}
-func (h *registryAITestHost) ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, defaultProjectIDs []string) error {
-	if err := tx.Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
-		return err
-	}
-	defSet := map[string]bool{}
-	for _, d := range defaultProjectIDs {
-		defSet[d] = true
-	}
-	for _, pid := range projectIDs {
-		row := model.ScopedResourceProjectBinding{
-			ID:           resourceType + ":" + resourceID + ":" + pid,
-			ResourceType: resourceType,
-			ResourceID:   resourceID,
-			ProjectID:    pid,
-			IsDefault:    defSet[pid],
-		}
-		if err := tx.Create(&row).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-func (h *registryAITestHost) ScopedResourceProjectIDs(resourceType, resourceID string, _ context.Context) []string {
-	var ids []string
-	_ = h.db.Model(&model.ScopedResourceProjectBinding{}).
-		Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).
-		Order("project_id asc").
-		Pluck("project_id", &ids).Error
-	return ids
-}
-func (h *registryAITestHost) ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, _ context.Context) map[string][]string {
-	out := map[string][]string{}
-	if len(resourceIDs) == 0 {
-		return out
-	}
-	var rows []model.ScopedResourceProjectBinding
-	_ = h.db.Where("resource_type = ? AND resource_id IN ?", resourceType, resourceIDs).Find(&rows).Error
-	for _, r := range rows {
-		out[r.ResourceID] = append(out[r.ResourceID], r.ProjectID)
-	}
-	return out
-}
-func (h *registryAITestHost) ScopedResourceDefaultProjectIDMap(resourceType string, resourceIDs []string, _ context.Context) map[string][]string {
-	out := map[string][]string{}
-	if len(resourceIDs) == 0 {
-		return out
-	}
-	var rows []model.ScopedResourceProjectBinding
-	_ = h.db.Where("resource_type = ? AND resource_id IN ? AND is_default = ?", resourceType, resourceIDs, true).Find(&rows).Error
-	for _, r := range rows {
-		out[r.ResourceID] = append(out[r.ResourceID], r.ProjectID)
-	}
-	return out
-}
-func (h *registryAITestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	u, ok := h.CurrentUser(ctx)
-	if !ok {
-		writeErrorCode(ctx, http.StatusUnauthorized, "auth.unauthorized", "unauthorized")
-		return model.User{}, model.Project{}, false
-	}
-	proj, err := aitool.ResolveProject(h.db, projectRef)
-	if err != nil {
-		writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		return model.User{}, model.Project{}, false
-	}
-	return u, proj, true
-}
-func (h *registryAITestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return h.AuthorizeProjectRef(ctx, projectID, action)
-}
-func (h *registryAITestHost) FindProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool) {
-	_, p, ok := h.AuthorizeProjectByID(ctx, projectID, authz.ActionProjectRead)
-	return p, ok
-}
 func (h *registryAITestHost) ProjectIDsForUser(_ context.Context, _ string) []string {
 	return []string{"prj_a"}
-}
-func (h *registryAITestHost) AuditWithContext(string, string, string, bool, string, context.Context) {
-}
-func (h *registryAITestHost) SecretAvailable() bool { return h.store.Available() }
-func (h *registryAITestHost) StoreSecret(ctx context.Context, value, userID, resource string) string {
-	return h.store.StoreContext(ctx, value, userID, resource)
-}
-func (h *registryAITestHost) StoreSecretWithDB(ctx context.Context, db *gorm.DB, value, userID, resource string) (string, error) {
-	return h.store.StoreContextWithDB(ctx, db, value, userID, resource)
-}
-func (h *registryAITestHost) DeleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, resource string) error {
-	return h.store.DeleteRefContextWithDB(ctx, db, ref, resource)
-}
-func (h *registryAITestHost) ResolveSecret(ctx context.Context, ref string) string {
-	return h.store.ResolveContext(ctx, ref)
-}
-func (h *registryAITestHost) EgressPolicyForUser(model.User, context.Context) security.EgressPolicy {
-	return security.AdminEgressPolicy()
 }
 func (h *registryAITestHost) AllowRegistrySearch(*gin.Context, string) bool { return true }
 
@@ -295,7 +117,7 @@ func TestRegistryAIToolsLifecycleAndDefaultPreservation(t *testing.T) {
 	}))
 	defer mockReg.Close()
 
-	host := &registryAITestHost{db: db, store: store, canInspect: false}
+	host := &registryAITestHost{TestHost: &apihosttest.TestHost{DB: db, Store: store, CanInspect: false}}
 	h := New(host)
 	reg := aitool.NewRegistry()
 	h.RegisterAITools(reg)

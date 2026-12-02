@@ -2,6 +2,7 @@ package runtimeapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"regexp"
 	"sort"
 	"strings"
@@ -31,20 +32,14 @@ type continuousAuthorizationBinding = projectapi.ContinuousAuthorizationBinding
 // Host exposes only cross-domain composition capabilities required by the
 // runtime HTTP domain. The runtime package never imports the root api package.
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
+	apihost.ProjectAuth
+	apihost.ResourceDelete
 	RequirePlatformAdmin(ctx *gin.Context) bool
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	EnsurePlatformSystemProject(user model.User, ctx context.Context) (model.Project, error)
 	EnsureProjectCanMutate(ctx *gin.Context, project model.Project) bool
 	EnsureRuntimeConfigSetCanMutate(ctx *gin.Context, set model.ProjectRuntimeConfigSet) bool
-	DeleteStatusCanStart(status string) bool
 	ResourceDeleteAlreadyStarted(err error) bool
-	MarkResourceDeleting(tx *gorm.DB, resource any, resourceID string) error
-	MarkResourceDeleteFailed(db *gorm.DB, resource any, resourceID, message string) error
 	FindProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool)
 	ProjectAuthorizer(ctx context.Context) authz.ProjectAuthorizer
 	ApplyScopedResourceVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string) (*gorm.DB, bool)
@@ -57,10 +52,8 @@ type Host interface {
 	CanManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, resourceType, resourceID, errorMessage string) bool
 	CanUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool
 	CurrentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool)
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	AuditWithSafeMetadata(userID, action, resource string, success bool, message string, metadata any, ctx context.Context)
 	EnqueueDeployRun(ctx context.Context, release model.Release) bool
-	EnqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool
 	EnqueueNetworkPolicyReconcile(ctx context.Context, clusterID string) bool
 	EnqueueNetworkPolicyProbe(ctx context.Context, clusterID string) bool
 	ObserveDeploymentTarget(ctx context.Context, project model.Project, target model.DeploymentTarget) model.DeploymentTarget
@@ -189,50 +182,11 @@ func (h *Handler) continuousAuthorizationActive(ctx context.Context, binding con
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func writeArgumentErrorCode(ctx *gin.Context, status int, code, detail, path string, allowedValues []string, retryable bool) {
-	transportapi.WriteArgumentErrorCode(ctx, status, code, detail, path, allowedValues, retryable)
-}
-func requestLanguage(ctx *gin.Context) string { return transportapi.RequestLanguage(ctx) }
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
 }
 func paginateSlice[T any](items []T, pagination paginationParams) []T {
 	return transportapi.PaginateSlice(items, pagination)
-}
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func markLiveObservationResponse(ctx *gin.Context) {
-	transportapi.MarkLiveObservationResponse(ctx)
-}
-func fallback(value, defaultValue string) string { return transportapi.Fallback(value, defaultValue) }
-func fallbackInt(value, defaultValue int) int    { return transportapi.FallbackInt(value, defaultValue) }
-func randomHex(length int) string                { return transportapi.RandomHex(length) }
-func hashToken(value string) string              { return transportapi.HashToken(value) }
-func normalizeStringList(values []string) []string {
-	return transportapi.NormalizeStringList(values)
-}
-func terminalDisconnectedMessage(ctx *gin.Context, detail string) []byte {
-	return transportapi.TerminalDisconnectedMessage(ctx, detail)
 }
 func resolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool) {
 	return projectapi.ResolveListVisibility(ctx, user)
@@ -327,3 +281,23 @@ type safeAuditMetadata interface {
 func auditWithSafeMetadata[T safeAuditMetadata](h *Handlers, userID, action, resource string, success bool, message string, metadata T, ctx context.Context) {
 	h.host.AuditWithSafeMetadata(userID, action, resource, success, message, metadata, ctx)
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	writeArgumentErrorCode      = transportapi.WriteArgumentErrorCode
+	requestLanguage             = transportapi.RequestLanguage
+	paginationFromQuery         = transportapi.PaginationFromQuery
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	fallback                    = transportapi.Fallback
+	fallbackInt                 = transportapi.FallbackInt
+	randomHex                   = transportapi.RandomHex
+	hashToken                   = transportapi.HashToken
+	normalizeStringList         = transportapi.NormalizeStringList
+	terminalDisconnectedMessage = transportapi.TerminalDisconnectedMessage
+)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"strings"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
@@ -36,13 +37,9 @@ type InboxService interface {
 }
 
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
+	apihost.ProjectAuth
 	RequirePlatformAdmin(ctx *gin.Context) bool
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	EnsureProjectCanMutate(ctx *gin.Context, project model.Project) bool
 	ProjectRoleActionAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) (bool, error)
 	ProjectIDsForUser(ctx context.Context, userID string) []string
@@ -50,7 +47,6 @@ type Host interface {
 	ScopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string
 	ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string
 	WriteProjectAuthorizationError(ctx *gin.Context, err error)
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	Secrets() SecretStore
 	DeliveryEnqueuer() notification.DeliveryEnqueuer
 	NormalizeRegistrationEmail(value string) (string, error)
@@ -115,27 +111,8 @@ func (h *Handler) decideInboxAction(ctx context.Context, user model.User, reques
 type paginationParams = transportapi.PaginationParams
 type paginatedResponseBody[T any] = transportapi.PaginatedResponseBody[T]
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) paginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func markLiveObservationResponse(ctx *gin.Context) {
-	transportapi.MarkLiveObservationResponse(ctx)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -154,3 +131,13 @@ func decodeStringList(value string) []string {
 	}
 	return values
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	paginationFromQuery         = transportapi.PaginationFromQuery
+	orderByClause               = transportapi.OrderByClause
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+)

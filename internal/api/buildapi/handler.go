@@ -2,6 +2,7 @@ package buildapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"sort"
 
 	"github.com/LiteyukiStudio/devops/internal/api/projectapi"
@@ -17,37 +18,20 @@ import (
 const scopedResourceBuildVariableSet = "build_variable_set"
 
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
+	apihost.ProjectAuth
+	apihost.ScopedResources
+	apihost.SecretOps
 	RequirePlatformAdmin(ctx *gin.Context) bool
 	FindProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
-	ResolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool)
-	ApplyScopedResourceListVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool)
-	NormalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, scope, ownerRef string, projectIDs []string, globalError string) (string, string, []string, bool)
-	CanManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, resourceType, resourceID, errorMessage string) bool
-	CanInspectScopedResourceConfigByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) (bool, error)
-	CanUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool
-	ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, defaultProjectIDs []string) error
-	ScopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string
-	ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string
 	ProjectRoleActionAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) (bool, error)
 	WriteProjectAuthorizationError(ctx *gin.Context, err error)
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	EnsureProjectCanMutate(ctx *gin.Context, project model.Project) bool
 	EnsureBillingAllowsNewBuild(ctx *gin.Context, projectID string) bool
 	RequireContinuousAuthorizationBinding(ctx *gin.Context, user model.User) (projectapi.ContinuousAuthorizationBinding, bool)
 	MonitorContinuousAuthorization(ctx context.Context, binding projectapi.ContinuousAuthorizationBinding, authorizationAllowed func(context.Context, model.User) bool, revoke func()) (<-chan struct{}, bool)
 	ProjectContinuousAuthorizationAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) bool
 	RegistryPushCredentialForProject(user model.User, registry model.ArtifactRegistry, projectID string, ctx context.Context) (model.RegistryCredential, bool)
-	SecretAvailable() bool
-	StoreSecret(ctx context.Context, value, userID, resource string) string
-	StoreSecretWithDB(ctx context.Context, db *gorm.DB, value, userID, resource string) (string, error)
-	DeleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, resource string) error
-	ResolveSecret(ctx context.Context, ref string) string
 	BuildQueueAvailable() bool
 	EnqueueBuildRun(ctx context.Context, payload tasks.BuildRunPayload) error
 	ApplicationCanMutate(app model.Application) bool
@@ -200,42 +184,8 @@ func (h *Handler) normalizeBuildTimeoutSecondsValue(value int) int {
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-
-func writeLocalizedErrorCode(ctx *gin.Context, status int, code, detail, publicMessageKey string) {
-	transportapi.WriteLocalizedErrorCode(ctx, status, code, detail, publicMessageKey)
-}
-
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
-
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-
-func normalizeStringList(values []string) []string {
-	return transportapi.NormalizeStringList(values)
 }
 
 func jsonList(values []string) []string {
@@ -271,3 +221,15 @@ func writeContinuousAuthorizationRevoked(ctx *gin.Context) {
 func replaceRequestContext(ctx *gin.Context, requestCtx context.Context) func() {
 	return projectapi.ReplaceRequestContext(ctx, requestCtx)
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeLocalizedErrorCode     = transportapi.WriteLocalizedErrorCode
+	fallback                    = transportapi.Fallback
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	normalizeStringList         = transportapi.NormalizeStringList
+)

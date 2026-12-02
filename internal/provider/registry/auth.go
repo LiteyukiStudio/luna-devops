@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -47,33 +46,6 @@ func isDockerHubHost(host string) bool {
 	default:
 		return false
 	}
-}
-
-func sameURLOrigin(left, right *url.URL) bool {
-	if left == nil || right == nil {
-		return false
-	}
-	return strings.EqualFold(left.Scheme, right.Scheme) && strings.EqualFold(effectiveHostPort(left), effectiveHostPort(right))
-}
-
-func effectiveHostPort(u *url.URL) string {
-	if u == nil {
-		return ""
-	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	port := u.Port()
-	if port == "" {
-		switch strings.ToLower(u.Scheme) {
-		case "https":
-			port = "443"
-		case "http":
-			port = "80"
-		}
-	}
-	if port == "" {
-		return host
-	}
-	return host + ":" + port
 }
 
 func canUseBearerRealm(registryURL, realmURL *url.URL) bool {
@@ -236,84 +208,15 @@ func basicAuthHeader(credential Credential) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(credential.Username+":"+credential.Secret))
 }
 
-type publicRedirectContextKey struct{}
-
-type originScopedTransport struct {
-	primary http.RoundTripper
-	public  http.RoundTripper
-}
-
-func (t originScopedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if t.public != nil && req.Context().Value(publicRedirectContextKey{}) == true {
-		return t.public.RoundTrip(req)
-	}
-	return t.primary.RoundTrip(req)
-}
-
-func (t originScopedTransport) CloseIdleConnections() {
-	type idleCloser interface{ CloseIdleConnections() }
-	if closer, ok := t.primary.(idleCloser); ok {
-		closer.CloseIdleConnections()
-	}
-	if closer, ok := t.public.(idleCloser); ok {
-		closer.CloseIdleConnections()
-	}
-}
-
 func newRegistryHTTPClient(policy security.EgressPolicy, timeout time.Duration, disallowRedirects bool) *http.Client {
-	client := security.NewHTTPClient(policy, timeout)
 	if disallowRedirects {
+		client := security.NewHTTPClient(policy, timeout)
 		client.CheckRedirect = func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}
 		return client
 	}
-	if policy.AllowPrivateNetwork {
-		publicPolicy := policy
-		publicPolicy.AllowPrivateNetwork = false
-		publicPolicy.ApplyIPFilterToNames = true
-		publicClient := security.NewHTTPClient(publicPolicy, timeout)
-		client.Transport = originScopedTransport{primary: client.Transport, public: publicClient.Transport}
-	}
-	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 5 {
-			return errors.New("stopped after 5 redirects")
-		}
-		if req.URL.User != nil {
-			return security.ErrInvalidURL
-		}
-		initial := via[0].URL
-		sawHTTPS := false
-		crossedOrigin := !sameURLOrigin(initial, req.URL)
-		for _, prev := range via {
-			if strings.EqualFold(prev.URL.Scheme, "https") {
-				sawHTTPS = true
-			}
-			if !sameURLOrigin(initial, prev.URL) {
-				crossedOrigin = true
-			}
-		}
-		if sawHTTPS && !strings.EqualFold(req.URL.Scheme, "https") {
-			return errors.New("refusing https to http redirect")
-		}
-		if _, err := policy.ValidateURL(req.URL.String()); err != nil {
-			return err
-		}
-		if crossedOrigin {
-			req.Header.Del("Authorization")
-			if policy.AllowPrivateNetwork {
-				publicPolicy := policy
-				publicPolicy.AllowPrivateNetwork = false
-				publicPolicy.ApplyIPFilterToNames = true
-				if err := publicPolicy.ValidateProxyTarget(req.Context(), req.URL); err != nil {
-					return err
-				}
-				*req = *req.WithContext(context.WithValue(req.Context(), publicRedirectContextKey{}, true))
-			}
-		}
-		return nil
-	}
-	return client
+	return security.NewOriginScopedHTTPClient(policy, timeout)
 }
 
 func drainAndCloseBody(body io.ReadCloser) {

@@ -2,6 +2,7 @@ package platformapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"time"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
@@ -14,10 +15,8 @@ import (
 )
 
 type Host interface {
+	apihost.Core
 	Config() sharedconfig.APIConfig
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
 	RequestAllowsScope(ctx *gin.Context, required string) bool
 	AIConversationProjectID(ctx *gin.Context) string
 	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
@@ -28,7 +27,6 @@ type Host interface {
 	ObserveRuntimeClusters(ctx context.Context, clusters []model.RuntimeCluster)
 	DashboardRegistryAvailable(ctx context.Context, user model.User, registry model.ArtifactRegistry) bool
 	RequirePlatformAdmin(ctx *gin.Context) bool
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	AllowRate(ctx context.Context, key string, limit int, window time.Duration) (bool, error)
 }
 
@@ -78,22 +76,15 @@ func (h *Handler) allowRate(ctx context.Context, key string, limit int, window t
 	return h.host.AllowRate(ctx, key, limit, window)
 }
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func paginationFromQuery(ctx *gin.Context) transportapi.PaginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
 func paginatedResponse[T any](items []T, total int64, pagination transportapi.PaginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
 }
-func orderByClause(pagination transportapi.PaginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
+
+var (
+	bindJSON            = transportapi.BindJSON
+	paginationFromQuery = transportapi.PaginationFromQuery
+	orderByClause       = transportapi.OrderByClause
+	applySearch         = transportapi.ApplySearch
+	writeError          = transportapi.WriteError
+	writeErrorCode      = transportapi.WriteErrorCode
+)

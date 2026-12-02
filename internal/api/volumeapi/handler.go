@@ -2,6 +2,7 @@ package volumeapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/api/projectapi"
@@ -14,11 +15,9 @@ import (
 )
 
 type Host interface {
+	apihost.ProjectAuth
 	DBWithContext(ctx context.Context) *gorm.DB
 	CurrentUser(ctx *gin.Context) (model.User, bool)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	ApplyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB
 	ProjectMemberActionAllowed(ctx *gin.Context, projectID, userID string, action authz.Action) (bool, bool)
 	ProjectRoleActionAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) (bool, error)
@@ -151,23 +150,6 @@ func (h *Handler) resourceCanMutateDuringDelete(status string) bool {
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func requestLanguage(ctx *gin.Context) string { return transportapi.RequestLanguage(ctx) }
-func markLiveObservationResponse(ctx *gin.Context) {
-	transportapi.MarkLiveObservationResponse(ctx)
-}
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
-func parsePositiveInt(value string, fallback int) int {
-	return transportapi.ParsePositiveInt(value, fallback)
-}
 func paginateSlice[T any](items []T, pagination paginationParams) []T {
 	return transportapi.PaginateSlice(items, pagination)
 }
@@ -190,3 +172,13 @@ func writeContinuousAuthorizationRevoked(ctx *gin.Context) {
 func writeProjectAuthorizationError(ctx *gin.Context, err error) {
 	projectapi.WriteProjectAuthorizationError(ctx, err)
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	requestLanguage             = transportapi.RequestLanguage
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	paginationFromQuery         = transportapi.PaginationFromQuery
+	parsePositiveInt            = transportapi.ParsePositiveInt
+)

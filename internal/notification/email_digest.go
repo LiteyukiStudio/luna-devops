@@ -300,10 +300,6 @@ func renderSingleEventEmailText(view singleEventEmailView) string {
 	return out.String()
 }
 
-func digestEventView(number int, event Event, labels emailDigestLabels, lang string) emailDigestEventView {
-	return digestEventViewInZone(number, event, labels, lang, "UTC")
-}
-
 func digestEventViewInZone(number int, event Event, labels emailDigestLabels, lang string, timeZone string) emailDigestEventView {
 	occurredAt := digestTimeInZone(event.OccurredAt, timeZone)
 	view := emailDigestEventView{
@@ -323,10 +319,6 @@ func digestEventViewInZone(number int, event Event, labels emailDigestLabels, la
 	view.Fields = appendDigestField(view.Fields, labels.EventID, event.ID)
 	view.Details = digestEventDetailsInZone(event, labels, lang, timeZone)
 	return view
-}
-
-func digestEventDetails(event Event, labels emailDigestLabels) []emailDigestField {
-	return digestEventDetailsInZone(event, labels, "en", "UTC")
 }
 
 func digestEventDetailsInZone(event Event, labels emailDigestLabels, lang string, timeZone string) []emailDigestField {
@@ -488,10 +480,6 @@ func sharedDigestScope(events []Event) string {
 	return templateTruncate(scope, maxEmailDigestTitleRunes)
 }
 
-func digestTimeRange(events []Event) string {
-	return digestTimeRangeInZone(events, "UTC")
-}
-
 func digestTimeRangeInZone(events []Event, timeZone string) string {
 	var first time.Time
 	var last time.Time
@@ -513,10 +501,6 @@ func digestTimeRangeInZone(events []Event, timeZone string) string {
 		return digestTimeInZone(first, timeZone)
 	}
 	return digestTimeInZone(first, timeZone) + " — " + digestTimeInZone(last, timeZone)
-}
-
-func digestTime(value time.Time) string {
-	return digestTimeInZone(value, "UTC")
 }
 
 func digestTimeInZone(value time.Time, timeZone string) string {

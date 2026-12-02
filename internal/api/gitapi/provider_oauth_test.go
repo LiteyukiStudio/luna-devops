@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
@@ -113,7 +114,7 @@ func TestRepositoryBindingFromInputEnforcesSameOriginCloneURLAndSafeArgs(t *test
 		t.Fatal(err)
 	}
 
-	host := &gitAITestHost{db: db}
+	host := &gitAITestHost{TestHost: &apihosttest.TestHost{DB: db}}
 	handler := New(host)
 	user := model.User{ID: "usr_dev", Role: authz.PlatformRoleUser}
 

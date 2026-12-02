@@ -2,6 +2,7 @@ package gatewayapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"strings"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
@@ -15,22 +16,14 @@ import (
 // Host exposes the composition capabilities required by the gateway HTTP
 // domain without creating a dependency on the root api package.
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
+	apihost.Core
+	apihost.ProjectAuth
+	apihost.ResourceDelete
 	EnsureProjectCanMutate(ctx *gin.Context, project model.Project) bool
 	EnsureGatewayRouteCanMutate(ctx *gin.Context, route model.GatewayRoute) bool
-	DeleteStatusCanStart(status string) bool
 	ResourceDeleteAlreadyStarted(err error) bool
-	MarkResourceDeleting(tx *gorm.DB, resource any, resourceID string) error
-	MarkResourceDeleteFailed(db *gorm.DB, resource any, resourceID, message string) error
-	EnqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool
 	EnqueueNetworkPolicyProjectReconcile(ctx context.Context, projectID string) bool
 	EnqueueGatewayApply(ctx context.Context, route model.GatewayRoute, actorID string) bool
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	ProjectMemberActionAllowed(ctx *gin.Context, projectID, userID string, action authz.Action) (bool, bool)
 	SecretStore() secret.Store
 	NormalizeStage(value string) string
@@ -123,42 +116,8 @@ func (h *Handler) deploymentTargetResourceName(target model.DeploymentTarget) st
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
-
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-
-func markLiveObservationResponse(ctx *gin.Context) {
-	transportapi.MarkLiveObservationResponse(ctx)
-}
-
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-
-func fallbackInt(value, defaultValue int) int {
-	return transportapi.FallbackInt(value, defaultValue)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -169,3 +128,15 @@ func firstNonEmpty(values ...string) string {
 	}
 	return ""
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	fallback                    = transportapi.Fallback
+	fallbackInt                 = transportapi.FallbackInt
+)

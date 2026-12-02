@@ -93,49 +93,24 @@ func (h *Handler) adminConfiguredEgressContext(ctx context.Context, timeout time
 
 type paginationParams = transportapi.PaginationParams
 
-func paginationFromQuery(ctx *gin.Context) paginationParams {
-	return transportapi.PaginationFromQuery(ctx)
-}
-
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
 }
 
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-
-func writeScopeInsufficientError(ctx *gin.Context, requiredScope string) {
-	transportapi.WriteScopeInsufficientError(ctx, requiredScope)
-}
-
-func writeScopeContractUnavailableError(ctx *gin.Context, detail string) {
-	transportapi.WriteScopeContractUnavailableError(ctx, detail)
-}
-
-func requestLanguage(ctx *gin.Context) string  { return transportapi.RequestLanguage(ctx) }
-func normalizeLanguage(language string) string { return transportapi.NormalizeLanguage(language) }
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-func randomHex(length int) string       { return transportapi.RandomHex(length) }
-func hashToken(token string) string     { return transportapi.HashToken(token) }
-func requestID(ctx *gin.Context) string { return transportapi.RequestID(ctx) }
+var (
+	paginationFromQuery                = transportapi.PaginationFromQuery
+	orderByClause                      = transportapi.OrderByClause
+	applySearch                        = transportapi.ApplySearch
+	bindJSON                           = transportapi.BindJSON
+	writeError                         = transportapi.WriteError
+	writeErrorCode                     = transportapi.WriteErrorCode
+	writeErrorKey                      = transportapi.WriteErrorKey
+	writeScopeInsufficientError        = transportapi.WriteScopeInsufficientError
+	writeScopeContractUnavailableError = transportapi.WriteScopeContractUnavailableError
+	requestLanguage                    = transportapi.RequestLanguage
+	normalizeLanguage                  = transportapi.NormalizeLanguage
+	fallback                           = transportapi.Fallback
+	randomHex                          = transportapi.RandomHex
+	hashToken                          = transportapi.HashToken
+	requestID                          = transportapi.RequestID
+)

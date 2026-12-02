@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/api/projectapi"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
@@ -23,48 +24,16 @@ import (
 )
 
 type volumeAITestHost struct {
-	db             *gorm.DB
-	currentUserVal model.User
-	audits         []string
+	*apihosttest.TestHost
 }
 
-func (m *volumeAITestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	return m.db.WithContext(ctx)
-}
-func (m *volumeAITestHost) CurrentUser(_ *gin.Context) (model.User, bool) {
-	return m.currentUserVal, m.currentUserVal.ID != ""
-}
-func (m *volumeAITestHost) AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool) {
-	return m.AuthorizeProjectRef(ctx, ctx.Param("projectId"), action)
-}
-func (m *volumeAITestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return m.AuthorizeProjectRef(ctx, projectID, action)
-}
-func (m *volumeAITestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	proj, err := aitool.ResolveProject(m.db, projectRef)
-	if err != nil {
-		if te, ok := aitool.AsToolError(err); ok {
-			writeErrorCode(ctx, te.Status, te.Code, te.Message)
-		} else {
-			writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		}
-		return model.User{}, model.Project{}, false
-	}
-	return m.currentUserVal, proj, true
-}
 func (m *volumeAITestHost) ApplyScopedResourceVisibilityForProject(query *gorm.DB, _ string, _ model.User, _ string, _ context.Context) *gorm.DB {
 	return query
-}
-func (m *volumeAITestHost) ProjectMemberActionAllowed(_ *gin.Context, _, _ string, _ authz.Action) (bool, bool) {
-	return true, true
-}
-func (m *volumeAITestHost) ProjectRoleActionAllowed(_ context.Context, _ model.User, _ string, _ authz.Action) (bool, error) {
-	return true, nil
 }
 func (m *volumeAITestHost) ProjectAuthorizer(_ context.Context) authz.ProjectAuthorizer { return nil }
 func (m *volumeAITestHost) RuntimeClusterForProjectUse(ctx *gin.Context, _ model.User, _, clusterID string) (model.RuntimeCluster, bool) {
 	var c model.RuntimeCluster
-	if err := m.db.First(&c, "id = ?", clusterID).Error; err != nil {
+	if err := m.DB.First(&c, "id = ?", clusterID).Error; err != nil {
 		writeErrorCode(ctx, http.StatusNotFound, "runtime_cluster.not_found", "cluster not found")
 		return model.RuntimeCluster{}, false
 	}
@@ -75,9 +44,6 @@ func (m *volumeAITestHost) EnsureBillingAllowsDeployChange(_ *gin.Context, _ str
 }
 func (m *volumeAITestHost) EnsureBillingAllowsManagedVolumeChange(_ *gin.Context, _ string) bool {
 	return true
-}
-func (m *volumeAITestHost) AuditWithContext(_, action, resource string, _ bool, _ string, _ context.Context) {
-	m.audits = append(m.audits, action+":"+resource)
 }
 func (m *volumeAITestHost) CurrentAccessTokenFromContext(_ *gin.Context) (model.AccessToken, bool) {
 	return model.AccessToken{}, false
@@ -97,9 +63,6 @@ func (m *volumeAITestHost) MonitorContinuousAuthorization(_ context.Context, _ p
 }
 func (m *volumeAITestHost) ProjectContinuousAuthorizationAllowed(_ context.Context, _ model.User, _ string, _ authz.Action) bool {
 	return true
-}
-func (m *volumeAITestHost) ResourceCanMutateDuringDelete(status string) bool {
-	return status == "" || status == "active" || status == "delete_failed"
 }
 
 type stubVolumeClusterService struct {
@@ -230,7 +193,7 @@ func setupVolumeAITestEnv(t *testing.T) (*Handler, *stubVolumeClusterService, *s
 	}
 	volSvc := volume.NewServiceWithDependencies(volume.NewGormRepository(db), clusterSvc, clusterSvc)
 	contentSvc := &stubVolumeContentService{volumes: volSvc}
-	host := &volumeAITestHost{db: db, currentUserVal: user}
+	host := &volumeAITestHost{TestHost: &apihosttest.TestHost{DB: db, User: user, CanInspect: true}}
 
 	h := New(host, Dependencies{
 		Volumes:          volSvc,

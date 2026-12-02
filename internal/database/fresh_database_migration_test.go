@@ -31,87 +31,52 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read embedded migrations: %v", err)
 	}
-	migrationFiles := map[string]bool{
-		"000103_baseline.up.sql":                                     false,
-		"000103_baseline.down.sql":                                   false,
-		"000104_bridge_retained_volumes.up.sql":                      false,
-		"000104_bridge_retained_volumes.down.sql":                    false,
-		"000105_ai_run_checkpoints.up.sql":                           false,
-		"000105_ai_run_checkpoints.down.sql":                         false,
-		"000106_runtime_env_secret_uniqueness.up.sql":                false,
-		"000106_runtime_env_secret_uniqueness.down.sql":              false,
-		"000107_ai_tool_verification.up.sql":                         false,
-		"000107_ai_tool_verification.down.sql":                       false,
-		"000108_delivery_idempotency.up.sql":                         false,
-		"000108_delivery_idempotency.down.sql":                       false,
-		"000109_app_template_installation_components.up.sql":         false,
-		"000109_app_template_installation_components.down.sql":       false,
-		"000110_theme_simplification.up.sql":                         false,
-		"000110_theme_simplification.down.sql":                       false,
-		"000118_drop_deployment_target_concurrency_policy.up.sql":    false,
-		"000118_drop_deployment_target_concurrency_policy.down.sql":  false,
-		"000113_runtime_observation_render_policy.up.sql":            false,
-		"000113_runtime_observation_render_policy.down.sql":          false,
-		"000111_delivery_failure_codes.up.sql":                       false,
-		"000111_delivery_failure_codes.down.sql":                     false,
-		"000115_app_template_installation_derived_status.up.sql":     false,
-		"000115_app_template_installation_derived_status.down.sql":   false,
-		"000116_application_delete_code.up.sql":                      false,
-		"000116_application_delete_code.down.sql":                    false,
-		"000119_deployment_target_delete_code.up.sql":                false,
-		"000119_deployment_target_delete_code.down.sql":              false,
-		"000120_remove_remember_login.up.sql":                        false,
-		"000120_remove_remember_login.down.sql":                      false,
-		"000121_deployment_target_build_concurrency_policy.up.sql":   false,
-		"000121_deployment_target_build_concurrency_policy.down.sql": false,
-		"000122_build_job_step_progress.up.sql":                      false,
-		"000122_build_job_step_progress.down.sql":                    false,
-		"000123_build_run_source_commit_message.up.sql":              false,
-		"000123_build_run_source_commit_message.down.sql":            false,
-		"000124_build_job_current_step.up.sql":                       false,
-		"000124_build_job_current_step.down.sql":                     false,
-		"000125_image_repository_claim_index.up.sql":                 false,
-		"000125_image_repository_claim_index.down.sql":               false,
-		"000126_runtime_cluster_network_policy.up.sql":               false,
-		"000126_runtime_cluster_network_policy.down.sql":             false,
-		"000127_runtime_cluster_build_egress_probe.up.sql":           false,
-		"000127_runtime_cluster_build_egress_probe.down.sql":         false,
-		"000128_project_network_modes.up.sql":                        false,
-		"000128_project_network_modes.down.sql":                      false,
-		"000129_network_egress_exceptions.up.sql":                    false,
-		"000129_network_egress_exceptions.down.sql":                  false,
-		"000130_network_service_shares.up.sql":                       false,
-		"000130_network_service_shares.down.sql":                     false,
-		"000131_notification_scopes_and_runtime_alerts.up.sql":       false,
-		"000131_notification_scopes_and_runtime_alerts.down.sql":     false,
-		"000132_platform_app_templates.up.sql":                       false,
-		"000132_platform_app_templates.down.sql":                     false,
-		"000133_decouple_ai_model_usages.up.sql":                     false,
-		"000133_decouple_ai_model_usages.down.sql":                   false,
-		"000134_ai_run_waiting_external.up.sql":                      false,
-		"000134_ai_run_waiting_external.down.sql":                    false,
-		"000135_ai_run_lease.up.sql":                                 false,
-		"000135_ai_run_lease.down.sql":                               false,
-		"000136_ai_tool_approval_memory.up.sql":                      false,
-		"000136_ai_tool_approval_memory.down.sql":                    false,
-		"000137_ai_tool_preview_lock.up.sql":                         false,
-		"000137_ai_tool_preview_lock.down.sql":                       false,
-		"000138_drop_oauth_device_and_luna_cli.up.sql":               false,
-		"000138_drop_oauth_device_and_luna_cli.down.sql":             false,
-		"000139_ai_conversation_approval_mode.up.sql":                false,
-		"000139_ai_conversation_approval_mode.down.sql":              false,
-		"000140_reconcile_legacy_baseline_schema.up.sql":             false,
-		"000140_reconcile_legacy_baseline_schema.down.sql":           false,
-		"000141_add_delivery_ai_diagnoses.up.sql":                    false,
-		"000141_add_delivery_ai_diagnoses.down.sql":                  false,
-		"000142_add_runtime_ai_self_healing.up.sql":                  false,
-		"000142_add_runtime_ai_self_healing.down.sql":                false,
-		"000143_add_oauth_dynamic_client_registration.up.sql":        false,
-		"000143_add_oauth_dynamic_client_registration.down.sql":      false,
-		"000144_cleanup_expired_ai_run_events.up.sql":                false,
-		"000144_cleanup_expired_ai_run_events.down.sql":              false,
-		"000145_add_runtime_cpu_cursors.up.sql":                      false,
-		"000145_add_runtime_cpu_cursors.down.sql":                    false,
+	stems := []string{
+		"000103_baseline",
+		"000104_bridge_retained_volumes",
+		"000105_ai_run_checkpoints",
+		"000106_runtime_env_secret_uniqueness",
+		"000107_ai_tool_verification",
+		"000108_delivery_idempotency",
+		"000109_app_template_installation_components",
+		"000110_theme_simplification",
+		"000111_delivery_failure_codes",
+		"000113_runtime_observation_render_policy",
+		"000115_app_template_installation_derived_status",
+		"000116_application_delete_code",
+		"000118_drop_deployment_target_concurrency_policy",
+		"000119_deployment_target_delete_code",
+		"000120_remove_remember_login",
+		"000121_deployment_target_build_concurrency_policy",
+		"000122_build_job_step_progress",
+		"000123_build_run_source_commit_message",
+		"000124_build_job_current_step",
+		"000125_image_repository_claim_index",
+		"000126_runtime_cluster_network_policy",
+		"000127_runtime_cluster_build_egress_probe",
+		"000128_project_network_modes",
+		"000129_network_egress_exceptions",
+		"000130_network_service_shares",
+		"000131_notification_scopes_and_runtime_alerts",
+		"000132_platform_app_templates",
+		"000133_decouple_ai_model_usages",
+		"000134_ai_run_waiting_external",
+		"000135_ai_run_lease",
+		"000136_ai_tool_approval_memory",
+		"000137_ai_tool_preview_lock",
+		"000138_drop_oauth_device_and_luna_cli",
+		"000139_ai_conversation_approval_mode",
+		"000140_reconcile_legacy_baseline_schema",
+		"000141_add_delivery_ai_diagnoses",
+		"000142_add_runtime_ai_self_healing",
+		"000143_add_oauth_dynamic_client_registration",
+		"000144_cleanup_expired_ai_run_events",
+		"000145_add_runtime_cpu_cursors",
+	}
+	migrationFiles := make(map[string]bool, len(stems)*2)
+	for _, stem := range stems {
+		migrationFiles[stem+".up.sql"] = false
+		migrationFiles[stem+".down.sql"] = false
 	}
 	migrationCount := 0
 	for _, entry := range entries {
@@ -927,44 +892,23 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 			t.Fatalf("fresh database is missing %s.%s", expected.table, expected.column)
 		}
 	}
-	if db.Migrator().HasColumn("ai.runs", "graph_version") {
-		t.Fatal("fresh database contains obsolete ai.runs.graph_version")
-	}
-	for _, obsolete := range []struct {
-		table  string
-		column string
-	}{
-		{table: "auth_registration_settings", column: "smtp_host"},
-		{table: "auth_registration_settings", column: "smtp_password_ref"},
-		{table: "applications", column: "source_type"},
-		{table: "applications", column: "repository_url"},
-		{table: "applications", column: "image_reference"},
-		{table: "applications", column: "git_account_id"},
-		{table: "applications", column: "service_port"},
-		{table: "applications", column: "data_retention_mode"},
-		{table: "deployment_targets", column: "build_config_id"},
-		{table: "deployment_targets", column: "service_port"},
-		{table: "deployment_targets", column: "runtime_config_set_ids"},
-		{table: "deployment_targets", column: "config_refs"},
-		{table: "deployment_targets", column: "namespace"},
-		{table: "runtime_clusters", column: "kube_gateway_enabled"},
-		{table: "runtime_clusters", column: "kube_gateway_extra_resource_rules"},
-		{table: "runtime_clusters", column: "kube_gateway_drain_until"},
-		{table: "runtime_clusters", column: "kube_gateway_cleanup_completed_at"},
-		{table: "runtime_observations", column: "management_source"},
-		{table: "runtime_observations", column: "resource_kind"},
-		{table: "runtime_observations", column: "resource_uid"},
-		{table: "runtime_observations", column: "application_id"},
-	} {
-		if db.Migrator().HasColumn(obsolete.table, obsolete.column) {
-			t.Fatalf("fresh database contains obsolete %s.%s", obsolete.table, obsolete.column)
-		}
-	}
-	for _, column := range []string{"client_instance_id", "run_actor_grant_ciphertext", "lease_owner", "heartbeat_at"} {
-		if db.Migrator().HasColumn("ai.runs", column) {
-			t.Fatalf("fresh database contains obsolete ai.runs.%s", column)
-		}
-	}
+	assertAbsentColumns(t, db, "obsolete", map[string][]string{
+		"ai.runs":                    {"graph_version", "client_instance_id", "run_actor_grant_ciphertext", "lease_owner", "heartbeat_at"},
+		"access_tokens":              {"o_auth_application_id", "o_auth_grant_id"},
+		"auth_registration_settings": {"smtp_host", "smtp_password_ref"},
+		"applications":               {"source_type", "repository_url", "image_reference", "git_account_id", "service_port", "data_retention_mode", "slug"},
+		"deployment_targets":         {"build_config_id", "service_port", "runtime_config_set_ids", "config_refs", "namespace"},
+		"gateway_routes":             {"certificate_status", "certificate_message", "certificate_not_after", "certificate_issuer_kind", "certificate_issuer_name", "dns_status", "status"},
+		"git_accounts":               {"status"},
+		"notification_channels":      {"last_delivery_status", "last_delivery_error", "last_delivered_at"},
+		"notification_rules":         {"last_matched_event_id"},
+		"projects":                   {"slug"},
+		"repository_bindings":        {"webhook_status"},
+		"runtime_clusters":           {"kube_gateway_enabled", "kube_gateway_extra_resource_rules", "kube_gateway_drain_until", "kube_gateway_cleanup_completed_at", "status", "last_checked_at"},
+		"runtime_observations":       {"management_source", "resource_kind", "resource_uid", "application_id"},
+		"service_bindings":           {"last_check_status", "last_checked_at"},
+		"users":                      {"auth_type"},
+	})
 	var leaseFunctionCount int64
 	if err := db.Raw(`SELECT count(*)
 		FROM pg_proc AS procedure
@@ -986,47 +930,8 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 			t.Fatalf("fresh database contains legacy OAuth table %s", table)
 		}
 	}
-	for _, column := range []string{"o_auth_application_id", "o_auth_grant_id"} {
-		if db.Migrator().HasColumn("access_tokens", column) {
-			t.Fatalf("fresh database contains legacy access_tokens.%s", column)
-		}
-	}
-	for _, obsolete := range []struct {
-		table  string
-		column string
-	}{
-		{table: "runtime_clusters", column: "status"},
-		{table: "runtime_clusters", column: "last_checked_at"},
-		{table: "service_bindings", column: "last_check_status"},
-		{table: "service_bindings", column: "last_checked_at"},
-		{table: "gateway_routes", column: "certificate_status"},
-		{table: "gateway_routes", column: "certificate_message"},
-		{table: "gateway_routes", column: "certificate_not_after"},
-		{table: "gateway_routes", column: "certificate_issuer_kind"},
-		{table: "gateway_routes", column: "certificate_issuer_name"},
-		{table: "gateway_routes", column: "dns_status"},
-		{table: "gateway_routes", column: "status"},
-		{table: "git_accounts", column: "status"},
-		{table: "repository_bindings", column: "webhook_status"},
-		{table: "notification_channels", column: "last_delivery_status"},
-		{table: "notification_channels", column: "last_delivery_error"},
-		{table: "notification_channels", column: "last_delivered_at"},
-		{table: "notification_rules", column: "last_matched_event_id"},
-	} {
-		if db.Migrator().HasColumn(obsolete.table, obsolete.column) {
-			t.Fatalf("fresh database contains persisted live observation %s.%s", obsolete.table, obsolete.column)
-		}
-	}
 	if !db.Migrator().HasColumn("repository_bindings", "webhook_enabled") {
 		t.Fatal("fresh database is missing desired-state repository_bindings.webhook_enabled")
-	}
-	if db.Migrator().HasColumn("users", "auth_type") {
-		t.Fatal("fresh database contains obsolete users.auth_type")
-	}
-	for _, table := range []string{"projects", "applications"} {
-		if db.Migrator().HasColumn(table, "slug") {
-			t.Fatalf("fresh database contains obsolete %s.slug", table)
-		}
 	}
 	for _, expected := range []struct {
 		name      string
@@ -1231,38 +1136,31 @@ func assertBaselineSeedData(t *testing.T, db *gorm.DB) {
 	}
 }
 
+func assertAbsentColumns(t *testing.T, db *gorm.DB, label string, columnsByTable map[string][]string) {
+	t.Helper()
+	for table, columns := range columnsByTable {
+		for _, column := range columns {
+			if db.Migrator().HasColumn(table, column) {
+				t.Fatalf("fresh database contains %s column %s.%s", label, table, column)
+			}
+		}
+	}
+}
+
 func assertSlimmingMigrationRemovals(t *testing.T, db *gorm.DB) {
 	t.Helper()
 
-	for _, obsolete := range []struct {
-		table  string
-		column string
-	}{
-		{table: "projects", column: "namespace_strategy"},
-		{table: "runtime_clusters", column: "type"},
-		{table: "runtime_clusters", column: "gateway_provider"},
-		{table: "runtime_clusters", column: "gateway_root_domain"},
-		{table: "deployment_targets", column: "environment_id"},
-		{table: "gateway_routes", column: "environment_id"},
-		{table: "hook_runs", column: "environment_id"},
-		{table: "releases", column: "environment_id"},
-		{table: "deployment_targets", column: "build_labels"},
-		{table: "build_runs", column: "build_labels"},
-		{table: "build_runs", column: "cache_config"},
-		{table: "build_runs", column: "cpu_core_seconds"},
-		{table: "build_runs", column: "memory_mb_seconds"},
-		{table: "build_runs", column: "credit_cost"},
-		{table: "build_jobs", column: "type"},
-		{table: "build_jobs", column: "builder_id"},
-		{table: "build_jobs", column: "lease_token"},
-		{table: "build_jobs", column: "lease_until"},
-		{table: "build_jobs", column: "last_heartbeat_at"},
-		{table: "users", column: "interface_style"},
-	} {
-		if db.Migrator().HasColumn(obsolete.table, obsolete.column) {
-			t.Fatalf("fresh database contains slimming-migration column %s.%s", obsolete.table, obsolete.column)
-		}
-	}
+	assertAbsentColumns(t, db, "slimming-migration", map[string][]string{
+		"projects":           {"namespace_strategy"},
+		"runtime_clusters":   {"type", "gateway_provider", "gateway_root_domain"},
+		"deployment_targets": {"environment_id", "build_labels"},
+		"gateway_routes":     {"environment_id"},
+		"hook_runs":          {"environment_id"},
+		"releases":           {"environment_id"},
+		"build_runs":         {"build_labels", "cache_config", "cpu_core_seconds", "memory_mb_seconds", "credit_cost"},
+		"build_jobs":         {"type", "builder_id", "lease_token", "lease_until", "last_heartbeat_at"},
+		"users":              {"interface_style"},
+	})
 
 	for _, obsolete := range []struct {
 		table string

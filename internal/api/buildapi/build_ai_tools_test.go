@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
+	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
-	projectservice "github.com/LiteyukiStudio/devops/internal/project"
 	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/LiteyukiStudio/devops/internal/testdb"
@@ -20,162 +20,26 @@ import (
 	"gorm.io/gorm"
 )
 
+type buildHostFallback struct{ Host }
+
 type buildAITestHost struct {
-	Host
-	db         *gorm.DB
-	store      secret.Store
-	canInspect bool
-	enqueued   []tasks.BuildRunPayload
+	*apihosttest.TestHost
+	buildHostFallback
+	enqueued []tasks.BuildRunPayload
 }
 
-func (h *buildAITestHost) DBFor(*gin.Context) *gorm.DB { return h.db }
-func (h *buildAITestHost) DBWithContext(ctx context.Context) *gorm.DB {
-	return h.db.WithContext(ctx)
-}
-func (h *buildAITestHost) CurrentUser(ctx *gin.Context) (model.User, bool) {
-	v, ok := ctx.Get("luna.devops.current_user")
-	if !ok {
-		return model.User{}, false
-	}
-	u, ok := v.(model.User)
-	return u, ok
-}
-func (h *buildAITestHost) RequirePlatformAdmin(ctx *gin.Context) bool {
-	u, ok := h.CurrentUser(ctx)
-	return ok && authz.IsPlatformAdmin(u.Role)
-}
-func (h *buildAITestHost) AuthorizeProjectRef(ctx *gin.Context, projectRef string, _ authz.Action) (model.User, model.Project, bool) {
-	u, ok := h.CurrentUser(ctx)
-	if !ok {
-		writeErrorCode(ctx, http.StatusUnauthorized, "auth.unauthorized", "unauthorized")
-		return model.User{}, model.Project{}, false
-	}
-	proj, err := aitool.ResolveProject(h.db, projectRef)
-	if err != nil {
-		writeErrorCode(ctx, http.StatusNotFound, "project.not_found", err.Error())
-		return model.User{}, model.Project{}, false
-	}
-	return u, proj, true
-}
-func (h *buildAITestHost) AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool) {
-	return h.AuthorizeProjectRef(ctx, projectID, action)
-}
-func (h *buildAITestHost) FindProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool) {
-	_, p, ok := h.AuthorizeProjectByID(ctx, projectID, authz.ActionProjectRead)
-	return p, ok
-}
-func (h *buildAITestHost) ResolveListVisibility(_ *gin.Context, user model.User) (projectservice.ListVisibility, bool) {
-	if authz.IsPlatformAdmin(user.Role) {
-		return projectservice.ListVisibilityAll, true
-	}
-	return projectservice.ListVisibilityRelated, true
-}
-func (h *buildAITestHost) ApplyScopedResourceListVisibility(_ *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool) {
-	if projectID != "" {
-		sub := h.db.Model(&model.ScopedResourceProjectBinding{}).
-			Select("resource_id").
-			Where("resource_type = ? AND project_id = ?", resourceType, projectID)
-		return query.Where("scope = 'global' OR (scope = 'user' AND owner_ref = ?) OR (scope = 'project' AND id IN (?))", user.ID, sub), true
-	}
-	if visibility == projectservice.ListVisibilityAll {
-		return query, true
-	}
-	return query.Where("scope = 'global' OR (scope = 'user' AND owner_ref = ?) OR scope = 'project'", user.ID), true
-}
-func (h *buildAITestHost) NormalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, scope, ownerRef string, projectIDs []string, globalError string) (string, string, []string, bool) {
-	switch strings.ToLower(strings.TrimSpace(scope)) {
-	case "global":
-		if !authz.IsPlatformAdmin(user.Role) {
-			writeError(ctx, http.StatusForbidden, globalError)
-			return "", "", nil, false
-		}
-		return "global", "", nil, true
-	case "project":
-		if len(projectIDs) == 0 {
-			writeError(ctx, http.StatusBadRequest, "projectIds required")
-			return "", "", nil, false
-		}
-		return "project", "", sortedProjectIDs(projectIDs), true
-	default:
-		if ownerRef == "" {
-			ownerRef = user.ID
-		}
-		return "user", ownerRef, nil, true
-	}
-}
-func (h *buildAITestHost) CanManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, _, _, errMsg string) bool {
-	if authz.IsPlatformAdmin(user.Role) || (scope == "user" && ownerRef == user.ID) || scope == "project" {
-		return true
-	}
-	writeError(ctx, http.StatusForbidden, errMsg)
-	return false
-}
-func (h *buildAITestHost) CanInspectScopedResourceConfigByID(_ model.User, _, _, _, _ string, _ context.Context) (bool, error) {
-	return h.canInspect, nil
-}
 func (h *buildAITestHost) CanUseScopedResourceByID(_ model.User, _, _, _, _ string, _ context.Context) bool {
 	return true
-}
-func (h *buildAITestHost) ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, _ []string) error {
-	if err := tx.Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).Delete(&model.ScopedResourceProjectBinding{}).Error; err != nil {
-		return err
-	}
-	for _, pid := range projectIDs {
-		row := model.ScopedResourceProjectBinding{
-			ID:           resourceType + ":" + resourceID + ":" + pid,
-			ResourceType: resourceType,
-			ResourceID:   resourceID,
-			ProjectID:    pid,
-		}
-		if err := tx.Create(&row).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-func (h *buildAITestHost) ScopedResourceProjectIDs(resourceType, resourceID string, _ context.Context) []string {
-	var ids []string
-	_ = h.db.Model(&model.ScopedResourceProjectBinding{}).
-		Where("resource_type = ? AND resource_id = ?", resourceType, resourceID).
-		Order("project_id asc").
-		Pluck("project_id", &ids).Error
-	return ids
-}
-func (h *buildAITestHost) ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, _ context.Context) map[string][]string {
-	out := map[string][]string{}
-	if len(resourceIDs) == 0 {
-		return out
-	}
-	var rows []model.ScopedResourceProjectBinding
-	_ = h.db.Where("resource_type = ? AND resource_id IN ?", resourceType, resourceIDs).Find(&rows).Error
-	for _, r := range rows {
-		out[r.ResourceID] = append(out[r.ResourceID], r.ProjectID)
-	}
-	return out
 }
 func (h *buildAITestHost) ProjectRoleActionAllowed(_ context.Context, user model.User, _ string, _ authz.Action) (bool, error) {
 	return user.ID == "usr_owner" || user.ID == "usr_dev2" || authz.IsPlatformAdmin(user.Role), nil
 }
-func (h *buildAITestHost) AuditWithContext(string, string, string, bool, string, context.Context) {}
 func (h *buildAITestHost) EnsureProjectCanMutate(_ *gin.Context, proj model.Project) bool {
 	return model.DeleteStatusActive(proj.DeleteStatus)
 }
 func (h *buildAITestHost) EnsureBillingAllowsNewBuild(*gin.Context, string) bool { return true }
 func (h *buildAITestHost) RegistryPushCredentialForProject(_ model.User, reg model.ArtifactRegistry, _ string, _ context.Context) (model.RegistryCredential, bool) {
 	return model.RegistryCredential{ID: "regc_push", RegistryID: reg.ID, Usage: "push-pull"}, true
-}
-func (h *buildAITestHost) SecretAvailable() bool { return h.store.Available() }
-func (h *buildAITestHost) StoreSecret(ctx context.Context, value, userID, resource string) string {
-	return h.store.StoreContext(ctx, value, userID, resource)
-}
-func (h *buildAITestHost) StoreSecretWithDB(ctx context.Context, db *gorm.DB, value, userID, resource string) (string, error) {
-	return h.store.StoreContextWithDB(ctx, db, value, userID, resource)
-}
-func (h *buildAITestHost) DeleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, resource string) error {
-	return h.store.DeleteRefContextWithDB(ctx, db, ref, resource)
-}
-func (h *buildAITestHost) ResolveSecret(ctx context.Context, ref string) string {
-	return h.store.ResolveContext(ctx, ref)
 }
 func (h *buildAITestHost) BuildQueueAvailable() bool { return true }
 func (h *buildAITestHost) EnqueueBuildRun(_ context.Context, payload tasks.BuildRunPayload) error {
@@ -299,7 +163,7 @@ func TestBuildAIToolsVariableSetsScopedEnvAndRunLifecycle(t *testing.T) {
 	}
 	store := secret.NewStore(db, nil, codec)
 
-	host := &buildAITestHost{db: db, store: store, canInspect: true}
+	host := &buildAITestHost{TestHost: &apihosttest.TestHost{DB: db, Store: store, CanInspect: true}}
 	h := New(host)
 	reg := aitool.NewRegistry()
 	h.RegisterAITools(reg)
@@ -370,7 +234,7 @@ func TestBuildAIToolsVariableSetsScopedEnvAndRunLifecycle(t *testing.T) {
 	}
 
 	// Redaction check on build_list_variable_sets when canInspect == false
-	host.canInspect = false
+	host.CanInspect = false
 	listSetTool, _ := reg.Get("build_list_variable_sets")
 	listSetRaw, err := listSetTool.Execute(makeTC(owner, "prj_1", ""), json.RawMessage(`{"variableSet":"`+personalSet.ID+`"}`))
 	if err != nil {
@@ -380,7 +244,7 @@ func TestBuildAIToolsVariableSetsScopedEnvAndRunLifecycle(t *testing.T) {
 	if len(listItems) != 1 || listItems[0].CanInspectVariables || len(listItems[0].Variables) != 0 || listItems[0].VariableCount != 1 {
 		t.Fatalf("expected redacted variables with variableCount=1, got %+v", listItems)
 	}
-	host.canInspect = true
+	host.CanInspect = true
 
 	// 3. build_configure_scoped_env & admin_configure_global_build_env atomic secret cleanup
 	cfgScopedTool, _ := reg.Get("build_configure_scoped_env")

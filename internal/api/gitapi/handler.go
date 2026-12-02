@@ -2,6 +2,7 @@ package gitapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"sort"
 	"strings"
 	"time"
@@ -40,27 +41,14 @@ type OAuthStateStore interface {
 }
 
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
+	apihost.ProjectAuth
+	apihost.ScopedResources
 	RequirePlatformAdmin(ctx *gin.Context) bool
-	ResolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool)
-	ApplyScopedResourceListVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool)
 	ApplyScopedResourceVisibilityForProject(query *gorm.DB, resourceType string, user model.User, projectID string, ctx context.Context) *gorm.DB
-	NormalizeScopedOwnerWithProjects(ctx *gin.Context, user model.User, scope, ownerRef string, projectIDs []string, globalError string) (string, string, []string, bool)
 	NormalizeCredentialScopeWithinParent(ctx *gin.Context, user model.User, scope string, projectIDs []string, parentScope string, parentProjectIDs []string, globalError string) (string, string, []string, bool)
-	CanManageScopedResourceByID(ctx *gin.Context, user model.User, scope, ownerRef, resourceType, resourceID, errorMessage string) bool
-	CanInspectScopedResourceConfigByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) (bool, error)
-	CanUseScopedResourceByID(user model.User, scope, ownerRef, resourceType, resourceID string, ctx context.Context) bool
-	ReplaceScopedResourceProjectBindings(tx *gorm.DB, resourceType, resourceID string, projectIDs, defaultProjectIDs []string) error
-	ScopedResourceProjectIDs(resourceType, resourceID string, ctx context.Context) []string
-	ScopedResourceProjectIDMap(resourceType string, resourceIDs []string, ctx context.Context) map[string][]string
 	FindProjectForCurrentUserByID(ctx *gin.Context, projectID string) (model.Project, bool)
-	AuthorizeProject(ctx *gin.Context, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
-	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
 	WriteProjectAuthorizationError(ctx *gin.Context, err error)
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	SecretStore() secret.Store
 	OAuthStateStore() OAuthStateStore
 	PublicBaseURL() string
@@ -214,34 +202,9 @@ func (h *Handler) queueBuildRun(ctx context.Context, user model.User, run model.
 
 type paginationParams = transportapi.PaginationParams
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func requestLanguage(ctx *gin.Context) string { return transportapi.RequestLanguage(ctx) }
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-func randomHex(length int) string { return transportapi.RandomHex(length) }
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) transportapi.PaginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
 }
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func markLiveObservationResponse(ctx *gin.Context) { transportapi.MarkLiveObservationResponse(ctx) }
 
 func requestContext(ctx *gin.Context) context.Context { return ctx.Request.Context() }
 
@@ -263,10 +226,6 @@ func normalizeList(values []string, preserveCase bool) []string {
 		result = append(result, normalized)
 	}
 	return result
-}
-
-func normalizeStringList(values []string) []string {
-	return transportapi.NormalizeStringList(values)
 }
 
 func jsonList(values []string) []string {
@@ -299,3 +258,18 @@ func shortDebugHash(value string) string {
 	}
 	return hashed[:12]
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	requestLanguage             = transportapi.RequestLanguage
+	fallback                    = transportapi.Fallback
+	randomHex                   = transportapi.RandomHex
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	normalizeStringList         = transportapi.NormalizeStringList
+)

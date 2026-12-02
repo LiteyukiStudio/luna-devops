@@ -3,6 +3,7 @@ package projectapi
 import (
 	"context"
 	"errors"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"net/http"
 	"strings"
 	"time"
@@ -24,14 +25,11 @@ const defaultProjectBuildConcurrency = 2
 // Host exposes only the root capabilities that are not owned by the project
 // HTTP domain. It deliberately avoids importing the root api package.
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
 	EnsurePlatformSystemProject(user model.User, ctx context.Context) (model.Project, error)
 	AIConversationProjectID(ctx *gin.Context) string
 	EnqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool
 	EnqueueNetworkPolicyProjectReconcile(ctx context.Context, projectID string) bool
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	ProjectIDsForUser(ctx context.Context, userID string) []string
 	ProjectHasAnotherOwner(ctx context.Context, projectID, memberID string) bool
 	RequestUsesBearerToken(ctx *gin.Context) bool
@@ -157,36 +155,8 @@ func writeDependencyError(ctx *gin.Context, err error) {
 type paginationParams = transportapi.PaginationParams
 type paginatedResponseBody[T any] = transportapi.PaginatedResponseBody[T]
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func requestLanguage(ctx *gin.Context) string {
-	return transportapi.RequestLanguage(ctx)
-}
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) paginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-func normalizeStringList(values []string) []string {
-	return transportapi.NormalizeStringList(values)
 }
 
 func normalizeBuildConcurrency(value int, defaultValue int) int {
@@ -309,3 +279,16 @@ func (h *Handler) ScopedResourceDefaultProjectIDMap(resourceType string, resourc
 func (h *Handler) DecideInboxAction(ctx context.Context, user model.User, requestID, decision string, expectedVersion int64) error {
 	return h.decideInboxAction(ctx, user, requestID, decision, expectedVersion)
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorCode              = transportapi.WriteErrorCode
+	writeErrorKey               = transportapi.WriteErrorKey
+	requestLanguage             = transportapi.RequestLanguage
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	fallback                    = transportapi.Fallback
+	normalizeStringList         = transportapi.NormalizeStringList
+)

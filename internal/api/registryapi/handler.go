@@ -2,6 +2,7 @@ package registryapi
 
 import (
 	"context"
+	"github.com/LiteyukiStudio/devops/internal/api/apihost"
 	"sort"
 	"strings"
 
@@ -22,9 +23,8 @@ const (
 // Host exposes the platform capabilities required by the registry HTTP domain.
 // It intentionally contains no dependency on the root api package.
 type Host interface {
-	DBFor(ctx *gin.Context) *gorm.DB
-	DBWithContext(ctx context.Context) *gorm.DB
-	CurrentUser(ctx *gin.Context) (model.User, bool)
+	apihost.Core
+	apihost.SecretOps
 	ResolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool)
 	ApplyScopedResourceListVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string, visibility projectservice.ListVisibility) (*gorm.DB, bool)
 	ApplyScopedResourceVisibilityForUser(query *gorm.DB, resourceType string, user model.User, ctx context.Context) *gorm.DB
@@ -43,13 +43,7 @@ type Host interface {
 	ProjectRoleActionAllowed(ctx context.Context, user model.User, projectID string, action authz.Action) (bool, error)
 	AuthorizeProjectByID(ctx *gin.Context, projectID string, action authz.Action) (model.User, model.Project, bool)
 	AuthorizeProjectRef(ctx *gin.Context, projectRef string, action authz.Action) (model.User, model.Project, bool)
-	AuditWithContext(userID, action, resource string, success bool, message string, ctx context.Context)
 	WriteProjectAuthorizationError(ctx *gin.Context, err error)
-	SecretAvailable() bool
-	StoreSecret(ctx context.Context, value, userID, resource string) string
-	StoreSecretWithDB(ctx context.Context, db *gorm.DB, value, userID, resource string) (string, error)
-	DeleteSecretRefWithDB(ctx context.Context, db *gorm.DB, ref, resource string) error
-	ResolveSecret(ctx context.Context, ref string) string
 	EgressPolicyForUser(user model.User, ctx context.Context) security.EgressPolicy
 	AllowRegistrySearch(ctx *gin.Context, userID string) bool
 }
@@ -212,39 +206,8 @@ func (h *Handler) egressPolicyForRegistry(user model.User, registry model.Artifa
 type paginationParams = transportapi.PaginationParams
 type paginatedResponseBody[T any] = transportapi.PaginatedResponseBody[T]
 
-func bindJSON(ctx *gin.Context, value any) bool { return transportapi.BindJSON(ctx, value) }
-func writeError(ctx *gin.Context, status int, message string) {
-	transportapi.WriteError(ctx, status, message)
-}
-func writeErrorKey(ctx *gin.Context, status int, message, key string) {
-	transportapi.WriteErrorKey(ctx, status, message, key)
-}
-func writeErrorCode(ctx *gin.Context, status int, code, detail string) {
-	transportapi.WriteErrorCode(ctx, status, code, detail)
-}
-func paginationFromQueryWithSort(ctx *gin.Context, allowedFields map[string]string, defaultField string) paginationParams {
-	return transportapi.PaginationFromQueryWithSort(ctx, allowedFields, defaultField)
-}
 func paginatedResponse[T any](items []T, total int64, pagination paginationParams) paginatedResponseBody[T] {
 	return transportapi.PaginatedResponse(items, total, pagination)
-}
-func orderByClause(pagination paginationParams, allowedFields map[string]string, defaultColumn string) string {
-	return transportapi.OrderByClause(pagination, allowedFields, defaultColumn)
-}
-func applySearch(ctx *gin.Context, query *gorm.DB, columns ...string) *gorm.DB {
-	return transportapi.ApplySearch(ctx, query, columns...)
-}
-func markLiveObservationResponse(ctx *gin.Context) {
-	transportapi.MarkLiveObservationResponse(ctx)
-}
-func fallback(value, defaultValue string) string {
-	return transportapi.Fallback(value, defaultValue)
-}
-func requestLanguage(ctx *gin.Context) string {
-	return transportapi.RequestLanguage(ctx)
-}
-func positiveInt(value string, fallbackValue int) int {
-	return transportapi.ParsePositiveInt(value, fallbackValue)
 }
 func requestContext(ctx *gin.Context) context.Context {
 	if ctx == nil || ctx.Request == nil {
@@ -292,3 +255,17 @@ func sortedProjectIDs(projectIDs []string) []string {
 	sort.Strings(result)
 	return result
 }
+
+var (
+	bindJSON                    = transportapi.BindJSON
+	writeError                  = transportapi.WriteError
+	writeErrorKey               = transportapi.WriteErrorKey
+	writeErrorCode              = transportapi.WriteErrorCode
+	paginationFromQueryWithSort = transportapi.PaginationFromQueryWithSort
+	orderByClause               = transportapi.OrderByClause
+	applySearch                 = transportapi.ApplySearch
+	markLiveObservationResponse = transportapi.MarkLiveObservationResponse
+	fallback                    = transportapi.Fallback
+	requestLanguage             = transportapi.RequestLanguage
+	positiveInt                 = transportapi.ParsePositiveInt
+)
