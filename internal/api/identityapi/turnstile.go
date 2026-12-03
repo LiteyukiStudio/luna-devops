@@ -29,9 +29,9 @@ const (
 )
 
 type turnstileVerifyResponse struct {
-	Success    bool     `json:"success"`
 	Action     string   `json:"action"`
 	ErrorCodes []string `json:"error-codes"`
+	Success    bool     `json:"success"`
 }
 
 func (h *Handlers) verifyLoginTurnstile(ctx *gin.Context, token string) bool {

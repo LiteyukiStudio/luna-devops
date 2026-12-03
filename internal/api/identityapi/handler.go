@@ -48,9 +48,9 @@ type Handler struct {
 	oauthStates        OAuthStateStore
 	passkeyFallback    *memoryPasskeyStore
 	mode               string
+	turnstileVerifyURL string
 	config             handlerConfig
 	secrets            secret.Store
-	turnstileVerifyURL string
 }
 
 // Handlers keeps the migrated receivers unchanged while Handler remains the
