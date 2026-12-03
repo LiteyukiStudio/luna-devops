@@ -375,6 +375,8 @@ const errors = {
     external_cert_not_configured: '当前集群未配置或已禁用外部证书桥接服务。',
     external_cert_rate_limited: '证书验证触发过于频繁，请稍后冷却结束后再试。',
     external_cert_dns_failed: '域名解析尚未生效或未指向目标接入点，请检查 DNS 后重试。',
+    external_cert_bridge_auth_failed: '外部证书桥接服务签名校验失败，请检查签名密钥与时钟同步。',
+    external_cert_invalid_request: '外部证书桥接服务拒绝了本次请求参数，请检查域名或邮箱配置。',
     external_cert_bridge_unavailable: '外部证书桥接服务暂时不可达，请稍后重试。',
   },
   external_cert: {
@@ -383,7 +385,8 @@ const errors = {
     secret_store_failed: '签名密钥保存失败，请检查密钥存储服务状态。',
     settings_update_failed: '外部证书服务配置保存失败，请稍后重试。',
     not_configured: '请先填写并保存外部证书服务地址。',
-    bridge_unavailable: '无法连接外部证书桥接服务或签名验证未通过。',
+    bridge_auth_failed: '外部证书桥接服务拒绝了签名认证，请核对签名密钥与服务器时间。',
+    bridge_unavailable: '无法连接外部证书桥接服务或服务返回异常。',
   },
 }
 

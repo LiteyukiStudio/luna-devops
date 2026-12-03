@@ -375,6 +375,8 @@ const errors = {
     external_cert_not_configured: '이 클러스터에 외부 인증서 브리지가 설정되지 않았거나 비활성화되어 있습니다.',
     external_cert_rate_limited: '인증서 검증 요청이 너무 빈번합니다. 쿨다운 후 다시 시도하세요.',
     external_cert_dns_failed: '도메인 DNS 해석이 아직 반영되지 않았거나 대상 진입점을 가리키지 않습니다.',
+    external_cert_bridge_auth_failed: '외부 인증서 브리지 서명 검증에 실패했습니다. 서명 시크릿과 시간 동기화를 확인하세요.',
+    external_cert_invalid_request: '외부 인증서 브리지가 요청 파라미터를 거부했습니다. 도메인 또는 이메일 설정을 확인하세요.',
     external_cert_bridge_unavailable: '외부 인증서 브리지에 연결할 수 없습니다. 잠시 후 다시 시도하세요.',
   },
   external_cert: {
@@ -383,7 +385,8 @@ const errors = {
     secret_store_failed: '서명 시크릿을 안전하게 저장하지 못했습니다.',
     settings_update_failed: '외부 인증서 브리지 설정을 저장하지 못했습니다.',
     not_configured: '먼저 외부 인증서 브리지 기본 URL을 입력하고 저장하세요.',
-    bridge_unavailable: '외부 인증서 브리지에 연결할 수 없거나 서명 검증에 실패했습니다.',
+    bridge_auth_failed: '외부 인증서 브리지 서명 검증에 실패했습니다. 서명 시크릿과 서버 시간을 확인하세요.',
+    bridge_unavailable: '외부 인증서 브리지에 연결할 수 없거나 오류가 반환되었습니다.',
   },
 }
 

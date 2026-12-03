@@ -375,6 +375,8 @@ const errors = {
     external_cert_not_configured: 'External certificate bridge is not configured or is disabled for this cluster.',
     external_cert_rate_limited: 'Certificate verification was triggered too recently. Please wait for the cooldown to expire.',
     external_cert_dns_failed: 'Domain DNS resolution has not propagated or does not point to the expected target.',
+    external_cert_bridge_auth_failed: 'External certificate bridge rejected the HMAC signature. Check the signing secret and clock sync.',
+    external_cert_invalid_request: 'External certificate bridge rejected the request parameters. Check domains or ACME email.',
     external_cert_bridge_unavailable: 'External certificate bridge is currently unreachable. Please try again later.',
   },
   external_cert: {
@@ -383,7 +385,8 @@ const errors = {
     secret_store_failed: 'Failed to store the signing secret securely.',
     settings_update_failed: 'Failed to save external certificate bridge settings.',
     not_configured: 'Configure and save the external certificate bridge base URL first.',
-    bridge_unavailable: 'External certificate bridge is unreachable or rejected the signed probe.',
+    bridge_auth_failed: 'External certificate bridge rejected the HMAC signature. Verify signing secret and server time.',
+    bridge_unavailable: 'External certificate bridge is unreachable or returned an upstream error.',
   },
 }
 

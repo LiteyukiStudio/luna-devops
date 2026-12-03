@@ -37,7 +37,7 @@ const (
 	EventDomainTLSRequested = "domain.tls.requested"
 	EventDomainTLSRemoved   = "domain.tls.removed"
 
-	DefaultTimeoutSeconds       = 5
+	DefaultTimeoutSeconds       = 15
 	DefaultCooldownSeconds      = 60
 	DefaultForceCooldownSeconds = 300
 	MaxTimeoutSeconds           = 60
@@ -46,12 +46,15 @@ const (
 	HeaderTimestamp = "X-Luna-Timestamp"
 	HeaderSignature = "X-Luna-Signature"
 
-	maxResponseBodyBytes = 1 << 20 // 1 MiB
+	maxResponseBodyBytes      = 1 << 20 // 1 MiB
+	maxObserveDomainsPerBatch = 50
 )
 
 var (
-	ErrNotConfigured = errors.New("external certificate bridge is not configured")
-	ErrDNSFailed     = errors.New("external certificate bridge reported dns verification failure")
+	ErrNotConfigured    = errors.New("external certificate bridge is not configured")
+	ErrDNSFailed        = errors.New("external certificate bridge reported dns verification failure")
+	ErrBridgeAuthFailed = errors.New("external certificate bridge rejected authentication")
+	ErrBridgeBadRequest = errors.New("external certificate bridge rejected invalid request")
 )
 
 type EffectiveConfig struct {
@@ -132,8 +135,17 @@ func (e *BridgeError) Error() string {
 }
 
 func (e *BridgeError) Unwrap() error {
-	if e != nil && (e.StatusCode == http.StatusUnprocessableEntity || e.Code == "dns_verification_failed") {
+	if e == nil {
+		return nil
+	}
+	if e.StatusCode == http.StatusUnprocessableEntity || e.Code == "dns_verification_failed" {
 		return ErrDNSFailed
+	}
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return ErrBridgeAuthFailed
+	}
+	if e.StatusCode == http.StatusBadRequest || e.StatusCode == http.StatusRequestEntityTooLarge {
+		return ErrBridgeBadRequest
 	}
 	return nil
 }
@@ -466,51 +478,72 @@ func BatchObserveStatus(ctx context.Context, cfg EffectiveConfig, domains []stri
 		end(opErr)
 	}()
 
+	client := newBridgeHTTPClient(cfg.Timeout)
+	out := make(map[string]DomainCertStatus, len(unique))
+	if len(unique) == 0 {
+		if err := observeStatusBatchChunk(spanCtx, client, cfg, nil, out); err != nil {
+			opErr = err
+			return nil, err
+		}
+		return out, nil
+	}
+	for start := 0; start < len(unique); start += maxObserveDomainsPerBatch {
+		endIdx := start + maxObserveDomainsPerBatch
+		if endIdx > len(unique) {
+			endIdx = len(unique)
+		}
+		if err := observeStatusBatchChunk(spanCtx, client, cfg, unique[start:endIdx], out); err != nil {
+			opErr = err
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func observeStatusBatchChunk(
+	ctx context.Context,
+	client *http.Client,
+	cfg EffectiveConfig,
+	chunk []string,
+	out map[string]DomainCertStatus,
+) error {
 	endpoint := NormalizeBaseURL(cfg.BaseURL) + "/v1/certificates/status"
-	if len(unique) > 0 {
+	if len(chunk) > 0 {
 		q := url.Values{}
-		q.Set("domains", strings.Join(unique, ","))
+		q.Set("domains", strings.Join(chunk, ","))
 		endpoint += "?" + q.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(spanCtx, http.MethodGet, endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		opErr = err
-		return nil, err
+		return err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Cache-Control", "no-store")
-	attachRequestHeaders(spanCtx, req, cfg.SigningSecret, nil)
+	attachRequestHeaders(ctx, req, cfg.SigningSecret, nil)
 
-	client := newBridgeHTTPClient(cfg.Timeout)
 	resp, err := client.Do(req)
 	if err != nil {
-		opErr = err
-		return nil, err
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
 	if err != nil {
-		opErr = err
-		return nil, err
+		return err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bridgeErr := parseBridgeError(resp.StatusCode, respBytes)
-		opErr = bridgeErr
-		return nil, bridgeErr
+		return parseBridgeError(resp.StatusCode, respBytes)
 	}
 
 	var parsed BatchStatusResponse
 	if len(bytes.TrimSpace(respBytes)) > 0 {
 		if err := json.Unmarshal(respBytes, &parsed); err != nil {
-			opErr = err
-			return nil, fmt.Errorf("decode external cert status response: %w", err)
+			return fmt.Errorf("decode external cert status response: %w", err)
 		}
 	}
-	out := make(map[string]DomainCertStatus, len(parsed.Items))
 	for _, item := range parsed.Items {
-		key := strings.ToLower(strings.TrimSpace(item.Domain))
+		key := strings.TrimRight(strings.ToLower(strings.TrimSpace(item.Domain)), ".")
 		if key == "" {
 			continue
 		}
@@ -518,7 +551,7 @@ func BatchObserveStatus(ctx context.Context, cfg EffectiveConfig, domains []stri
 		item.Status = NormalizeCertStatus(item.Status)
 		out[key] = item
 	}
-	return out, nil
+	return nil
 }
 
 func TestConnection(ctx context.Context, cfg EffectiveConfig) error {
@@ -530,7 +563,7 @@ func NormalizeDomains(domains []string) []string {
 	seen := make(map[string]struct{}, len(domains))
 	out := make([]string, 0, len(domains))
 	for _, d := range domains {
-		cleaned := strings.ToLower(strings.TrimSpace(d))
+		cleaned := strings.TrimRight(strings.ToLower(strings.TrimSpace(d)), ".")
 		if cleaned == "" {
 			continue
 		}
@@ -553,6 +586,8 @@ func NormalizeCertStatus(raw string) string {
 		return "not-configured"
 	case "degraded", "expiring":
 		return "degraded"
+	case "expired":
+		return "expired"
 	case "failed", "error":
 		return "failed"
 	default:
@@ -585,12 +620,16 @@ func parseBridgeError(statusCode int, body []byte) *BridgeError {
 		Code    string              `json:"code"`
 		Message string              `json:"message"`
 		Error   string              `json:"error"`
+		Detail  string              `json:"detail"`
 		Domains []DomainEventResult `json:"domains"`
 	}
 	_ = json.Unmarshal(body, &parsed)
 	msg := strings.TrimSpace(parsed.Message)
 	if msg == "" {
 		msg = strings.TrimSpace(parsed.Error)
+	}
+	if msg == "" {
+		msg = strings.TrimSpace(parsed.Detail)
 	}
 	return &BridgeError{
 		StatusCode: statusCode,

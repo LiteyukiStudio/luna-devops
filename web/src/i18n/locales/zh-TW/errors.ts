@@ -375,6 +375,8 @@ const errors = {
     external_cert_not_configured: '目前叢集未設定或已停用外部憑證橋接服務。',
     external_cert_rate_limited: '憑證驗證觸發過於頻繁，請稍候冷卻結束後再試。',
     external_cert_dns_failed: '網域解析尚未生效或未指向目標接入點，請檢查 DNS 後重試。',
+    external_cert_bridge_auth_failed: '外部憑證橋接服務簽名驗證失敗，請檢查簽名金鑰與時間同步。',
+    external_cert_invalid_request: '外部憑證橋接服務拒絕了本次請求參數，請檢查網域或信箱設定。',
     external_cert_bridge_unavailable: '外部憑證橋接服務暫時無法連線，請稍後重試。',
   },
   external_cert: {
@@ -383,7 +385,8 @@ const errors = {
     secret_store_failed: '簽名金鑰儲存失敗，請檢查金鑰儲存服務狀態。',
     settings_update_failed: '外部憑證服務設定儲存失敗，請稍後重試。',
     not_configured: '請先填寫並儲存外部憑證服務位址。',
-    bridge_unavailable: '無法連線外部憑證橋接服務或簽名驗證未通過。',
+    bridge_auth_failed: '外部憑證橋接服務拒絕了簽名驗證，請核對簽名金鑰與伺服器時間。',
+    bridge_unavailable: '無法連線外部憑證橋接服務或服務回傳異常。',
   },
 }
 

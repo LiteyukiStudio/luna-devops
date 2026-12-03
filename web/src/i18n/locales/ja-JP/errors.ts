@@ -375,6 +375,8 @@ const errors = {
     external_cert_not_configured: 'このクラスターでは外部証明書ブリッジが未設定または無効です。',
     external_cert_rate_limited: '証明書検証の実行頻度が高すぎます。クールダウン後に再試行してください。',
     external_cert_dns_failed: 'ドメインの DNS 解決が未反映か、想定の接続先を指していません。',
+    external_cert_bridge_auth_failed: '外部証明書ブリッジの署名検証に失敗しました。署名シークレットと時刻同期を確認してください。',
+    external_cert_invalid_request: '外部証明書ブリッジがリクエストパラメータを拒否しました。ドメインやメールアドレスを確認してください。',
     external_cert_bridge_unavailable: '外部証明書ブリッジに接続できません。しばらくしてから再試行してください。',
   },
   external_cert: {
@@ -383,7 +385,8 @@ const errors = {
     secret_store_failed: '署名シークレットの保存に失敗しました。',
     settings_update_failed: '外部証明書ブリッジ設定の保存に失敗しました。',
     not_configured: '先に外部証明書ブリッジの Base URL を保存してください。',
-    bridge_unavailable: '外部証明書ブリッジへ接続できないか、署名検証に失敗しました。',
+    bridge_auth_failed: '外部証明書ブリッジの署名検証に失敗しました。署名シークレットとサーバー時刻を確認してください。',
+    bridge_unavailable: '外部証明書ブリッジへ接続できないか、エラーが返されました。',
   },
 }
 

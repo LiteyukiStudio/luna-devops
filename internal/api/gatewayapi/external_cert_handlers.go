@@ -184,6 +184,11 @@ func (h *Handlers) TestPlatformExternalCertSettings(ctx *gin.Context) {
 	}
 	if err := externalcert.TestConnection(ctx.Request.Context(), cfg); err != nil {
 		slog.WarnContext(ctx.Request.Context(), "external cert bridge connection test failed", "error", err.Error())
+		if errors.Is(err, externalcert.ErrBridgeAuthFailed) {
+			h.host.AuditWithContext(user.ID, "external_cert.settings.test", settings.ID, false, "bridge_auth_failed", ctx.Request.Context())
+			writeErrorCode(ctx, http.StatusBadGateway, "external_cert.bridge_auth_failed", "external certificate bridge rejected the HMAC signature")
+			return
+		}
 		h.host.AuditWithContext(user.ID, "external_cert.settings.test", settings.ID, false, "bridge_unreachable", ctx.Request.Context())
 		writeErrorCode(ctx, http.StatusBadGateway, "external_cert.bridge_unavailable", "external certificate bridge is unreachable or rejected the probe")
 		return
@@ -261,11 +266,23 @@ func (h *Handlers) TriggerGatewayRouteExternalCertificate(ctx *gin.Context) {
 	}
 	resp, err := externalcert.PushDomainTLSEvent(ctx.Request.Context(), cfg, payload)
 	if err != nil {
+		// Release cooldown slot when the bridge request failed so users can retry after fixing DNS/config.
+		h.releaseExternalCertCooldown(route.ID, input.Force)
 		slog.WarnContext(ctx.Request.Context(), "external cert trigger failed", "route_id", route.ID, "error", err.Error())
 		var bridgeErr *externalcert.BridgeError
 		if errors.As(err, &bridgeErr) && errors.Is(err, externalcert.ErrDNSFailed) {
 			h.host.AuditWithContext(user.ID, "gateway_route.external_cert_trigger", route.ID, false, "dns_verification_failed", ctx.Request.Context())
 			writeErrorCode(ctx, http.StatusUnprocessableEntity, "gateway.external_cert_dns_failed", "domain DNS verification failed on external certificate bridge")
+			return
+		}
+		if errors.Is(err, externalcert.ErrBridgeAuthFailed) {
+			h.host.AuditWithContext(user.ID, "gateway_route.external_cert_trigger", route.ID, false, "bridge_auth_failed", ctx.Request.Context())
+			writeErrorCode(ctx, http.StatusBadGateway, "gateway.external_cert_bridge_auth_failed", "external certificate bridge rejected the HMAC signature")
+			return
+		}
+		if errors.Is(err, externalcert.ErrBridgeBadRequest) {
+			h.host.AuditWithContext(user.ID, "gateway_route.external_cert_trigger", route.ID, false, "bridge_bad_request", ctx.Request.Context())
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway.external_cert_invalid_request", "external certificate bridge rejected the request parameters")
 			return
 		}
 		h.host.AuditWithContext(user.ID, "gateway_route.external_cert_trigger", route.ID, false, "bridge_unavailable", ctx.Request.Context())
@@ -305,6 +322,15 @@ func (h *Handlers) claimExternalCertCooldown(routeID string, force bool, cooldow
 	}
 	h.externalCertCooldown[key] = now.Add(window)
 	return 0, false
+}
+
+func (h *Handlers) releaseExternalCertCooldown(routeID string, force bool) {
+	h.externalCertCooldownMu.Lock()
+	defer h.externalCertCooldownMu.Unlock()
+	if h.externalCertCooldown == nil {
+		return
+	}
+	delete(h.externalCertCooldown, externalCertCooldownKey(routeID, force))
 }
 
 func (h *Handlers) clearExternalCertCooldown(routeID string) {
@@ -375,12 +401,20 @@ func (h *Handlers) filterUnusedExternalDomainsOnCluster(ctx context.Context, clu
 	if err := h.host.DBWithContext(ctx).
 		Where("enabled = ? AND tls_mode = ? AND delete_status = ? AND id <> ?", true, "external", "active", excludeRouteID).
 		Find(&activeRoutes).Error; err != nil {
-		return candidates
+		slog.WarnContext(ctx, "failed to check external cert domain reuse; skipping removal to avoid unbinding active domains", "error", err.Error())
+		return nil
 	}
 	inUse := make(map[string]struct{})
 	for _, r := range activeRoutes {
 		c, err := h.runtimeClusterForGatewayRoute(r, ctx)
-		if err != nil || c.ID != clusterID {
+		if err != nil {
+			if ctx.Err() != nil || !errors.Is(err, gorm.ErrRecordNotFound) {
+				slog.WarnContext(ctx, "failed to resolve cluster while checking external cert domain reuse; skipping removal", "route_id", r.ID, "error", err.Error())
+				return nil
+			}
+			continue
+		}
+		if c.ID != clusterID {
 			continue
 		}
 		for _, d := range gatewayRouteDomains(r) {
@@ -541,6 +575,8 @@ func (h *Handlers) dispatchExternalCertRemoval(baseCtx context.Context, cluster 
 func certStatusSeverity(status string) int {
 	switch status {
 	case "failed":
+		return 6
+	case "expired":
 		return 5
 	case "unavailable":
 		return 4
@@ -629,17 +665,20 @@ func (h *Handlers) observeExternalCertificatesBatch(ctx context.Context, routes 
 			worstStatus := "ready"
 			var earliestExpiry *time.Time
 			var issuerName string
-			var message string
+			var errorMessage string
+			var coveredMessage string
 			for _, domain := range routeDomains {
 				st, found := statuses[domain]
 				if !found {
 					st = externalcert.DomainCertStatus{Domain: domain, Status: observation.StatusNotConfigured}
 				}
-				if certStatusSeverity(st.Status) > certStatusSeverity(worstStatus) {
+				sev := certStatusSeverity(st.Status)
+				worstSev := certStatusSeverity(worstStatus)
+				if sev > worstSev {
 					worstStatus = st.Status
-					if st.LastErrorCode != "" {
-						message = st.LastErrorCode
-					}
+					errorMessage = st.LastErrorCode
+				} else if sev == worstSev && errorMessage == "" && st.LastErrorCode != "" {
+					errorMessage = st.LastErrorCode
 				}
 				if st.ExpiresAt != nil && (earliestExpiry == nil || st.ExpiresAt.Before(*earliestExpiry)) {
 					exp := *st.ExpiresAt
@@ -652,9 +691,15 @@ func (h *Handlers) observeExternalCertificatesBatch(ctx context.Context, routes 
 						issuerName = st.CoveredBy
 					}
 				}
-				if message == "" && st.CoveredBy != "" && st.CoveredBy != domain {
-					message = "covered_by:" + st.CoveredBy
+				if coveredMessage == "" && st.CoveredBy != "" && st.CoveredBy != domain {
+					coveredMessage = "covered_by:" + st.CoveredBy
 				}
+			}
+			message := ""
+			if errorMessage != "" && (worstStatus == "failed" || worstStatus == "degraded") {
+				message = errorMessage
+			} else if coveredMessage != "" && (worstStatus == "ready" || worstStatus == "degraded") {
+				message = coveredMessage
 			}
 			routes[idx].CertificateStatus = worstStatus
 			routes[idx].CertificateNotAfter = earliestExpiry
