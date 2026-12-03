@@ -262,7 +262,7 @@ describe('application config page', () => {
 
   it('explains why creating a release is unavailable and links to the missing prerequisite', async () => {
     const user = userEvent.setup()
-    renderPage('/projects/prj_1/apps/app_1?tab=topology')
+    renderPage('/projects/prj_1/apps/app_1?tab=deployments')
 
     expect(await screen.findByRole('button', { name: 'Create release' })).toBeDisabled()
     await user.click(await screen.findByRole('button', { name: 'Why a release cannot be created' }))
@@ -270,6 +270,24 @@ describe('application config page', () => {
     expect(within(popover).getByText('Creating a release needs a deploy config first.')).toBeVisible()
     await user.click(within(popover).getByRole('button', { name: 'New deploy config' }))
     expect(await screen.findByText('deploy config editor')).toBeVisible()
+  })
+
+  it('scopes the primary toolbar action to the active tab so builds, gateway, and topology do not show create release', async () => {
+    renderPage('/projects/prj_1/apps/app_1?tab=builds')
+    expect(await screen.findByRole('button', { name: i18next.t('buildsPage.triggerBuild') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create release' })).not.toBeInTheDocument()
+  })
+
+  it('shows only create access route on the gateway tab without create release', async () => {
+    renderPage('/projects/prj_1/apps/app_1?tab=gateway')
+    expect(await screen.findByRole('button', { name: i18next.t('gatewayRoutesPage.createRoute') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create release' })).not.toBeInTheDocument()
+  })
+
+  it('omits create release on the topology tab', async () => {
+    renderPage('/projects/prj_1/apps/app_1?tab=topology')
+    expect(await screen.findByRole('tab', { name: i18next.t('apps.topology.title') })).toHaveAttribute('data-state', 'active')
+    expect(screen.queryByRole('button', { name: 'Create release' })).not.toBeInTheDocument()
   })
 
   it('does not flash the onboarding deploy guide while application runtime observation is still pending', async () => {

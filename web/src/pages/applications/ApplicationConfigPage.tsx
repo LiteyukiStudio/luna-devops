@@ -344,46 +344,48 @@ export function ApplicationConfigPage() {
           { label: t('apps.topology.title'), value: 'topology' },
           { label: t('apps.configTab'), value: 'settings' },
         ]}
-        tools={activeTab === 'settings'
+        tools={activeTab === 'settings' || activeTab === 'topology'
           ? null
-          : (
-              <>
-                {activeTab === 'deployments' && (
-                  <>
-                    <Button variant="outline" onClick={() => runWithDeploymentsPanel(handle => handle.openImportDialog())}>
-                      <Upload size={16} />
-                      {t('deploymentsPage.bundleImport.open')}
-                    </Button>
-                    <Button variant="outline" onClick={openDeploymentTargetTask}>
-                      <Plus size={16} />
-                      {t('deploymentsPage.createDeploymentTarget')}
-                    </Button>
-                  </>
-                )}
-                {activeTab === 'builds' && (
-                  <PrerequisiteGuard blocker={buildBlocker} helpLabel={t('apps.prerequisites.buildHelpAria')}>
-                    <Button disabled={!canTriggerBuild} variant="outline" onClick={openBuildTask}>
-                      <Play size={16} />
-                      {t('buildsPage.triggerBuild')}
-                    </Button>
-                  </PrerequisiteGuard>
-                )}
-                {activeTab === 'gateway' && (
+          : activeTab === 'builds'
+            ? (
+                <PrerequisiteGuard blocker={buildBlocker} helpLabel={t('apps.prerequisites.buildHelpAria')}>
+                  <Button disabled={!canTriggerBuild} onClick={openBuildTask}>
+                    <Play size={16} />
+                    {t('buildsPage.triggerBuild')}
+                  </Button>
+                </PrerequisiteGuard>
+              )
+            : activeTab === 'gateway'
+              ? (
                   <PrerequisiteGuard blocker={routeBlocker} helpLabel={t('apps.prerequisites.routeHelpAria')}>
-                    <Button disabled={!deploymentTargetRows.length} variant="outline" onClick={openGatewayTask}>
+                    <Button disabled={!deploymentTargetRows.length} onClick={openGatewayTask}>
                       <Globe2 size={16} />
                       {t('gatewayRoutesPage.createRoute')}
                     </Button>
                   </PrerequisiteGuard>
+                )
+              : (
+                  <>
+                    {activeTab === 'deployments' && (
+                      <>
+                        <Button variant="outline" onClick={() => runWithDeploymentsPanel(handle => handle.openImportDialog())}>
+                          <Upload size={16} />
+                          {t('deploymentsPage.bundleImport.open')}
+                        </Button>
+                        <Button variant="outline" onClick={openDeploymentTargetTask}>
+                          <Plus size={16} />
+                          {t('deploymentsPage.createDeploymentTarget')}
+                        </Button>
+                      </>
+                    )}
+                    <PrerequisiteGuard blocker={releaseBlocker} helpLabel={t('apps.prerequisites.releaseHelpAria')}>
+                      <Button disabled={!releaseReadyTarget} onClick={openReleaseTask}>
+                        <Rocket size={16} />
+                        {t('deploymentsPage.createRelease')}
+                      </Button>
+                    </PrerequisiteGuard>
+                  </>
                 )}
-                <PrerequisiteGuard blocker={releaseBlocker} helpLabel={t('apps.prerequisites.releaseHelpAria')}>
-                  <Button disabled={!releaseReadyTarget} onClick={openReleaseTask}>
-                    <Rocket size={16} />
-                    {t('deploymentsPage.createRelease')}
-                  </Button>
-                </PrerequisiteGuard>
-              </>
-            )}
         hashRouting={false}
         value={activeTab}
         onValueChange={value => changeTab(normalizeApplicationTab(value))}
