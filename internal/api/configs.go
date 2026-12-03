@@ -153,6 +153,24 @@ var configDefinitions = []configDefinition{
 		Default: "",
 	},
 	{
+		Key:     "security.captcha.turnstile.enabled",
+		Type:    "boolean",
+		Public:  true,
+		Default: "false",
+	},
+	{
+		Key:     "security.captcha.turnstile.siteKey",
+		Type:    "string",
+		Public:  true,
+		Default: "",
+	},
+	{
+		Key:     "security.captcha.turnstile.secretKey",
+		Type:    "secret",
+		Public:  false,
+		Default: "",
+	},
+	{
 		Key:     "retention.platformEventsDays",
 		Type:    "number",
 		Public:  false,
@@ -271,10 +289,16 @@ func (c *configCache) reload(db *gorm.DB) {
 	}
 
 	var rows []model.AppConfig
-	if err := db.Find(&rows).Error; err == nil {
-		for _, row := range rows {
-			values[row.Key] = row.Value
+	if err := db.Find(&rows).Error; err != nil {
+		c.mu.Lock()
+		if len(c.values) == 0 {
+			c.values = values
 		}
+		c.mu.Unlock()
+		return
+	}
+	for _, row := range rows {
+		values[row.Key] = row.Value
 	}
 
 	c.mu.Lock()
@@ -310,6 +334,9 @@ func (h *Handlers) GetPublicConfigs(ctx *gin.Context) {
 	if !transportapi.BindJSON(ctx, &input) {
 		return
 	}
+	if db := h.dbFor(ctx); db != nil {
+		h.configs.reload(db)
+	}
 	ctx.JSON(http.StatusOK, h.configs.get(publicConfigKeys(input.Keys)))
 }
 
@@ -321,6 +348,9 @@ func (h *Handlers) GetConfigs(ctx *gin.Context) {
 	if user.Role != authz.PlatformRoleAdmin {
 		transportapi.WriteErrorKey(ctx, http.StatusForbidden, user.Language, "config.admin.required")
 		return
+	}
+	if db := h.dbFor(ctx); db != nil {
+		h.configs.reload(db)
 	}
 
 	ctx.JSON(http.StatusOK, h.configs.get(knownConfigKeys()))
@@ -398,9 +428,48 @@ func (h *Handlers) UpdateConfigs(ctx *gin.Context) {
 			delete(input.Values, key)
 		}
 	}
+	turnstileSecretKeyInput := ""
+	if raw, exists := input.Values["security.captcha.turnstile.secretKey"]; exists {
+		if value, ok := raw.(string); ok {
+			turnstileSecretKeyInput = strings.TrimSpace(value)
+		}
+		delete(input.Values, "security.captcha.turnstile.secretKey")
+	}
 	values, err := validateConfigValues(input.Values)
 	if err != nil {
 		transportapi.WriteError(ctx, http.StatusBadRequest, err.Error())
+		return
+	}
+	if rawEnabled, exists := values["security.captcha.turnstile.enabled"]; exists {
+		normalized := strings.ToLower(strings.TrimSpace(rawEnabled))
+		if normalized != "true" && normalized != "false" {
+			transportapi.WriteErrorCode(ctx, http.StatusBadRequest, "security.captcha.config_invalid", "security.captcha.turnstile.enabled must be true or false")
+			return
+		}
+		values["security.captcha.turnstile.enabled"] = normalized
+	}
+	if rawSiteKey, exists := values["security.captcha.turnstile.siteKey"]; exists {
+		values["security.captcha.turnstile.siteKey"] = strings.TrimSpace(rawSiteKey)
+	}
+	if db := h.dbFor(ctx); db != nil {
+		h.configs.reload(db)
+	}
+	currentTurnstile := h.configs.get([]string{
+		"security.captcha.turnstile.enabled",
+		"security.captcha.turnstile.siteKey",
+		"security.captcha.turnstile.secretKey",
+	})
+	effectiveTurnstileEnabled := currentTurnstile["security.captcha.turnstile.enabled"]
+	if next, exists := values["security.captcha.turnstile.enabled"]; exists {
+		effectiveTurnstileEnabled = next
+	}
+	effectiveTurnstileSiteKey := strings.TrimSpace(currentTurnstile["security.captcha.turnstile.siteKey"])
+	if next, exists := values["security.captcha.turnstile.siteKey"]; exists {
+		effectiveTurnstileSiteKey = next
+	}
+	effectiveTurnstileSecretSet := currentTurnstile["security.captcha.turnstile.secretKey"] == "true" || turnstileSecretKeyInput != ""
+	if effectiveTurnstileEnabled == "true" && (effectiveTurnstileSiteKey == "" || !effectiveTurnstileSecretSet) {
+		transportapi.WriteErrorCode(ctx, http.StatusBadRequest, "security.captcha.config_invalid", "Cloudflare Turnstile siteKey and secretKey must be configured before enabling captcha")
 		return
 	}
 	if proxyPoolInput != "" {
@@ -442,7 +511,22 @@ func (h *Handlers) UpdateConfigs(ctx *gin.Context) {
 		}
 		values[key] = ref
 	}
+	if turnstileSecretKeyInput != "" {
+		ref := h.secrets.StoreContext(ctx.Request.Context(), turnstileSecretKeyInput, user.ID, "security:captcha:turnstile:secret_key")
+		if ref == "" {
+			transportapi.WriteErrorCode(ctx, http.StatusInternalServerError, "security.captcha.secret_store_failed", "Cloudflare Turnstile secret key could not be stored")
+			return
+		}
+		values["security.captcha.turnstile.secretKey"] = ref
+	}
 	aiSecurityChanged := aiapi.ContainsAIConfig(values)
+	captchaConfigChanged := false
+	for key := range values {
+		if strings.HasPrefix(key, "security.captcha.") {
+			captchaConfigChanged = true
+			break
+		}
+	}
 
 	err = h.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := lockActiveUserRole(tx, user.ID, authz.PlatformRoleAdmin); err != nil {
@@ -452,10 +536,20 @@ func (h *Handlers) UpdateConfigs(ctx *gin.Context) {
 			return err
 		}
 		if aiSecurityChanged {
-			return tx.Create(&model.AuditLog{
+			if err := tx.Create(&model.AuditLog{
 				ID: id.New("aud"), UserID: user.ID, Action: "ai.settings_update", Resource: "ai.settings",
 				Success: true, Message: "AI security settings updated", CreatedAt: time.Now(),
-			}).Error
+			}).Error; err != nil {
+				return err
+			}
+		}
+		if captchaConfigChanged {
+			if err := tx.Create(&model.AuditLog{
+				ID: id.New("aud"), UserID: user.ID, Action: "security.captcha.update", Resource: "security.captcha",
+				Success: true, Message: "Cloudflare Turnstile captcha settings updated", CreatedAt: time.Now(),
+			}).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})

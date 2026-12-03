@@ -15225,6 +15225,7 @@ components:
       properties:
         email: { type: string, format: email }
         password: { type: string }
+        captchaToken: { type: string }
       required: [email, password]
     ProjectInput:
       type: object

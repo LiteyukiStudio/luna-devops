@@ -3,6 +3,11 @@ const errors = {
     unauthorized: '請先登入',
     forbidden: '沒有執行此操作的許可權',
     login: { invalid: '郵箱或密碼不正確' },
+    captcha: {
+      required: '請先完成 Cloudflare 人機驗證',
+      invalid: '人機驗證未通過或已過期，請重試',
+      unavailable: '人機驗證服務暫時無法使用，請稍後重試',
+    },
     session: {
       missing: '請先登入',
       expired: '登入會話已過期，請重新登入',
@@ -410,6 +415,12 @@ const errors = {
     not_configured: '請先填寫並儲存外部憑證服務位址。',
     bridge_auth_failed: '外部憑證橋接服務拒絕了簽名驗證，請核對簽名金鑰與伺服器時間。',
     bridge_unavailable: '無法連線外部憑證橋接服務或服務回傳異常。',
+  },
+  security: {
+    captcha: {
+      config_invalid: '啟用 Cloudflare Turnstile 前請先填寫 Site Key 與 Secret Key。',
+      secret_store_failed: 'Cloudflare Turnstile Secret Key 儲存失敗，請稍後重試。',
+    },
   },
 }
 

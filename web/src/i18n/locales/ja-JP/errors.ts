@@ -3,6 +3,11 @@ const errors = {
     unauthorized: '先にログインしてください',
     forbidden: 'この操作を実行する権限がありません',
     login: { invalid: 'メールアドレスまたはパスワードが正しくありません' },
+    captcha: {
+      required: '先に Cloudflare 人間認証を完了してください',
+      invalid: '認証に失敗したか期限切れになりました。もう一度お試しください。',
+      unavailable: '認証サービスが一時的に利用できません。しばらくしてから再度お試しください。',
+    },
     session: {
       missing: '先にログインしてください',
       expired: 'ログインセッションが期限切れです。再ログインしてください',
@@ -410,6 +415,12 @@ const errors = {
     not_configured: '先に外部証明書ブリッジの Base URL を保存してください。',
     bridge_auth_failed: '外部証明書ブリッジの署名検証に失敗しました。署名シークレットとサーバー時刻を確認してください。',
     bridge_unavailable: '外部証明書ブリッジへ接続できないか、エラーが返されました。',
+  },
+  security: {
+    captcha: {
+      config_invalid: 'Cloudflare Turnstile を有効にする前に Site Key と Secret Key を設定してください。',
+      secret_store_failed: 'Cloudflare Turnstile Secret Key の保存に失敗しました。しばらくしてから再度お試しください。',
+    },
   },
 }
 

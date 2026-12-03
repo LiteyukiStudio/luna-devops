@@ -14,6 +14,8 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/testdb"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
+	"sync"
 )
 
 func TestMemoryPasskeyStoreConsumeOnceAndExpire(t *testing.T) {
@@ -198,5 +200,43 @@ func TestPasskeyManagementRejectsBearerAndImpersonation(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 when AllowLocalLogin is false, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUserPasskeyGORMColumnsMatchMigration(t *testing.T) {
+	parsed, err := schema.Parse(&model.UserPasskey{}, &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatalf("parse UserPasskey schema: %v", err)
+	}
+	expected := map[string]bool{
+		"id":               true,
+		"user_id":          true,
+		"name":             true,
+		"credential_id":    true,
+		"public_key":       true,
+		"attestation_type": true,
+		"aaguid":           true,
+		"sign_count":       true,
+		"transports_json":  true,
+		"backup_eligible":  true,
+		"backup_state":     true,
+		"last_used_at":     true,
+		"created_at":       true,
+		"updated_at":       true,
+	}
+	actual := make(map[string]bool, len(parsed.Fields))
+	for _, field := range parsed.Fields {
+		if field.DBName == "" {
+			continue
+		}
+		actual[field.DBName] = true
+		if !expected[field.DBName] {
+			t.Fatalf("unexpected GORM column %q on UserPasskey (not in 000148 migration)", field.DBName)
+		}
+	}
+	for col := range expected {
+		if !actual[col] {
+			t.Fatalf("expected GORM column %q on UserPasskey, got %v", col, actual)
+		}
 	}
 }

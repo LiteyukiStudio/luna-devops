@@ -3,6 +3,11 @@ const errors = {
     unauthorized: '먼저 로그인하세요',
     forbidden: '이 작업을 수행할 권한이 없습니다',
     login: { invalid: '이메일 또는 비밀번호가 올바르지 않습니다' },
+    captcha: {
+      required: '먼저 Cloudflare 보안 인증을 완료하세요',
+      invalid: '보안 인증에 실패했거나 만료되었습니다. 다시 시도하세요.',
+      unavailable: '보안 인증 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.',
+    },
     session: {
       missing: '먼저 로그인하세요',
       expired: '로그인 세션이 만료되었습니다. 다시 로그인하세요',
@@ -410,6 +415,12 @@ const errors = {
     not_configured: '먼저 외부 인증서 브리지 기본 URL을 입력하고 저장하세요.',
     bridge_auth_failed: '외부 인증서 브리지 서명 검증에 실패했습니다. 서명 시크릿과 서버 시간을 확인하세요.',
     bridge_unavailable: '외부 인증서 브리지에 연결할 수 없거나 오류가 반환되었습니다.',
+  },
+  security: {
+    captcha: {
+      config_invalid: 'Cloudflare Turnstile을 활성화하기 전에 Site Key와 Secret Key를 설정하세요.',
+      secret_store_failed: 'Cloudflare Turnstile Secret Key 저장에 실패했습니다. 잠시 후 다시 시도하세요.',
+    },
   },
 }
 

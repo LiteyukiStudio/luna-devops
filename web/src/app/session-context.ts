@@ -4,6 +4,7 @@ import { createContext, use } from 'react'
 export interface LoginInput {
   email: string
   password: string
+  captchaToken?: string
 }
 
 export interface RecentLoginUser {

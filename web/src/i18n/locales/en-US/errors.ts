@@ -3,6 +3,11 @@ const errors = {
     unauthorized: 'Please sign in first',
     forbidden: 'You do not have permission to perform this action',
     login: { invalid: 'Email or password is incorrect' },
+    captcha: {
+      required: 'Please complete the Cloudflare verification first',
+      invalid: 'Captcha verification failed or expired. Please try again.',
+      unavailable: 'Captcha verification service is temporarily unavailable. Please try again later.',
+    },
     session: {
       missing: 'Please sign in first',
       expired: 'Your session has expired. Please sign in again',
@@ -410,6 +415,12 @@ const errors = {
     not_configured: 'Configure and save the external certificate bridge base URL first.',
     bridge_auth_failed: 'External certificate bridge rejected the HMAC signature. Verify signing secret and server time.',
     bridge_unavailable: 'External certificate bridge is unreachable or returned an upstream error.',
+  },
+  security: {
+    captcha: {
+      config_invalid: 'Configure both Site Key and Secret Key before enabling Cloudflare Turnstile.',
+      secret_store_failed: 'Failed to store Cloudflare Turnstile Secret Key. Please try again later.',
+    },
   },
 }
 

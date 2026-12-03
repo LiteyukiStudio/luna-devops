@@ -1,7 +1,7 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { startAuthentication } from '@simplewebauthn/browser'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { KeyRound, Loader2, LogIn, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -10,13 +10,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { api, oidcStartUrl } from '@/api'
+import { api, ApiError, oidcStartUrl } from '@/api'
 import { useDocumentTitle } from '@/app/document-title'
 import { usePublicConfig } from '@/app/public-config-context'
 import { useSession } from '@/app/session-context'
 import { ErrorState } from '@/components/common/error-state'
 import { FormField as Field } from '@/components/common/form-field'
 import { PageMotion } from '@/components/common/motion'
+import { TurnstileWidget } from '@/components/common/turnstile-widget'
 import { UserAvatar } from '@/components/common/user-avatar'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -36,11 +37,16 @@ type LoginForm = z.infer<typeof schema>
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
   const session = useSession()
   const configs = usePublicConfig()
   const supportsPasskey = isPasskeyOriginSupported()
   const [isPasskeyLoggingIn, setIsPasskeyLoggingIn] = useState(false)
+  const captchaSiteKey = (configs['security.captcha.turnstile.siteKey'] ?? '').trim()
+  const captchaEnabled = configs['security.captcha.turnstile.enabled'] === 'true' && captchaSiteKey !== ''
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaResetKey, setCaptchaResetKey] = useState(0)
   const redirectTo = safeRedirect(searchParams.get('redirect'))
   const authErrorCode = searchParams.get('auth_error')
   const authError = useMemo(() => authErrorCode ? authErrorMessage(authErrorCode, t) : null, [authErrorCode, t])
@@ -57,6 +63,10 @@ export function LoginPage() {
   useDocumentTitle(t('login'))
 
   useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ['public-configs'] })
+  }, [queryClient])
+
+  useEffect(() => {
     if (session.user)
       navigate(redirectTo, { replace: true })
   }, [navigate, redirectTo, session.user])
@@ -67,12 +77,24 @@ export function LoginPage() {
   }, [authError, authErrorCode])
 
   const handleLogin = form.handleSubmit((values) => {
-    session.login(values)
+    if (captchaEnabled && !captchaToken) {
+      toast.error(t('loginPage.captchaRequired'))
+      return
+    }
+    session.login(captchaEnabled ? { ...values, captchaToken } : values)
       .then(() => {
         toast.success(t('loginPage.success'))
         navigate(redirectTo)
       })
-      .catch(error => toast.error(error.message))
+      .catch((error) => {
+        if (captchaEnabled) {
+          setCaptchaToken('')
+          setCaptchaResetKey(prev => prev + 1)
+        }
+        if (error instanceof ApiError && (error.code === 'auth.captcha.required' || error.code === 'auth.captcha.invalid'))
+          void queryClient.invalidateQueries({ queryKey: ['public-configs'] })
+        toast.error(error.message)
+      })
   })
 
   async function handlePasskeyLogin() {
@@ -203,7 +225,14 @@ export function LoginPage() {
                   <Field error={form.formState.errors.password?.message} label={t('loginPage.password')} required>
                     <Input {...form.register('password')} aria-invalid={Boolean(form.formState.errors.password)} autoComplete="current-password" type="password" />
                   </Field>
-                  <Button disabled={session.isLoggingIn || isPasskeyLoggingIn} type="submit">
+                  {captchaEnabled && (
+                    <TurnstileWidget
+                      resetKey={captchaResetKey}
+                      siteKey={captchaSiteKey}
+                      onTokenChange={setCaptchaToken}
+                    />
+                  )}
+                  <Button disabled={session.isLoggingIn || isPasskeyLoggingIn || (captchaEnabled && !captchaToken)} type="submit">
                     {session.isLoggingIn ? <Loader2 className="animate-spin" size={16} /> : <LogIn size={16} />}
                     {t('login')}
                   </Button>

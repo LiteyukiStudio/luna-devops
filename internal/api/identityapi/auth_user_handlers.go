@@ -44,6 +44,9 @@ func (h *Handlers) Login(ctx *gin.Context) {
 	if !h.allowLoginAccountAttempt(ctx, email, 10, time.Minute) {
 		return
 	}
+	if !h.verifyLoginTurnstile(ctx, input.CaptchaToken) {
+		return
+	}
 
 	var user model.User
 	err = h.host.DBFor(ctx).First(&user, "email = ?", email).Error
@@ -294,8 +297,9 @@ func (h *Handlers) UpdateUser(ctx *gin.Context) {
 }
 
 type loginInput struct {
-	Email    string `json:"email" binding:"required"`
-	Password string `json:"password" binding:"required"`
+	Email        string `json:"email" binding:"required"`
+	Password     string `json:"password" binding:"required"`
+	CaptchaToken string `json:"captchaToken"`
 }
 
 type updateCurrentUserInput struct {

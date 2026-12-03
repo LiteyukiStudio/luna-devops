@@ -5,7 +5,7 @@ import { api } from '@/api'
 import { applySiteBrandColorPreset } from './brand-theme'
 import { defaultPublicConfigs, PublicConfigContext } from './public-config-context'
 
-const publicConfigKeys = ['site.title', 'site.logoUrl', 'site.faviconUrl', 'site.loginSubtitle', 'site.brandColorPreset', 'billing.creditsDisplayName', 'billing.fiatCurrencyUnit', 'billing.creditsPerFiatUnit']
+const publicConfigKeys = ['site.title', 'site.logoUrl', 'site.faviconUrl', 'site.loginSubtitle', 'site.brandColorPreset', 'billing.creditsDisplayName', 'billing.fiatCurrencyUnit', 'billing.creditsPerFiatUnit', 'security.captcha.turnstile.enabled', 'security.captcha.turnstile.siteKey']
 
 export function PublicConfigProvider({ children }: { children: ReactNode }) {
   const configs = useQuery({

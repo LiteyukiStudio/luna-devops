@@ -5,7 +5,7 @@ import { paginationQuery, request } from '../core'
 export const authApi = {
   getPublicConfigs: (keys: string[]) =>
     request<Record<string, string>>('/public/configs', { method: 'POST', body: JSON.stringify({ keys }) }),
-  login: (payload: { email: string, password: string }) =>
+  login: (payload: { email: string, password: string, captchaToken?: string }) =>
     request<{ user: CurrentUser }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   beginPasskeyLogin: () =>
     request<PasskeyChallengeResponse>('/auth/passkey/login/begin', { method: 'POST' }),

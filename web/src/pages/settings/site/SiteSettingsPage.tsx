@@ -38,6 +38,7 @@ import { AuthRegistrationSettingsPanel } from '@/pages/settings/identity/auth-re
 import { MailSettingsPanel } from '@/pages/settings/mail/mail-settings-panel'
 import { configDefinitionText } from './config-definition-text'
 import { changedConfigValues } from './site-settings-values'
+import { TurnstileCaptchaSettingsSection } from './turnstile-captcha-settings-section'
 
 const siteBrandColorPresetKey = 'site.brandColorPreset'
 const SITE_SETTINGS_TABS = ['brand', 'registration', 'mail', 'gateway', 'security', 'build', 'billing', 'retention', 'ai'] as const
@@ -67,20 +68,30 @@ export function SiteSettingsPage() {
   const siteDefinitions = useMemo(() => (definitions.data ?? [])
     .filter(definition => definition.key.startsWith('site.'))
     .sort((left, right) => Number(right.key === siteBrandColorPresetKey) - Number(left.key === siteBrandColorPresetKey)), [definitions.data])
-  const securityDefinitions = useMemo(() => (definitions.data ?? []).filter(definition => definition.key.startsWith('security.')), [definitions.data])
+  const securityDefinitions = useMemo(() => (definitions.data ?? []).filter(definition => definition.key.startsWith('security.egress.')), [definitions.data])
   const billingDefinitions = useMemo(() => (definitions.data ?? []).filter(definition => definition.key.startsWith('billing.') || definition.key.startsWith('storage.')), [definitions.data])
   const retentionDefinitions = useMemo(() => (definitions.data ?? []).filter(definition => definition.key.startsWith('retention.')), [definitions.data])
+  const managedDefinitions = useMemo(
+    () => [...siteDefinitions, ...securityDefinitions, ...billingDefinitions, ...retentionDefinitions],
+    [billingDefinitions, retentionDefinitions, securityDefinitions, siteDefinitions],
+  )
   const resolvedValues = useMemo(() => {
     const nextValues: Record<string, string> = {}
     for (const definition of definitions.data ?? [])
       nextValues[definition.key] = values.data?.[definition.key] ?? definition.default
     return nextValues
   }, [definitions.data, values.data])
+  const managedResolvedValues = useMemo(() => {
+    const nextValues: Record<string, string> = {}
+    for (const definition of managedDefinitions)
+      nextValues[definition.key] = resolvedValues[definition.key] ?? definition.default
+    return nextValues
+  }, [managedDefinitions, resolvedValues])
 
   useEffect(() => {
-    if (definitions.data && values.data)
-      form.reset(unflattenConfigValues(resolvedValues))
-  }, [definitions.data, form, resolvedValues, values.data])
+    if (definitions.data && values.data && !form.formState.isDirty)
+      form.reset(unflattenConfigValues(managedResolvedValues))
+  }, [definitions.data, form, managedResolvedValues, values.data])
 
   const save = useMutation({
     mutationFn: api.updateConfigs,
@@ -90,12 +101,16 @@ export function SiteSettingsPage() {
       queryClient.setQueryData(['configs'], result)
       queryClient.invalidateQueries({ queryKey: ['configs'] })
       queryClient.invalidateQueries({ queryKey: ['public-configs'] })
+      const nextValues: Record<string, string> = {}
+      for (const definition of managedDefinitions)
+        nextValues[definition.key] = result[definition.key] ?? definition.default
+      form.reset(unflattenConfigValues(nextValues))
     },
     onError: error => toast.error(error.message),
   })
 
   const submitChangedValues = (formValues: Record<string, unknown>) => {
-    const changedValues = changedConfigValues(flattenConfigValues(formValues), resolvedValues)
+    const changedValues = changedConfigValues(flattenConfigValues(formValues), managedResolvedValues)
     if (Object.keys(changedValues).length > 0)
       save.mutate(changedValues)
   }
@@ -189,11 +204,14 @@ export function SiteSettingsPage() {
             <ExternalCertSettingsPanel />
           </TabsContent>
           <TabsContent value="security">
-            <div className="max-w-3xl">
+            <div className="grid max-w-3xl gap-4">
               {renderConfigCard(() => (
-                <Surface className="p-6" variant="bordered">
-                  <ConfigSection definitions={securityDefinitions} form={form} />
-                </Surface>
+                <>
+                  <TurnstileCaptchaSettingsSection values={resolvedValues} />
+                  <Surface className="p-6" variant="bordered">
+                    <ConfigSection definitions={securityDefinitions} form={form} />
+                  </Surface>
+                </>
               ))}
             </div>
           </TabsContent>
@@ -246,7 +264,7 @@ export function SiteSettingsPage() {
           saveLabel={t('settings.saveConfig')}
           saveType="button"
           tone={form.formState.isValid ? 'primary' : 'danger'}
-          onDiscard={() => form.reset(unflattenConfigValues(resolvedValues))}
+          onDiscard={() => form.reset(unflattenConfigValues(managedResolvedValues))}
           onSave={() => void form.handleSubmit(submitChangedValues)()}
         />
       </div>

@@ -13,7 +13,7 @@ type UserPasskey struct {
 	TransportsJSON  string     `gorm:"type:jsonb;not null;default:'[]'" json:"-"`
 	CredentialID    []byte     `gorm:"uniqueIndex;not null" json:"-"`
 	PublicKey       []byte     `gorm:"not null" json:"-"`
-	AAGUID          []byte     `json:"-"`
+	AAGUID          []byte     `gorm:"column:aaguid" json:"-"`
 	SignCount       uint32     `gorm:"not null;default:0" json:"-"`
 	BackupEligible  bool       `gorm:"not null;default:false" json:"backupEligible"`
 	BackupState     bool       `gorm:"not null;default:false" json:"backupState"`

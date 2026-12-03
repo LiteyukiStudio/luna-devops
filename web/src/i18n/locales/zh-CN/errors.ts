@@ -3,6 +3,11 @@ const errors = {
     unauthorized: '请先登录',
     forbidden: '没有执行此操作的权限',
     login: { invalid: '邮箱或密码不正确' },
+    captcha: {
+      required: '请先完成 Cloudflare 人机验证',
+      invalid: '人机验证未通过或已过期，请重试',
+      unavailable: '人机验证服务暂时不可用，请稍后重试',
+    },
     session: {
       missing: '请先登录',
       expired: '登录会话已过期，请重新登录',
@@ -410,6 +415,12 @@ const errors = {
     not_configured: '请先填写并保存外部证书服务地址。',
     bridge_auth_failed: '外部证书桥接服务拒绝了签名认证，请核对签名密钥与服务器时间。',
     bridge_unavailable: '无法连接外部证书桥接服务或服务返回异常。',
+  },
+  security: {
+    captcha: {
+      config_invalid: '启用 Cloudflare Turnstile 前请先填写 Site Key 和 Secret Key。',
+      secret_store_failed: 'Cloudflare Turnstile Secret Key 保存失败，请稍后重试。',
+    },
   },
 }
 

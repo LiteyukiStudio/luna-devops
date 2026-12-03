@@ -17,19 +17,19 @@ import (
 )
 
 type adminGetSystemConfigsInput struct {
-	Keys []string `json:"keys,omitempty" desc:"可选指定要查询的系统配置键名列表；省略时返回平台全部 50 项全局配置的元数据定义与当前生效值（5 项密钥仅回显 secretSet 布尔状态）"`
+	Keys []string `json:"keys,omitempty" desc:"可选指定要查询的系统配置键名列表；省略时返回平台全部 53 项全局配置的元数据定义与当前生效值（6 项密钥仅回显 secretSet 布尔状态）"`
 }
 
 type systemConfigSecretAction struct {
 	Operation *string `json:"operation,omitempty" enum:"set|clear" default:"set" desc:"密钥操作类型：set（默认，写入新密钥）或 clear（清除已存密钥）"`
 	Value     *string `json:"value,omitempty" sensitive:"true" desc:"operation=set 时必填的新密钥明文（writeOnly，绝不回显）"`
-	Key       string  `json:"key" required:"true" enum:"ai.provider.api_key|ai.web.proxy_pool|ai.observability.prometheus_token|ai.observability.loki_token|ai.observability.tempo_token" desc:"平台加密密钥配置键名"`
+	Key       string  `json:"key" required:"true" enum:"ai.provider.api_key|ai.web.proxy_pool|ai.observability.prometheus_token|ai.observability.loki_token|ai.observability.tempo_token|security.captcha.turnstile.secretKey" desc:"平台加密密钥配置键名"`
 }
 
 type adminUpdateSystemConfigsInput struct {
-	SetConfigs      map[string]string          `json:"setConfigs,omitempty" desc:"增量设置非敏感配置项（仅允许 45 项非 secret 配置键的非空字符串值；清空可空字符串请用 clearConfigKeys；密钥请用 secretActions）"`
+	SetConfigs      map[string]string          `json:"setConfigs,omitempty" desc:"增量设置非敏感配置项（仅允许非 secret 配置键的非空字符串值；清空可空字符串请用 clearConfigKeys；密钥请用 secretActions）"`
 	ClearConfigKeys []string                   `json:"clearConfigKeys,omitempty" desc:"显式清空允许置空的非敏感字符串或多行文本配置键（如 site.logoUrl、security.egress.* 等）"`
-	SecretActions   []systemConfigSecretAction `json:"secretActions,omitempty" desc:"对 5 项平台加密密钥配置执行增量设置（set）或清除（clear）"`
+	SecretActions   []systemConfigSecretAction `json:"secretActions,omitempty" desc:"对 6 项平台加密密钥配置执行增量设置（set）或清除（clear）"`
 }
 
 type systemConfigItemView struct {
@@ -55,7 +55,7 @@ func (h *Handlers) registerConfigAITools(reg *aitool.Registry) {
 		Name:           "admin_get_system_configs",
 		Domain:         aitool.DomainAdmin,
 		Title:          "查看平台全局系统配置",
-		Summary:        "查看平台全部 50 项全局系统配置（45 项非敏感配置与 5 项加密密钥配置）的元数据定义与当前生效值，绝不回显明文密钥",
+		Summary:        "查看平台全部 53 项全局系统配置（47 项非敏感配置与 6 项加密密钥配置）的元数据定义与当前生效值，绝不回显明文密钥",
 		AliasesZH:      []string{"系统配置", "全局设置", "站点设置", "出站白名单配置", "计费阈值配置"},
 		AliasesEN:      []string{"get system configs", "platform settings", "global configs"},
 		AdminOnly:      true,
@@ -69,7 +69,7 @@ func (h *Handlers) registerConfigAITools(reg *aitool.Registry) {
 		Name:           "admin_update_system_configs",
 		Domain:         aitool.DomainAdmin,
 		Title:          "增量修改平台全局系统配置",
-		Summary:        "纯增量更新平台全局配置项，严格物理隔离 45 项非敏感配置与 5 项加密密钥配置，具备启用态联动防断连保护",
+		Summary:        "纯增量更新平台全局配置项，严格物理隔离 47 项非敏感配置与 6 项加密密钥配置，具备启用态联动防断连保护",
 		AliasesZH:      []string{"修改系统配置", "更新全局设置", "配置 AI Provider", "更新站点设置"},
 		AliasesEN:      []string{"update system configs", "save platform settings"},
 		AdminOnly:      true,
@@ -232,6 +232,26 @@ func (h *Handlers) executeAdminUpdateSystemConfigs(tc *aitool.ToolContext, in ad
 				return aiErr
 			}
 		}
+		captchaConfigChanged := false
+		for key := range valuesToUpsert {
+			if strings.HasPrefix(key, "security.captcha.") {
+				captchaConfigChanged = true
+				break
+			}
+		}
+		if captchaConfigChanged {
+			if captchaErr := tx.Create(&model.AuditLog{
+				ID:        id.New("aud"),
+				UserID:    tc.User.ID,
+				Action:    "security.captcha.update",
+				Resource:  "security.captcha",
+				Success:   true,
+				Message:   "Cloudflare Turnstile captcha settings updated",
+				CreatedAt: now,
+			}).Error; captchaErr != nil {
+				return captchaErr
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -315,7 +335,18 @@ func (h *Handlers) prepareSystemConfigsMutation(rawCurrent map[string]string, in
 
 	nonSecretUpdates := make(map[string]string, len(validatedSet)+len(in.ClearConfigKeys))
 	for k, v := range validatedSet {
-		nonSecretUpdates[k] = v
+		switch k {
+		case "security.captcha.turnstile.enabled":
+			normalized := strings.ToLower(strings.TrimSpace(v))
+			if normalized != "true" && normalized != "false" {
+				return preparedSystemConfigPlan{}, aitool.BadRequest("security.captcha.config_invalid", "security.captcha.turnstile.enabled must be true or false")
+			}
+			nonSecretUpdates[k] = normalized
+		case "security.captcha.turnstile.siteKey":
+			nonSecretUpdates[k] = strings.TrimSpace(v)
+		default:
+			nonSecretUpdates[k] = v
+		}
 	}
 
 	seenClear := make(map[string]bool, len(in.ClearConfigKeys))
@@ -420,6 +451,14 @@ func (h *Handlers) prepareSystemConfigsMutation(rawCurrent map[string]string, in
 			return preparedSystemConfigPlan{}, aitool.Conflict(
 				"ai.config_in_use",
 				"ai.web.proxy_pool cannot be empty or cleared while ai.web.proxy_enabled is true",
+			)
+		}
+	}
+	if isTruthySystemConfigBool(effectiveValues["security.captcha.turnstile.enabled"]) {
+		if strings.TrimSpace(effectiveValues["security.captcha.turnstile.siteKey"]) == "" || !effectiveSecretSet["security.captcha.turnstile.secretKey"] {
+			return preparedSystemConfigPlan{}, aitool.Conflict(
+				"security.captcha.config_invalid",
+				"security.captcha.turnstile.siteKey and security.captcha.turnstile.secretKey cannot be empty or cleared while security.captcha.turnstile.enabled is true",
 			)
 		}
 	}
@@ -602,6 +641,8 @@ func systemConfigSecretResourceName(key string) string {
 		return "ai_provider:api_key"
 	case "ai.web.proxy_pool":
 		return "ai_web:proxy_pool"
+	case "security.captcha.turnstile.secretKey":
+		return "security:captcha:turnstile:secret_key"
 	default:
 		return strings.ReplaceAll(key, ".", ":")
 	}

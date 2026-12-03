@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
+	"github.com/LiteyukiStudio/devops/internal/telemetry"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -415,6 +417,11 @@ func (h *Handlers) FinishPasskeyRegistration(ctx *gin.Context) {
 			writeErrorCode(ctx, http.StatusConflict, "auth.passkey.already_registered", "passkey is already registered")
 			return
 		}
+		telemetry.LogError(ctx.Request.Context(), "Failed to persist passkey credential",
+			"auth.passkey.register_failed", "auth.passkey.register",
+			"dependency.postgres.write_failed", err,
+			slog.String("request_id", requestID(ctx)))
+		telemetry.MarkHTTPErrorLogged(ctx)
 		writeErrorCode(ctx, http.StatusInternalServerError, "auth.passkey.register_failed", "failed to save passkey")
 		return
 	}
