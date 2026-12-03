@@ -5,6 +5,8 @@ const loginPage = {
   passwordRequired: '비밀번호를 입력하세요',
   success: '로그인 성공',
   useProviderLogin: '{{provider}}로 로그인',
+  usePasskeyLogin: 'Passkey로 로그인',
+  passkeyLoginFailed: 'Passkey 로그인에 실패했습니다. 다시 시도해 주세요.',
   recentAccounts: '최근 로그인',
   selectRecentAccount: '{{name}}({{email}}) 선택',
   oidcFallbackTitle: 'OIDC 로그인 실패',

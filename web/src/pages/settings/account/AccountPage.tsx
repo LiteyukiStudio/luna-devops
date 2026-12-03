@@ -35,6 +35,7 @@ import { AccessTokensPanel } from './access-tokens-panel'
 import { AccountMcpPanel } from './account-mcp-panel'
 import { AccountNotificationsPanel } from './account-notifications-panel'
 import { OAuthApplicationsPanel, OAuthGrantsPanel } from './account-oauth-panels'
+import { AccountPasskeysPanel } from './account-passkeys-panel'
 import { AccountPasswordPanel } from './account-password-panel'
 
 const ACCOUNT_TAB_VALUES = [
@@ -122,6 +123,7 @@ export function AccountPage() {
         return (
           <div className="grid gap-4">
             <AccountPasswordPanel />
+            <AccountPasskeysPanel />
             <IdentityBindingsPanel />
           </div>
         )

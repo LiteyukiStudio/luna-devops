@@ -43,12 +43,13 @@ type handlerConfig struct {
 }
 
 type Handler struct {
-	host        Host
-	mode        string
-	config      handlerConfig
-	rateLimiter Limiter
-	oauthStates OAuthStateStore
-	secrets     secret.Store
+	host            Host
+	rateLimiter     Limiter
+	oauthStates     OAuthStateStore
+	passkeyFallback *memoryPasskeyStore
+	mode            string
+	config          handlerConfig
+	secrets         secret.Store
 }
 
 // Handlers keeps the migrated receivers unchanged while Handler remains the
@@ -63,9 +64,10 @@ func New(host Host) *Handler {
 			PublicBaseURL:     host.PublicBaseURL(),
 			TrustedProxyCIDRs: append([]string(nil), host.TrustedProxyCIDRs()...),
 		},
-		rateLimiter: host.RateLimiter(),
-		oauthStates: host.OAuthStateStore(),
-		secrets:     host.SecretStore(),
+		rateLimiter:     host.RateLimiter(),
+		oauthStates:     host.OAuthStateStore(),
+		passkeyFallback: newMemoryPasskeyStore(),
+		secrets:         host.SecretStore(),
 	}
 }
 

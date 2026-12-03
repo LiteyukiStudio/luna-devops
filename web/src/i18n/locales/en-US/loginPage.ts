@@ -5,6 +5,8 @@ const loginPage = {
   passwordRequired: 'Enter password',
   success: 'Signed in',
   useProviderLogin: 'Sign in with {{provider}}',
+  usePasskeyLogin: 'Sign in with Passkey',
+  passkeyLoginFailed: 'Passkey sign-in failed. Please try again.',
   recentAccounts: 'Recent accounts',
   selectRecentAccount: 'Select {{name}} ({{email}})',
   oidcFallbackTitle: 'OIDC login failed',

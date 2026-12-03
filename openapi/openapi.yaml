@@ -436,6 +436,42 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /api/v1/auth/passkey/login/begin:
+    post:
+      operationId: beginPasskeyLogin
+      tags: [Auth]
+      summary: Begin discoverable Passkey (WebAuthn) login
+      responses:
+        "200":
+          description: WebAuthn request options and challenge identifier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyChallengeResponse"
+  /api/v1/auth/passkey/login/finish:
+    post:
+      operationId: finishPasskeyLogin
+      tags: [Auth]
+      summary: Finish discoverable Passkey (WebAuthn) login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyLoginFinishInput"
+      responses:
+        "200":
+          description: Passkey login succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          description: Passkey authentication failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -866,6 +902,135 @@ paths:
       responses:
         "204":
           description: Password updated and all sessions revoked.
+
+  /api/v1/me/passkeys:
+    get:
+      operationId: listMyPasskeys
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["user:read"]
+        hidden: true
+        exclusionReason: Passkeys are managed interactively in the browser.
+      tags: [Users]
+      summary: List the current user's registered passkeys
+      responses:
+        "200":
+          description: Current user's passkeys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/UserPasskey" }
+  /api/v1/me/passkeys/register/begin:
+    post:
+      operationId: beginPasskeyRegistration
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["user:write"]
+        hidden: true
+        exclusionReason: Passkeys are registered interactively in the browser.
+      tags: [Users]
+      summary: Begin registering a new Passkey for the current user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: WebAuthn creation options and challenge identifier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyChallengeResponse"
+  /api/v1/me/passkeys/register/finish:
+    post:
+      operationId: finishPasskeyRegistration
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["user:write"]
+        hidden: true
+        exclusionReason: Passkeys are registered interactively in the browser.
+      tags: [Users]
+      summary: Finish registering a new Passkey for the current user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyRegisterFinishInput"
+      responses:
+        "201":
+          description: Passkey registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPasskey"
+  /api/v1/me/passkeys/{passkeyId}:
+    patch:
+      operationId: renameMyPasskey
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["user:write"]
+        hidden: true
+        exclusionReason: Passkeys are managed interactively in the browser.
+      tags: [Users]
+      summary: Rename a passkey belonging to the current user
+      parameters:
+        - name: passkeyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: Passkey renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPasskey"
+    delete:
+      operationId: deleteMyPasskey
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["user:write"]
+        hidden: true
+        exclusionReason: Passkeys are managed interactively in the browser.
+      tags: [Users]
+      summary: Delete a passkey belonging to the current user
+      parameters:
+        - name: passkeyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Passkey deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
 
   /api/v1/users/me/external-identities:
     get:
@@ -13566,6 +13731,47 @@ components:
           format: date-time
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    UserPasskey:
+      type: object
+      additionalProperties: false
+      required: [id, name, transports, backupEligible, backupState, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        transports:
+          type: array
+          items: { type: string }
+        backupEligible: { type: boolean }
+        backupState: { type: boolean }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PasskeyChallengeResponse:
+      type: object
+      additionalProperties: false
+      required: [challengeId, options]
+      properties:
+        challengeId: { type: string }
+        options:
+          type: object
+          additionalProperties: true
+    PasskeyRegisterFinishInput:
+      type: object
+      required: [challengeId, credential]
+      properties:
+        challengeId: { type: string }
+        name: { type: string }
+        credential:
+          type: object
+          additionalProperties: true
+    PasskeyLoginFinishInput:
+      type: object
+      required: [challengeId, credential]
+      properties:
+        challengeId: { type: string }
+        credential:
+          type: object
+          additionalProperties: true
     AnnouncementTone:
       type: string
       enum: [info, warning, danger, promo]

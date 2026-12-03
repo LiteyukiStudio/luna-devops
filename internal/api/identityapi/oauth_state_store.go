@@ -14,7 +14,19 @@ import (
 const (
 	gitOAuthStateKeyPrefix = "oauth:git:state:"
 	oidcAuthStateKeyPrefix = "oauth:oidc:state:"
+	passkeyStateKeyPrefix  = "auth:passkey:state:"
 )
+
+type PasskeyStateValue struct {
+	SessionDataJSON string `json:"sessionDataJson"`
+	UserID          string `json:"userId,omitempty"`
+	Name            string `json:"name,omitempty"`
+}
+
+type passkeySessionStore interface {
+	SavePasskey(ctx context.Context, state string, value PasskeyStateValue, ttl time.Duration) error
+	ConsumePasskey(ctx context.Context, state string) (PasskeyStateValue, bool, error)
+}
 
 type GitOAuthStateValue struct {
 	ProviderID     string `json:"providerId"`
@@ -75,6 +87,14 @@ func (s *RedisOAuthStateStore) SaveOIDC(ctx context.Context, state string, value
 
 func (s *RedisOAuthStateStore) ConsumeOIDC(ctx context.Context, state string) (OIDCAuthStateValue, bool, error) {
 	return consumeRedisState[OIDCAuthStateValue](ctx, s.client, oidcAuthStateKeyPrefix, state)
+}
+
+func (s *RedisOAuthStateStore) SavePasskey(ctx context.Context, state string, value PasskeyStateValue, ttl time.Duration) error {
+	return s.save(ctx, passkeyStateKeyPrefix, state, value, ttl)
+}
+
+func (s *RedisOAuthStateStore) ConsumePasskey(ctx context.Context, state string) (PasskeyStateValue, bool, error) {
+	return consumeRedisState[PasskeyStateValue](ctx, s.client, passkeyStateKeyPrefix, state)
 }
 
 func (s *RedisOAuthStateStore) save(ctx context.Context, prefix string, state string, value any, ttl time.Duration) error {

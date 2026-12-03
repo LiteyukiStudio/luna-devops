@@ -1,8 +1,10 @@
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { startAuthentication } from '@simplewebauthn/browser'
 import { useQuery } from '@tanstack/react-query'
 import i18next from 'i18next'
-import { Loader2, LogIn, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { KeyRound, Loader2, LogIn, TriangleAlert } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -22,6 +24,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isPasskeyOriginSupported, isPasskeyUserCancelledError, resolvePasskeyErrorMessage } from '@/lib/passkey'
 
 const schema = z.object({
   email: z.string().email({ error: () => i18next.t('common.validEmailRequired') }),
@@ -36,6 +39,8 @@ export function LoginPage() {
   const [searchParams] = useSearchParams()
   const session = useSession()
   const configs = usePublicConfig()
+  const supportsPasskey = isPasskeyOriginSupported()
+  const [isPasskeyLoggingIn, setIsPasskeyLoggingIn] = useState(false)
   const redirectTo = safeRedirect(searchParams.get('redirect'))
   const authErrorCode = searchParams.get('auth_error')
   const authError = useMemo(() => authErrorCode ? authErrorMessage(authErrorCode, t) : null, [authErrorCode, t])
@@ -69,6 +74,31 @@ export function LoginPage() {
       })
       .catch(error => toast.error(error.message))
   })
+
+  async function handlePasskeyLogin() {
+    setIsPasskeyLoggingIn(true)
+    try {
+      const { challengeId, options } = await api.beginPasskeyLogin()
+      const credential = await startAuthentication({
+        optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+      })
+      const result = await api.finishPasskeyLogin({ challengeId, credential })
+      if (session.applyAuthenticatedUser)
+        session.applyAuthenticatedUser(result.user)
+      else
+        await session.refreshUser()
+      toast.success(t('loginPage.success'))
+      navigate(redirectTo)
+    }
+    catch (error) {
+      if (isPasskeyUserCancelledError(error))
+        return
+      toast.error(resolvePasskeyErrorMessage(error, t, t('loginPage.passkeyLoginFailed')))
+    }
+    finally {
+      setIsPasskeyLoggingIn(false)
+    }
+  }
 
   function prefillRecentUser(email: string) {
     form.setValue('email', email, { shouldDirty: true, shouldTouch: true, shouldValidate: true })
@@ -173,10 +203,16 @@ export function LoginPage() {
                   <Field error={form.formState.errors.password?.message} label={t('loginPage.password')} required>
                     <Input {...form.register('password')} aria-invalid={Boolean(form.formState.errors.password)} autoComplete="current-password" type="password" />
                   </Field>
-                  <Button disabled={session.isLoggingIn} type="submit">
+                  <Button disabled={session.isLoggingIn || isPasskeyLoggingIn} type="submit">
                     {session.isLoggingIn ? <Loader2 className="animate-spin" size={16} /> : <LogIn size={16} />}
                     {t('login')}
                   </Button>
+                  {supportsPasskey && (
+                    <Button disabled={session.isLoggingIn || isPasskeyLoggingIn} type="button" variant="outline" onClick={() => void handlePasskeyLogin()}>
+                      {isPasskeyLoggingIn ? <Loader2 className="animate-spin" size={16} /> : <KeyRound size={16} />}
+                      {t('loginPage.usePasskeyLogin')}
+                    </Button>
+                  )}
                   {registration.data?.emailRegistrationEnabled && (
                     <Button asChild variant="ghost">
                       <Link to="/register">{t('loginPage.registration.createAccount')}</Link>
@@ -204,6 +240,7 @@ export function LoginPage() {
                           {(providers.data ?? []).map(provider => (
                             <Button
                               key={provider.id}
+                              disabled={session.isLoggingIn || isPasskeyLoggingIn}
                               type="button"
                               variant="outline"
                               onClick={() => {

@@ -1,4 +1,4 @@
-import type { AgentObservabilityOverview, AgentObservabilityRange, AgentObservabilitySource, AgentObservabilityTestResult, AgentObservabilityToolCall, AgentObservabilityToolSummary, AgentObservabilityTraceDetail, AgentObservabilityTurn, AuthAdmissionPolicy, AuthProvider, AuthRegistrationSettings, AuthRegistrationStatus, ConfigDefinition, CurrentUser, DataRetentionCatalogResponse, DataRetentionPayload, DataRetentionResultResponse, ExternalIdentity, OIDCCallbackConfig, PaginatedResponse, PaginationParams, User } from '../types'
+import type { AgentObservabilityOverview, AgentObservabilityRange, AgentObservabilitySource, AgentObservabilityTestResult, AgentObservabilityToolCall, AgentObservabilityToolSummary, AgentObservabilityTraceDetail, AgentObservabilityTurn, AuthAdmissionPolicy, AuthProvider, AuthRegistrationSettings, AuthRegistrationStatus, ConfigDefinition, CurrentUser, DataRetentionCatalogResponse, DataRetentionPayload, DataRetentionResultResponse, ExternalIdentity, OIDCCallbackConfig, PaginatedResponse, PaginationParams, PasskeyChallengeResponse, User, UserPasskey } from '../types'
 import type { PlatformRoleValue } from '@/lib/roles'
 import { paginationQuery, request } from '../core'
 
@@ -7,6 +7,10 @@ export const authApi = {
     request<Record<string, string>>('/public/configs', { method: 'POST', body: JSON.stringify({ keys }) }),
   login: (payload: { email: string, password: string }) =>
     request<{ user: CurrentUser }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  beginPasskeyLogin: () =>
+    request<PasskeyChallengeResponse>('/auth/passkey/login/begin', { method: 'POST' }),
+  finishPasskeyLogin: (payload: { challengeId: string, credential: unknown }) =>
+    request<{ user: CurrentUser }>('/auth/passkey/login/finish', { method: 'POST', body: JSON.stringify(payload) }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   getAuthRegistrationStatus: () => request<AuthRegistrationStatus>('/auth/registration'),
   getAuthRegistrationSettings: () => request<AuthRegistrationSettings>('/auth/registration/settings'),
@@ -31,6 +35,18 @@ export const authApi = {
     request<CurrentUser>('/users/me', { method: 'PUT', body: JSON.stringify(payload) }),
   updateMyPassword: (payload: { currentPassword?: string, newPassword: string }) =>
     request<void>('/users/me/password', { method: 'PUT', body: JSON.stringify(payload) }),
+  listMyPasskeys: () => request<{ items: UserPasskey[] }>('/me/passkeys'),
+  beginPasskeyRegistration: (payload?: { name?: string }) =>
+    request<PasskeyChallengeResponse>('/me/passkeys/register/begin', {
+      method: 'POST',
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+    }),
+  finishPasskeyRegistration: (payload: { challengeId: string, name?: string, credential: unknown }) =>
+    request<UserPasskey>('/me/passkeys/register/finish', { method: 'POST', body: JSON.stringify(payload) }),
+  renameMyPasskey: (passkeyId: string, name: string) =>
+    request<UserPasskey>(`/me/passkeys/${encodeURIComponent(passkeyId)}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteMyPasskey: (passkeyId: string) =>
+    request<{ status: string }>(`/me/passkeys/${encodeURIComponent(passkeyId)}`, { method: 'DELETE' }),
   listMyExternalIdentities: () => request<ExternalIdentity[]>('/users/me/external-identities'),
   unbindMyExternalIdentity: (identityId: string) =>
     request<void>(`/users/me/external-identities/${identityId}`, { method: 'DELETE' }),

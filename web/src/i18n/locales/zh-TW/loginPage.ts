@@ -5,6 +5,8 @@ const loginPage = {
   passwordRequired: '請輸入密碼',
   success: '登入成功',
   useProviderLogin: '使用 {{provider}} 登入',
+  usePasskeyLogin: '使用 Passkey 登入',
+  passkeyLoginFailed: 'Passkey 登入失敗，請重試',
   recentAccounts: '最近登入',
   selectRecentAccount: '選擇 {{name}}（{{email}}）',
   oidcFallbackTitle: 'OIDC 登入失敗',

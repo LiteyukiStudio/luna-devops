@@ -23,6 +23,7 @@ export interface SessionContextValue {
   recentLoginUsers: RecentLoginUser[]
   user?: CurrentUser
   login: (input: LoginInput) => Promise<CurrentUser>
+  applyAuthenticatedUser?: (user: CurrentUser) => void
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
   updateProfile: (input: { name: string, avatarUrl: string, language: CurrentUser['language'], brandColorPreset: CurrentUser['brandColorPreset'] }) => Promise<CurrentUser>

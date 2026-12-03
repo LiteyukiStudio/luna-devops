@@ -5,6 +5,8 @@ const loginPage = {
   passwordRequired: 'パスワードを入力してください',
   success: 'ログイン成功',
   useProviderLogin: '{{provider}} でログイン',
+  usePasskeyLogin: 'Passkey でログイン',
+  passkeyLoginFailed: 'Passkey でのログインに失敗しました。もう一度お試しください。',
   recentAccounts: '最近のログイン',
   selectRecentAccount: '{{name}}（{{email}}）を選択',
   oidcFallbackTitle: 'OIDC ログイン失敗',

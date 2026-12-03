@@ -3053,3 +3053,19 @@ export interface AnnouncementDelivery {
   createdAt: string
   completedAt?: string | null
 }
+
+export interface UserPasskey {
+  id: string
+  name: string
+  transports: string[]
+  backupEligible: boolean
+  backupState: boolean
+  lastUsedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PasskeyChallengeResponse<TOptions = Record<string, unknown>> {
+  challengeId: string
+  options: TOptions
+}

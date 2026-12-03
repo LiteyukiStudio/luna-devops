@@ -92,6 +92,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPendingLoginUsername(undefined)
       }
     },
+    applyAuthenticatedUser(user: CurrentUser) {
+      setCurrentUser(queryClient, user)
+      setRecentLoginUsers(cacheRecentLoginUser(user))
+    },
     async logout() {
       await logoutMutation.mutateAsync()
     },

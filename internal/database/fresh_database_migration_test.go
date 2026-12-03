@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 147
+	latestMigrationVersion   = 148
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -74,6 +74,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000145_add_runtime_cpu_cursors",
 		"000146_add_announcements",
 		"000147_add_external_cert_bridge",
+		"000148_add_user_passkeys",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {
@@ -818,6 +819,7 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 		"runtime_cpu_cursors",
 		"announcements",
 		"announcement_deliveries",
+		"user_passkeys",
 		"ai.conversation_summaries",
 		"ai.model_usages",
 		"ai.run_checkpoints",
