@@ -44,7 +44,7 @@ func TestSwaggerUIRoutes(t *testing.T) {
 	if strings.Contains(indexRec.Body.String(), "<script>") {
 		t.Fatalf("swagger ui index must not contain CSP-blocked inline scripts")
 	}
-	if csp := indexRec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") ||
+	if csp := indexRec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") ||
 		strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
 		t.Fatalf("swagger UI must remain compatible with the strict script policy: %q", csp)
 	}

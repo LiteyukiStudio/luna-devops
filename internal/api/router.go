@@ -490,11 +490,12 @@ func cors(cfg Config) gin.HandlerFunc {
 func securityHeaders(cfg Config) gin.HandlerFunc {
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self'",
+		"script-src 'self' https://challenges.cloudflare.com",
 		"style-src 'self' 'unsafe-inline'",
 		"img-src 'self' data: https:",
 		"font-src 'self' data:",
 		"connect-src 'self'",
+		"frame-src 'self' https://challenges.cloudflare.com",
 		"object-src 'none'",
 		"manifest-src 'self'",
 		"frame-ancestors 'self'",
