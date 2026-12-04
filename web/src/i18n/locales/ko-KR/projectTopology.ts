@@ -226,7 +226,12 @@ const projectTopology = {
     target: '배포 설정',
     targetRequired: '배포 설정을 선택하세요',
     consumer: '사용 측 프로젝트 스페이스 식별자',
-    consumerHint: '이름이 아닌 프로젝트 스페이스 식별자를 상대에게 받으세요.',
+    consumerHint: '목록에서 접근 가능한 프로젝트 스페이스를 선택하거나 외부 프로젝트 스페이스 식별자(이름 아님)를 직접 입력하세요.',
+    consumerPlaceholder: '내 프로젝트 스페이스 선택 또는 식별자 입력',
+    consumerSearchPlaceholder: '내 프로젝트 스페이스 검색 또는 외부 식별자 입력...',
+    consumerEmpty: '선택 가능한 다른 프로젝트 스페이스가 없습니다. 위에 상대 식별자를 직접 입력하세요.',
+    consumerCustomOption: '식별자 "{{identifier}}" 사용',
+    consumerCustomDescription: '외부 또는 목록에 없는 프로젝트 스페이스 식별자',
     consumerRequired: '프로젝트 스페이스 식별자를 입력하세요',
     statuses: { active: '적용됨', pending_acceptance: '상대 수락 대기', pending_approval: '클러스터 관리자 승인 대기' },
     provided: {

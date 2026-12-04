@@ -117,4 +117,30 @@ describe('search select loading and empty states', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(i18next.t('common.unavailable'))
     expect(screen.queryByRole('button', { name: i18next.t('common.clearSelection') })).not.toBeInTheDocument()
   })
+
+  it('supports selecting a custom value when allowCustomValue is enabled', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(
+      <SearchSelect
+        allowCustomValue
+        ariaLabel="Consumer"
+        customValueDescription="External project"
+        customValueLabel={value => `Use "${value}"`}
+        options={[{ label: 'Alpha', value: 'alpha', description: 'alpha' }]}
+        placeholder="Select or type"
+        value="external-init"
+        onValueChange={onValueChange}
+      />,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Consumer' })
+    expect(trigger).toHaveTextContent('external-init')
+
+    await user.click(trigger)
+    const searchInput = screen.getByPlaceholderText(i18next.t('common.search'))
+    await user.type(searchInput, 'beta-team')
+    await user.click(await screen.findByRole('button', { name: /Use "beta-team"/ }))
+    expect(onValueChange).toHaveBeenCalledWith('beta-team')
+  })
 })

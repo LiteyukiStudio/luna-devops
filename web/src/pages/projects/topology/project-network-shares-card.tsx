@@ -1,8 +1,8 @@
 import type { NetworkServiceShare, NetworkServiceShareDirection, NetworkServiceSharePayload } from '@/api'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Plus, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -18,7 +18,6 @@ import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 
 const statusTone = { active: 'success', pending_acceptance: 'info', pending_approval: 'warning' } as const
 
@@ -190,17 +189,33 @@ const errorFields: Partial<Record<string, keyof NetworkServiceSharePayload>> = {
 /** 提供方选择一个部署配置并填写使用方的项目空间标识；使用方确认后才生效。 */
 function ShareFormDialog({ onOpenChange, onSaved, projectId }: { onOpenChange: (open: boolean) => void, onSaved: () => void, projectId: string }) {
   const { t } = useTranslation()
+  const [consumerSearch, setConsumerSearch] = useState('')
+  const deferredConsumerSearch = useDeferredValue(consumerSearch.trim())
   const schema = useMemo(() => shareSchema({
     target: t('projectTopology.networkShares.targetRequired'),
     consumer: t('projectTopology.networkShares.consumerRequired'),
   }), [t])
   const form = useForm<NetworkServiceSharePayload>({ resolver: zodResolver(schema), defaultValues: { deploymentTargetId: '', consumerProjectIdentifier: '' } })
   const topology = useQuery({ queryKey: ['project-topology', projectId, 'network-share-targets'], queryFn: () => api.getProjectTopology(projectId) })
+  // 仅列出当前用户有权访问的项目空间，避免暴露无权查看的外部项目；外部标识仍可直接输入。
+  const relatedProjects = useQuery({
+    queryKey: ['projects', 'network-share-consumers', deferredConsumerSearch],
+    queryFn: ({ signal }) => api.listProjectsPage({ page: 1, pageSize: 20, search: deferredConsumerSearch || undefined, visibility: 'related' }, signal),
+    placeholderData: keepPreviousData,
+  })
   // 删除中的部署配置不能共享。
   const targets = (topology.data?.nodes ?? []).flatMap(node => node.deploymentTargets
     .filter(target => ['', 'active', 'delete_failed'].includes(target.deleteStatus ?? ''))
     .map(target => ({ ...target, label: `${node.name} / ${target.name}` })))
   const targetOptions = targets.map(target => ({ label: target.label, value: target.id, description: target.stage }))
+  const consumerOptions = useMemo(() => (relatedProjects.data?.items ?? [])
+    .filter(project => project.id !== projectId)
+    .map(project => ({
+      label: project.name,
+      value: project.identifier,
+      description: project.identifier,
+      keywords: project.description,
+    })), [projectId, relatedProjects.data?.items])
   const selectedTargetId = form.watch('deploymentTargetId')
   const selectedClusterId = targets.find(target => target.id === selectedTargetId)?.clusterId
   const save = useMutation({
@@ -253,7 +268,33 @@ function ShareFormDialog({ onOpenChange, onSaved, projectId }: { onOpenChange: (
                 </FormField>
               )}
           <FormField error={errors.consumerProjectIdentifier?.message} hint={t('projectTopology.networkShares.consumerHint')} label={t('projectTopology.networkShares.consumer')} required>
-            <Input className="font-mono" {...form.register('consumerProjectIdentifier')} />
+            {fieldControl => (
+              <Controller
+                control={form.control}
+                name="consumerProjectIdentifier"
+                render={({ field }) => (
+                  <SearchSelect
+                    {...fieldControl}
+                    allowCustomValue
+                    ariaLabel={t('projectTopology.networkShares.consumer')}
+                    customValueDescription={t('projectTopology.networkShares.consumerCustomDescription')}
+                    customValueLabel={identifier => t('projectTopology.networkShares.consumerCustomOption', { identifier })}
+                    emptyLabel={t('projectTopology.networkShares.consumerEmpty')}
+                    error={relatedProjects.isError}
+                    filterLocally={false}
+                    limited={(relatedProjects.data?.total ?? 0) > (relatedProjects.data?.items.length ?? 0)}
+                    loading={relatedProjects.isPending}
+                    options={consumerOptions}
+                    placeholder={t('projectTopology.networkShares.consumerPlaceholder')}
+                    search={consumerSearch}
+                    searchPlaceholder={t('projectTopology.networkShares.consumerSearchPlaceholder')}
+                    value={field.value}
+                    onSearchChange={setConsumerSearch}
+                    onValueChange={field.onChange}
+                  />
+                )}
+              />
+            )}
           </FormField>
           <DialogFooter>
             <DialogClose asChild><Button disabled={save.isPending} type="button" variant="outline">{t('common.cancel')}</Button></DialogClose>

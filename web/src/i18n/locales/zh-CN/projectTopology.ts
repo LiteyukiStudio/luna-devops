@@ -226,7 +226,12 @@ const projectTopology = {
     target: '部署配置',
     targetRequired: '请选择部署配置',
     consumer: '使用方项目空间标识',
-    consumerHint: '向对方索取项目空间标识（不是名称）。',
+    consumerHint: '可从列表中选择你有权访问的项目空间，或直接输入对方项目空间标识（不是名称）。',
+    consumerPlaceholder: '选择我的项目空间，或输入外部标识',
+    consumerSearchPlaceholder: '搜索我的项目空间，或输入外部项目空间标识...',
+    consumerEmpty: '没有可选的其他自有项目空间；可直接在上方输入对方项目空间标识。',
+    consumerCustomOption: '使用项目空间标识 “{{identifier}}”',
+    consumerCustomDescription: '外部或未列出的项目空间标识',
     consumerRequired: '请填写项目空间标识',
     statuses: { active: '已生效', pending_acceptance: '待对方确认', pending_approval: '待集群维护者批准' },
     provided: {

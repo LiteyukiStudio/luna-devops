@@ -4,8 +4,8 @@ import { selectionItems, selectionPageParams } from '../selection-page'
 
 export const projectsApi = {
   listProjects: (visibility?: ResultVisibility) => request<PaginatedResponse<Project>>(`/projects?${paginationQuery({ ...selectionPageParams, visibility })}`).then(selectionItems),
-  listProjectsPage: (params: ProjectListParams) =>
-    request<PaginatedResponse<Project>>(`/projects?${paginationQuery(params)}`),
+  listProjectsPage: (params: ProjectListParams, signal?: AbortSignal) =>
+    request<PaginatedResponse<Project>>(`/projects?${paginationQuery(params)}`, { signal }),
   listAppTemplates: (params?: { query?: string, category?: string }) => {
     const search = new URLSearchParams()
     if (params?.query)

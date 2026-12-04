@@ -226,7 +226,12 @@ const projectTopology = {
     target: '部署設定',
     targetRequired: '請選擇部署設定',
     consumer: '使用方專案空間識別碼',
-    consumerHint: '向對方索取專案空間識別碼（不是名稱）。',
+    consumerHint: '可從列表中選擇你有權存取的專案空間，或直接輸入對方專案空間識別碼（不是名稱）。',
+    consumerPlaceholder: '選擇我的專案空間，或輸入外部識別碼',
+    consumerSearchPlaceholder: '搜尋我的專案空間，或輸入外部專案空間識別碼...',
+    consumerEmpty: '沒有可選的其他自有專案空間；可直接於上方輸入對方專案空間識別碼。',
+    consumerCustomOption: '使用專案空間識別碼「{{identifier}}」',
+    consumerCustomDescription: '外部或未列出的專案空間識別碼',
     consumerRequired: '請填寫專案空間識別碼',
     statuses: { active: '已生效', pending_acceptance: '待對方確認', pending_approval: '待叢集維護者核准' },
     provided: {

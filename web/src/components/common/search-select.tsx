@@ -40,6 +40,9 @@ interface SearchSelectCommonProps {
 }
 
 interface SearchSelectProps extends SearchSelectCommonProps {
+  allowCustomValue?: boolean
+  customValueDescription?: string
+  customValueLabel?: (value: string) => string
   value: string
   onValueChange: (value: string) => void
 }
@@ -56,10 +59,13 @@ interface SearchMultiSelectProps extends SearchSelectCommonProps {
  * 资源候选较多或需要远程搜索时使用；少量固定枚举继续使用 shadcn Select。
  */
 export function SearchSelect({
+  allowCustomValue,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
   ariaLabel,
   className,
+  customValueDescription,
+  customValueLabel,
   disabled,
   emptyLabel,
   error,
@@ -82,9 +88,45 @@ export function SearchSelect({
   const searchState = useSearchState(search, onSearchChange)
   const visibleOptions = useVisibleOptions(options, searchState.value, maxVisible, filterLocally ?? search === undefined)
   const selected = options.find(option => option.value === value)
+  const trimmedValue = value.trim()
+  const hasCustomValue = Boolean(allowCustomValue && !selected && trimmedValue)
+  const hasValue = Boolean(selected || hasCustomValue)
+  const trimmedSearch = searchState.value.trim()
+  const hasExactMatch = trimmedSearch !== '' && (
+    options.some(option => option.value === trimmedSearch)
+    || visibleOptions.items.some(option => option.value === trimmedSearch)
+  )
+  const customOption: SearchSelectOption | null = allowCustomValue && trimmedSearch && !hasExactMatch
+    ? {
+        label: customValueLabel ? customValueLabel(trimmedSearch) : trimmedSearch,
+        value: trimmedSearch,
+        description: customValueDescription,
+      }
+    : null
   const isLimited = limited || visibleOptions.total > visibleOptions.items.length
-  const showTriggerLoading = Boolean(loading && !selected && (options.length === 0 || Boolean(value)))
-  const showTriggerError = Boolean(!loading && error && !selected && (options.length === 0 || Boolean(value)))
+  const showTriggerLoading = Boolean(loading && !hasValue && (options.length === 0 || Boolean(value)))
+  const showTriggerError = Boolean(!loading && error && !hasValue && (options.length === 0 || Boolean(value)))
+
+  function selectOption(nextValue: string) {
+    onValueChange(nextValue)
+    setOpen(false)
+  }
+
+  function handleSearchEnter() {
+    if (!trimmedSearch)
+      return
+    const exactOption = visibleOptions.items.find(option => option.value === trimmedSearch && !option.disabled)
+    if (exactOption) {
+      selectOption(exactOption.value)
+      return
+    }
+    if (visibleOptions.items.length === 1 && !visibleOptions.items[0].disabled && !customOption) {
+      selectOption(visibleOptions.items[0].value)
+      return
+    }
+    if (visibleOptions.items.length === 0 && customOption)
+      selectOption(customOption.value)
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -96,7 +138,7 @@ export function SearchSelect({
         disabled={disabled}
         id={id}
         open={open}
-        placeholder={!selected}
+        placeholder={!hasValue}
         size={size}
       >
         {showTriggerLoading
@@ -111,11 +153,24 @@ export function SearchSelect({
             : (
                 <>
                   {selected?.icon}
-                  <span className="min-w-0 flex-1 truncate text-left">{selected?.label ?? placeholder ?? t('common.select')}</span>
+                  <span className={cn('min-w-0 flex-1 truncate text-left', hasCustomValue && 'font-mono')}>
+                    {selected?.label ?? (hasCustomValue ? trimmedValue : (placeholder ?? t('common.select')))}
+                  </span>
                 </>
               )}
       </SelectTriggerButton>
       <SearchOptionsContent
+        customOptionNode={customOption
+          ? (
+              <SearchOptionButton
+                key={`__custom__:${customOption.value}`}
+                checked={customOption.value === trimmedValue}
+                option={customOption}
+                size={size}
+                onSelect={() => selectOption(customOption.value)}
+              />
+            )
+          : undefined}
         emptyLabel={emptyLabel}
         error={error}
         isLimited={isLimited}
@@ -125,16 +180,14 @@ export function SearchSelect({
         searchPlaceholder={searchPlaceholder}
         size={size}
         onSearchChange={searchState.onChange}
+        onSearchEnter={handleSearchEnter}
         renderOption={option => (
           <SearchOptionButton
             key={option.value}
             checked={option.value === value}
             option={option}
             size={size}
-            onSelect={() => {
-              onValueChange(option.value)
-              setOpen(false)
-            }}
+            onSelect={() => selectOption(option.value)}
           />
         )}
       />
@@ -307,7 +360,8 @@ function SelectTriggerButton({
   )
 }
 
-function SearchOptionsContent({ emptyLabel, error, footer, isLimited, loading, options, renderOption, search, searchPlaceholder, size, onSearchChange }: {
+function SearchOptionsContent({ customOptionNode, emptyLabel, error, footer, isLimited, loading, options, renderOption, search, searchPlaceholder, size, onSearchChange, onSearchEnter }: {
+  customOptionNode?: ReactNode
   emptyLabel?: string
   error?: boolean
   footer?: ReactNode
@@ -319,6 +373,7 @@ function SearchOptionsContent({ emptyLabel, error, footer, isLimited, loading, o
   searchPlaceholder?: string
   size: SearchSelectSize
   onSearchChange: (value: string) => void
+  onSearchEnter?: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -335,13 +390,20 @@ function SearchOptionsContent({ emptyLabel, error, footer, isLimited, loading, o
           placeholder={searchPlaceholder ?? t('common.search')}
           value={search}
           onChange={event => onSearchChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && onSearchEnter) {
+              event.preventDefault()
+              onSearchEnter()
+            }
+          }}
         />
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-1.5" onWheel={event => event.stopPropagation()}>
         {loading && <p className={cn('px-3 py-2 text-muted-foreground', size === 'sm' ? 'text-xs' : 'text-sm')} role="status">{t('common.loading')}</p>}
-        {!loading && error && options.length === 0 && <p className={cn('px-3 py-2 text-danger', size === 'sm' ? 'text-xs' : 'text-sm')} role="alert">{t('common.unavailable')}</p>}
-        {!loading && !error && options.length === 0 && <p className={cn('px-3 py-2 text-muted-foreground', size === 'sm' ? 'text-xs' : 'text-sm')}>{emptyLabel ?? t('common.noOptions')}</p>}
+        {!loading && error && options.length === 0 && !customOptionNode && <p className={cn('px-3 py-2 text-danger', size === 'sm' ? 'text-xs' : 'text-sm')} role="alert">{t('common.unavailable')}</p>}
+        {!loading && !error && options.length === 0 && !customOptionNode && <p className={cn('px-3 py-2 text-muted-foreground', size === 'sm' ? 'text-xs' : 'text-sm')}>{emptyLabel ?? t('common.noOptions')}</p>}
         {!loading && options.map(renderOption)}
+        {customOptionNode}
         {!loading && isLimited && <p className="px-3 py-2 text-xs text-muted-foreground">{t('common.searchSelectLimited', { count: options.length })}</p>}
       </div>
       {footer || <span />}

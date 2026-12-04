@@ -226,7 +226,12 @@ const projectTopology = {
     target: 'デプロイ設定',
     targetRequired: 'デプロイ設定を選択してください',
     consumer: '利用側プロジェクトスペース識別子',
-    consumerHint: '名前ではなく、プロジェクトスペース識別子を相手に確認してください。',
+    consumerHint: 'アクセス可能なプロジェクトスペースを一覧から選択するか、外部のプロジェクトスペース識別子（名前ではなく）を入力してください。',
+    consumerPlaceholder: '自分のプロジェクトスペースを選択または識別子を入力',
+    consumerSearchPlaceholder: 'プロジェクトスペースを検索、または外部識別子を入力...',
+    consumerEmpty: '選択できる他のプロジェクトスペースがありません。上に相手の識別子を直接入力できます。',
+    consumerCustomOption: '識別子「{{identifier}}」を使用',
+    consumerCustomDescription: '外部または一覧外のプロジェクトスペース識別子',
     consumerRequired: 'プロジェクトスペース識別子を入力してください',
     statuses: { active: '有効', pending_acceptance: '相手の承諾待ち', pending_approval: 'クラスター管理者の承認待ち' },
     provided: {

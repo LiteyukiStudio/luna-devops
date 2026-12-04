@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteProjectNetworkShare: vi.fn(),
   getProjectTopology: vi.fn(),
   getProjectNetworkPolicy: vi.fn(),
+  listProjectsPage: vi.fn(),
 }))
 
 vi.mock('@/api', async (importOriginal) => {
@@ -61,6 +62,18 @@ describe('project network shares card', () => {
       { id: 'dplt_db', name: 'prod', stage: 'prod', clusterId: 'clu_a', deleteStatus: 'active' },
       { id: 'dplt_old', name: 'legacy', stage: 'legacy', clusterId: 'clu_a', deleteStatus: 'deleting' },
     ] }], edges: [] })
+    mocks.listProjectsPage.mockResolvedValue({
+      items: [
+        { id: 'prj_demo', name: 'Demo', identifier: 'demo', description: '' },
+        { id: 'prj_web', name: 'Web Team', identifier: 'web-team', description: 'Frontend apps' },
+      ],
+      page: 1,
+      pageSize: 20,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+      total: 2,
+      totalPages: 1,
+    })
   })
 
   it('accepts a service shared with the project and shows its in-cluster address', async () => {
@@ -72,7 +85,7 @@ describe('project network shares card', () => {
     await waitFor(() => expect(mocks.acceptProjectNetworkShare).toHaveBeenCalledWith('prj_demo', 'nss_auth'))
   })
 
-  it('shares a deployment target with another project space by identifier', async () => {
+  it('shares a deployment target by selecting an accessible project space or entering an external identifier', async () => {
     mocks.createProjectNetworkShare.mockResolvedValue({ ...share, id: 'nss_db', approvalRequired: false })
     renderCard(true)
     const user = userEvent.setup()
@@ -81,9 +94,29 @@ describe('project network shares card', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Deployment target' }))
     expect(screen.queryByRole('button', { name: /postgres \/ legacy/ })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: /postgres \/ prod/ }))
-    await user.type(within(dialog).getByRole('textbox', { name: /^Consumer project space identifier/ }), 'web-team')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Consumer project space identifier' }))
+    await waitFor(() => expect(mocks.listProjectsPage).toHaveBeenCalledWith(expect.objectContaining({ visibility: 'related' }), expect.any(AbortSignal)))
+    expect(screen.queryByRole('button', { name: /^Demo\s*demo$/i })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /Web Team/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Share service' }))
     await waitFor(() => expect(mocks.createProjectNetworkShare).toHaveBeenCalledWith('prj_demo', { deploymentTargetId: 'dplt_db', consumerProjectIdentifier: 'web-team' }))
+  })
+
+  it('allows entering an external unlisted consumer project space identifier', async () => {
+    mocks.createProjectNetworkShare.mockResolvedValue({ ...share, id: 'nss_ext', approvalRequired: false })
+    renderCard(true)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Share service' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Deployment target' }))
+    await user.click(await screen.findByRole('button', { name: /postgres \/ prod/ }))
+
+    await user.click(within(dialog).getByRole('button', { name: 'Consumer project space identifier' }))
+    await user.type(screen.getByPlaceholderText('Search your project spaces or type an external identifier...'), 'external-team')
+    await user.click(await screen.findByRole('button', { name: /Use identifier "external-team"/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Share service' }))
+    await waitFor(() => expect(mocks.createProjectNetworkShare).toHaveBeenCalledWith('prj_demo', { deploymentTargetId: 'dplt_db', consumerProjectIdentifier: 'external-team' }))
   })
 
   it('warns only about egress exceptions on the selected target cluster', async () => {

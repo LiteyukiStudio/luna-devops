@@ -226,7 +226,12 @@ const projectTopology = {
     target: 'Deployment target',
     targetRequired: 'Choose a deployment target',
     consumer: 'Consumer project space identifier',
-    consumerHint: 'Ask the other side for the project space identifier, not its name.',
+    consumerHint: 'Select a project space you can access from the list, or enter an external project space identifier (not its name).',
+    consumerPlaceholder: 'Select your project space or enter an identifier',
+    consumerSearchPlaceholder: 'Search your project spaces or type an external identifier...',
+    consumerEmpty: 'No other accessible project spaces; type the consumer identifier above.',
+    consumerCustomOption: 'Use identifier "{{identifier}}"',
+    consumerCustomDescription: 'External or unlisted project space identifier',
     consumerRequired: 'Enter a project space identifier',
     statuses: { active: 'Active', pending_acceptance: 'Awaiting acceptance', pending_approval: 'Awaiting maintainer approval' },
     provided: {
