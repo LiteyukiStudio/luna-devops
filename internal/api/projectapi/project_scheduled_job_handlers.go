@@ -32,14 +32,14 @@ type scheduledJobVolumeMountInput struct {
 }
 
 type scheduledJobInput struct {
+	Enabled             *bool                          `json:"enabled"`
+	EnvVars             map[string]string              `json:"envVars"`
 	Name                string                         `json:"name"`
 	Description         string                         `json:"description"`
 	JobType             string                         `json:"jobType"`
 	CronExpr            string                         `json:"cronExpr"`
 	Timezone            string                         `json:"timezone"`
 	ConcurrencyPolicy   string                         `json:"concurrencyPolicy"`
-	TimeoutSeconds      int                            `json:"timeoutSeconds"`
-	Enabled             *bool                          `json:"enabled"`
 	ClusterID           string                         `json:"clusterId"`
 	ApplicationID       string                         `json:"applicationId"`
 	DeploymentTargetID  string                         `json:"deploymentTargetId"`
@@ -51,14 +51,19 @@ type scheduledJobInput struct {
 	HookConfigID        string                         `json:"hookConfigId"`
 	Shell               string                         `json:"shell"`
 	Script              string                         `json:"script"`
-	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds"`
-	EnvVars             map[string]string              `json:"envVars"`
 	CPURequest          string                         `json:"cpuRequest"`
 	MemoryRequest       string                         `json:"memoryRequest"`
+	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds"`
 	DataVolumes         []scheduledJobVolumeMountInput `json:"dataVolumes"`
+	TimeoutSeconds      int                            `json:"timeoutSeconds"`
 }
 
 type scheduledJobResponse struct {
+	CreatedAt           time.Time                      `json:"createdAt"`
+	UpdatedAt           time.Time                      `json:"updatedAt"`
+	EnvVars             map[string]string              `json:"envVars"`
+	NextRunAt           *time.Time                     `json:"nextRunAt,omitempty"`
+	LastRunAt           *time.Time                     `json:"lastRunAt,omitempty"`
 	ID                  string                         `json:"id"`
 	ProjectID           string                         `json:"projectId"`
 	Name                string                         `json:"name"`
@@ -67,8 +72,6 @@ type scheduledJobResponse struct {
 	CronExpr            string                         `json:"cronExpr"`
 	Timezone            string                         `json:"timezone"`
 	ConcurrencyPolicy   string                         `json:"concurrencyPolicy"`
-	TimeoutSeconds      int                            `json:"timeoutSeconds"`
-	Enabled             bool                           `json:"enabled"`
 	ClusterID           string                         `json:"clusterId"`
 	ApplicationID       string                         `json:"applicationId"`
 	DeploymentTargetID  string                         `json:"deploymentTargetId"`
@@ -80,20 +83,17 @@ type scheduledJobResponse struct {
 	HookConfigID        string                         `json:"hookConfigId"`
 	Shell               string                         `json:"shell"`
 	Script              string                         `json:"script"`
-	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds"`
-	EnvVars             map[string]string              `json:"envVars"`
 	CPURequest          string                         `json:"cpuRequest"`
 	MemoryRequest       string                         `json:"memoryRequest"`
-	DataVolumes         []scheduledJobVolumeMountInput `json:"dataVolumes"`
-	NextRunAt           *time.Time                     `json:"nextRunAt,omitempty"`
-	NextRuns            []time.Time                    `json:"nextRuns,omitempty"`
 	LastRunID           string                         `json:"lastRunId"`
-	LastRunAt           *time.Time                     `json:"lastRunAt,omitempty"`
 	LastStatus          string                         `json:"lastStatus"`
 	CreatedBy           string                         `json:"createdBy"`
 	UpdatedBy           string                         `json:"updatedBy"`
-	CreatedAt           time.Time                      `json:"createdAt"`
-	UpdatedAt           time.Time                      `json:"updatedAt"`
+	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds"`
+	DataVolumes         []scheduledJobVolumeMountInput `json:"dataVolumes"`
+	NextRuns            []time.Time                    `json:"nextRuns,omitempty"`
+	TimeoutSeconds      int                            `json:"timeoutSeconds"`
+	Enabled             bool                           `json:"enabled"`
 }
 
 func scheduledJobToResponse(job model.ScheduledJob, includePreview bool) scheduledJobResponse {

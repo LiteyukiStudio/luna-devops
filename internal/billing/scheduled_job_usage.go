@@ -12,10 +12,10 @@ import (
 )
 
 type ScheduledJobUsageInput struct {
-	Context    context.Context
-	Run        model.ScheduledJobRun
 	FinishedAt time.Time
+	Context    context.Context
 	ActorID    string
+	Run        model.ScheduledJobRun
 }
 
 // SettleScheduledJobRun bills a script_job run by exact elapsed seconds using

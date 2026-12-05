@@ -25,35 +25,35 @@ type lockedScheduledJobMutation struct {
 }
 
 type scheduledJobListAIInput struct {
-	Project  string  `json:"project" desc:"项目 ID 或 identifier"`
 	Job      *string `json:"job,omitempty" desc:"可选，定时任务 ID（sjob_xxx）或同项目唯一名称；传入时返回完整详情与未来 3 次触发时间"`
 	JobType  *string `json:"jobType,omitempty" enum:"script_job|container_exec" desc:"可选，按任务类型过滤"`
 	Enabled  *bool   `json:"enabled,omitempty" desc:"可选，按启用状态过滤"`
 	Page     *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数（上限 50）"`
+	Project  string  `json:"project" desc:"项目 ID 或 identifier"`
 }
 
 type scheduledJobListRunsAIInput struct {
-	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
-	Job          string  `json:"job" desc:"定时任务 ID 或名称"`
 	RunID        *string `json:"runId,omitempty" desc:"可选，精确查看单条执行记录与日志"`
 	Status       *string `json:"status,omitempty" enum:"queued|running|succeeded|failed|timed_out|skipped" desc:"可选，按状态过滤"`
 	LogTailBytes *int    `json:"logTailBytes,omitempty" min:"1" max:"32768" default:"8192" desc:"单条详情模式下返回的日志尾部字节上限"`
 	Page         *int    `json:"page,omitempty" min:"1" default:"1" desc:"页码"`
 	PageSize     *int    `json:"pageSize,omitempty" min:"1" max:"50" default:"20" desc:"每页条数"`
+	Project      string  `json:"project" desc:"项目 ID 或 identifier"`
+	Job          string  `json:"job" desc:"定时任务 ID 或名称"`
 }
 
 type scheduledJobSaveAIInput struct {
-	Project             string                         `json:"project" desc:"项目 ID 或 identifier"`
 	Job                 *string                        `json:"job,omitempty" desc:"修改时传入已有定时任务 ID 或名称；留空则创建新定时任务"`
+	Enabled             *bool                          `json:"enabled,omitempty" desc:"是否启用，创建时默认 true"`
+	EnvVars             map[string]string              `json:"envVars,omitempty" desc:"可选额外明文环境变量"`
+	Project             string                         `json:"project" desc:"项目 ID 或 identifier"`
 	Name                string                         `json:"name" desc:"定时任务名称"`
 	Description         string                         `json:"description,omitempty" desc:"可选描述"`
 	JobType             string                         `json:"jobType" enum:"script_job|container_exec" desc:"执行类型：script_job（独立脚本 Job）或 container_exec（容器内执行命令）"`
 	CronExpr            string                         `json:"cronExpr" desc:"标准 5 段 Cron 表达式，例如 0 3 * * *"`
 	Timezone            string                         `json:"timezone,omitempty" default:"UTC" desc:"IANA 时区，例如 Asia/Shanghai"`
 	ConcurrencyPolicy   string                         `json:"concurrencyPolicy,omitempty" enum:"forbid|allow" default:"forbid" desc:"并发策略"`
-	TimeoutSeconds      int                            `json:"timeoutSeconds,omitempty" min:"10" max:"3600" default:"300" desc:"超时秒数"`
-	Enabled             *bool                          `json:"enabled,omitempty" desc:"是否启用，创建时默认 true"`
 	ClusterID           string                         `json:"clusterId,omitempty" desc:"可选目标集群 ID"`
 	DeploymentTargetID  string                         `json:"deploymentTargetId,omitempty" desc:"关联部署配置 ID（container_exec 必填；script_job 可选）"`
 	ContainerName       string                         `json:"containerName,omitempty" desc:"container_exec 可选指定容器名"`
@@ -64,11 +64,11 @@ type scheduledJobSaveAIInput struct {
 	HookConfigID        string                         `json:"hookConfigId,omitempty" desc:"scriptSource=hook 时引用的项目 Hook ID"`
 	Shell               string                         `json:"shell,omitempty" enum:"sh|bash" default:"sh" desc:"script_job Shell 类型"`
 	Script              string                         `json:"script,omitempty" desc:"scriptSource=inline 时的脚本正文"`
-	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds,omitempty" desc:"可选引用的项目共享运行配置 ID 列表"`
-	EnvVars             map[string]string              `json:"envVars,omitempty" desc:"可选额外明文环境变量"`
 	CPURequest          string                         `json:"cpuRequest,omitempty" desc:"可选 CPU 配额，例如 500m"`
 	MemoryRequest       string                         `json:"memoryRequest,omitempty" desc:"可选内存配额，例如 512Mi"`
+	RuntimeConfigSetIDs []string                       `json:"runtimeConfigSetIds,omitempty" desc:"可选引用的项目共享运行配置 ID 列表"`
 	DataVolumes         []scheduledJobVolumeMountInput `json:"dataVolumes,omitempty" desc:"可选挂载的项目数据卷列表"`
+	TimeoutSeconds      int                            `json:"timeoutSeconds,omitempty" min:"10" max:"3600" default:"300" desc:"超时秒数"`
 }
 
 type scheduledJobToggleAIInput struct {

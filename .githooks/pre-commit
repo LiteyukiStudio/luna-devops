@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 cd "$ROOT_DIR"
 
+readonly BETTERALIGN_VERSION="v0.14.4"
+
 RUN_ALL=false
 if [[ "${1:-}" == "--all" ]]; then
   RUN_ALL=true
@@ -20,7 +22,7 @@ if [[ "$RUN_ALL" == "false" ]]; then
   fi
 fi
 
-# 1. Go formatting check (mirrors scripts/ci/check-go.sh)
+# 1. Go formatting, vet, and betteralign checks (mirrors scripts/ci/check-go.sh)
 go_files=()
 if [[ "$RUN_ALL" == "true" ]]; then
   while IFS= read -r file; do
@@ -42,6 +44,30 @@ if [[ ${#go_files[@]} -gt 0 ]]; then
     echo "[pre-commit] Fix with: gofmt -w $(echo "$unformatted" | tr '\n' ' ')" >&2
     exit 1
   fi
+
+  go_pkgs=()
+  if [[ "$RUN_ALL" == "true" ]]; then
+    go_pkgs=("./...")
+  else
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] && go_pkgs+=("$pkg")
+    done < <(
+      for file in "${go_files[@]}"; do
+        dir="$(dirname "$file")"
+        if [[ "$dir" == "." ]]; then
+          echo "."
+        else
+          echo "./$dir"
+        fi
+      done | sort -u
+    )
+  fi
+
+  echo "[pre-commit] Running go vet on ${#go_pkgs[@]} package target(s)..."
+  go vet "${go_pkgs[@]}"
+
+  echo "[pre-commit] Running betteralign@${BETTERALIGN_VERSION} on ${#go_pkgs[@]} package target(s)..."
+  go run "github.com/dkorunic/betteralign/cmd/betteralign@${BETTERALIGN_VERSION}" "${go_pkgs[@]}"
 fi
 
 # 2. Migration version consistency & embedded migration check
