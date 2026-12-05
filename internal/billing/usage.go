@@ -13,10 +13,10 @@ import (
 )
 
 const (
-	ReasonBuildUsage     = "build.usage"
-	ReasonRuntimeUsage   = "runtime.usage"
-	ReasonStorageUsage   = "storage.usage"
-	ReasonTransferUsage  = "storage.transfer_usage"
+	ReasonBuildUsage            = "build.usage"
+	ReasonRuntimeUsage          = "runtime.usage"
+	ReasonStorageUsage          = "storage.usage"
+	ReasonTransferUsage         = "storage.transfer_usage"
 	ReasonGatewayUsage          = "gateway.usage"
 	ReasonScheduledJobUsage     = "scheduled_job.usage"
 	ResourceTypeBuildRun        = "build_run"
@@ -25,8 +25,8 @@ const (
 	ResourceTypeTransfer        = "volume_transfer"
 	ResourceTypeGateway         = "gateway_route"
 	ResourceTypeScheduledJobRun = "scheduled_job_run"
-	defaultCPURequest    = "500m"
-	defaultMemoryRequest = "512Mi"
+	defaultCPURequest           = "500m"
+	defaultMemoryRequest        = "512Mi"
 )
 
 type BuildUsageInput struct {

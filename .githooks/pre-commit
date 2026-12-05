@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+RUN_ALL=false
+if [[ "${1:-}" == "--all" ]]; then
+  RUN_ALL=true
+fi
+
+staged_files=()
+if [[ "$RUN_ALL" == "false" ]]; then
+  while IFS= read -r file; do
+    [[ -n "$file" ]] && staged_files+=("$file")
+  done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+  if [[ ${#staged_files[@]} -eq 0 ]]; then
+    exit 0
+  fi
+fi
+
+# 1. Go formatting check (mirrors scripts/ci/check-go.sh)
+go_files=()
+if [[ "$RUN_ALL" == "true" ]]; then
+  while IFS= read -r file; do
+    [[ -n "$file" ]] && go_files+=("$file")
+  done < <(find . -path './.git' -prune -o -path './web' -prune -o -path './docs' -prune -o -path './luna-agent' -prune -o -name '*.go' -type f -print)
+else
+  for file in "${staged_files[@]}"; do
+    if [[ "$file" == *.go && -f "$file" ]]; then
+      go_files+=("$file")
+    fi
+  done
+fi
+
+if [[ ${#go_files[@]} -gt 0 ]]; then
+  unformatted="$(gofmt -l "${go_files[@]}")"
+  if [[ -n "$unformatted" ]]; then
+    echo "[pre-commit] gofmt check failed for:" >&2
+    echo "$unformatted" >&2
+    echo "[pre-commit] Fix with: gofmt -w $(echo "$unformatted" | tr '\n' ' ')" >&2
+    exit 1
+  fi
+fi
+
+# 2. Migration version consistency & embedded migration check
+check_migrations="$RUN_ALL"
+if [[ "$check_migrations" == "false" ]]; then
+  for file in "${staged_files[@]}"; do
+    if [[ "$file" == migrations/* || "$file" == "internal/database/fresh_database_migration_test.go" ]]; then
+      check_migrations=true
+      break
+    fi
+  done
+fi
+
+if [[ "$check_migrations" == "true" ]]; then
+  max_ver=0
+  for path in migrations/[0-9]*_*.up.sql; do
+    [[ -e "$path" ]] || continue
+    base="$(basename "$path")"
+    prefix="${base%%_*}"
+    ver=$((10#$prefix))
+    if (( ver > max_ver )); then
+      max_ver=$ver
+    fi
+  done
+
+  test_file="internal/database/fresh_database_migration_test.go"
+  declared_ver="$(awk '/latestMigrationVersion[[:space:]]*=/ {print $3; exit}' "$test_file")"
+  if [[ -z "$declared_ver" || "$declared_ver" != "$max_ver" ]]; then
+    echo "[pre-commit] Migration version mismatch: migrations/ max is ${max_ver}, but latestMigrationVersion in ${test_file} is ${declared_ver:-<empty>}." >&2
+    echo "[pre-commit] Please update latestMigrationVersion in ${test_file} to ${max_ver}." >&2
+    exit 1
+  fi
+
+  echo "[pre-commit] Checking embedded migration list..."
+  go test ./internal/database -run '^TestEmbeddedMigrationsContainExpectedFiles$'
+fi
+
+# 3. AI tool catalog consistency (Go registry <-> luna-agent catalog retrieval)
+check_ai_catalog="$RUN_ALL"
+if [[ "$check_ai_catalog" == "false" ]]; then
+  for file in "${staged_files[@]}"; do
+    if [[ "$file" == internal/api/* || "$file" == internal/aitool/* || "$file" == luna-agent/* ]]; then
+      check_ai_catalog=true
+      break
+    fi
+  done
+fi
+
+if [[ "$check_ai_catalog" == "true" ]]; then
+  echo "[pre-commit] Checking Go AI tool catalog invariants..."
+  go test ./internal/api -run '^TestDefaultAIToolCatalogCompletenessAndSecurityInvariants$'
+
+  echo "[pre-commit] Checking luna-agent platform catalog retrieval..."
+  pnpm --dir luna-agent exec vitest run tests/platform-catalog-retrieval.test.ts
+fi

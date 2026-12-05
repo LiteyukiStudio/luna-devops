@@ -18,10 +18,10 @@ const adminCatalog = ToolCatalog.load(JSON.parse(readFileSync(
 )))
 const tenantCatalog = adminCatalog.withoutAdminOperations()
 
-describe("real 166-tool AI Domain Facade Catalog retrieval", () => {
-  it("enforces exact 166 admin / 133 tenant dual-snapshot role isolation", () => {
-    expect(adminCatalog.all()).toHaveLength(166)
-    expect(tenantCatalog.all()).toHaveLength(133)
+describe("real 172-tool AI Domain Facade Catalog retrieval", () => {
+  it("enforces exact 172 admin / 139 tenant dual-snapshot role isolation", () => {
+    expect(adminCatalog.all()).toHaveLength(172)
+    expect(tenantCatalog.all()).toHaveLength(139)
     expect(tenantCatalog.all().some(op => op.adminOnly === true || op.operationId.startsWith("admin_"))).toBe(false)
     expect(adminCatalog.all().filter(op => op.adminOnly === true)).toHaveLength(33)
     expect(tenantCatalog.digest).not.toBe(adminCatalog.digest)

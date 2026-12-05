@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 148
+	latestMigrationVersion   = 150
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {

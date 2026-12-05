@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	scheduledJobMaxCPUMilli  int64 = 8000
-	scheduledJobMaxMemBytes  int64 = 16 * 1024 * 1024 * 1024
+	scheduledJobMaxCPUMilli int64 = 8000
+	scheduledJobMaxMemBytes int64 = 16 * 1024 * 1024 * 1024
 )
 
 type scheduledJobVolumeMountInput struct {
