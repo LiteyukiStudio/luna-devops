@@ -75,6 +75,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000146_add_announcements",
 		"000147_add_external_cert_bridge",
 		"000148_add_user_passkeys",
+		"000149_add_scheduled_jobs",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {
@@ -1232,6 +1233,9 @@ func assertStableModelMigrationCoverage(t *testing.T, db *gorm.DB) {
 		&model.ProjectHookConfig{},
 		&model.HookRun{},
 		&model.HookRunLog{},
+		&model.ScheduledJob{},
+		&model.ScheduledJobRun{},
+		&model.ScheduledJobRunLog{},
 		&model.AccessToken{},
 		&model.AuditLog{},
 		&model.SecretValue{},

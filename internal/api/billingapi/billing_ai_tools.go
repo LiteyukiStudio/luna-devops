@@ -1189,6 +1189,7 @@ func queryDeploymentSpend(
 		Joins("JOIN projects ON projects.id = usage.project_id").
 		Joins("LEFT JOIN build_runs ON build_runs.id = usage.resource_id AND usage.resource_type = ?", billing.ResourceTypeBuildRun).
 		Joins("LEFT JOIN gateway_routes ON gateway_routes.id = split_part(usage.resource_id, ':', 1) AND usage.resource_type = ?", billing.ResourceTypeGateway).
+		Joins("LEFT JOIN scheduled_job_runs ON scheduled_job_runs.id = usage.resource_id AND usage.resource_type = ?", billing.ResourceTypeScheduledJobRun).
 		Where("usage.status = ?", "settled")
 	if len(userIDs) > 0 {
 		grouped = grouped.Where("usage.billed_user_id in ?", userIDs)
@@ -1228,6 +1229,7 @@ func queryDeploymentSpend(
 		Joins("LEFT JOIN applications ON applications.id = usage.application_id").
 		Joins("LEFT JOIN build_runs ON build_runs.id = usage.resource_id AND usage.resource_type = ?", billing.ResourceTypeBuildRun).
 		Joins("LEFT JOIN gateway_routes ON gateway_routes.id = split_part(usage.resource_id, ':', 1) AND usage.resource_type = ?", billing.ResourceTypeGateway).
+		Joins("LEFT JOIN scheduled_job_runs ON scheduled_job_runs.id = usage.resource_id AND usage.resource_type = ?", billing.ResourceTypeScheduledJobRun).
 		Joins("LEFT JOIN deployment_targets ON deployment_targets.id = "+deploymentTargetIDSQL).
 		Where("usage.status = ?", "settled")
 	if len(userIDs) > 0 {

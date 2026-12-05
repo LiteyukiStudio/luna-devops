@@ -9293,6 +9293,365 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/scheduled-jobs:
+    get:
+      operationId: listScheduledJobs
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:read"]
+      tags:
+        - Projects
+      summary: List Project Scheduled Jobs
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: enabled
+          in: query
+          schema:
+            type: boolean
+        - name: jobType
+          in: query
+          schema:
+            type: string
+            enum: [script_job, container_exec]
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        "200":
+          description: Successful business response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createScheduledJob
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:write"]
+      tags:
+        - Projects
+      summary: Create Project Scheduled Job
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessObject"
+      responses:
+        "201":
+          description: Created scheduled job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/projects/{projectId}/scheduled-jobs/preview-cron:
+    post:
+      operationId: previewScheduledJobCron
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:read"]
+      tags:
+        - Projects
+      summary: Preview Next Runs for Cron Expression
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessObject"
+      responses:
+        "200":
+          description: Cron preview timestamps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/projects/{projectId}/scheduled-jobs/{jobId}:
+    get:
+      operationId: getScheduledJob
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:read"]
+      tags:
+        - Projects
+      summary: Get Project Scheduled Job
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Scheduled job detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateScheduledJob
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:write"]
+      tags:
+        - Projects
+      summary: Update Project Scheduled Job
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessObject"
+      responses:
+        "200":
+          description: Updated scheduled job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteScheduledJob
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:write"]
+      tags:
+        - Projects
+      summary: Delete Project Scheduled Job
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted scheduled job.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/scheduled-jobs/{jobId}/enabled:
+    patch:
+      operationId: toggleScheduledJobEnabled
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:write"]
+      tags:
+        - Projects
+      summary: Toggle Project Scheduled Job Enabled State
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessObject"
+      responses:
+        "200":
+          description: Updated scheduled job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/scheduled-jobs/{jobId}/trigger:
+    post:
+      operationId: triggerScheduledJob
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:trigger"]
+      tags:
+        - Projects
+      summary: Trigger Project Scheduled Job Immediately
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Queued scheduled job run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/scheduled-jobs/{jobId}/runs:
+    get:
+      operationId: listScheduledJobRuns
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:read"]
+      tags:
+        - Projects
+      summary: List Scheduled Job Runs
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [createdAt, startedAt, status]
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        "200":
+          description: Paginated scheduled job runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/projects/{projectId}/scheduled-jobs/{jobId}/runs/{runId}/logs:
+    get:
+      operationId: getScheduledJobRunLog
+      x-luna-cli:
+        requiredScopes: ["scheduled_job:read"]
+      tags:
+        - Projects
+      summary: Get Scheduled Job Run Log
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run log content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/projects/{projectId}/app-templates/{templateId}/install:
     post:
       operationId: installAppTemplate

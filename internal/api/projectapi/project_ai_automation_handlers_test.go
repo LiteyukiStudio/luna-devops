@@ -35,6 +35,16 @@ func (h *aiAutomationTestHost) AuditWithContext(string, string, string, bool, st
 	h.audits++
 }
 
+func (h *aiAutomationTestHost) EnqueueScheduledJobRun(_ context.Context, _, _, _, _ string) bool {
+	return true
+}
+func (h *aiAutomationTestHost) RuntimeClusterForProjectUse(_ *gin.Context, _ model.User, _, clusterID string) (model.RuntimeCluster, bool) {
+	return model.RuntimeCluster{ID: clusterID}, true
+}
+func (h *aiAutomationTestHost) EnsureBillingAllowsDeployChange(_ *gin.Context, _ string) bool {
+	return true
+}
+
 func TestProjectAIAutomationConfigWalletConsentAndSessionGuardsPostgres(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := testdb.OpenDatabase(t, testdb.Options{

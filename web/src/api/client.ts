@@ -13,6 +13,7 @@ import { oauthApi } from './domains/oauth'
 import { projectsApi } from './domains/projects'
 import { registriesApi } from './domains/registries'
 import { runtimeApi } from './domains/runtime'
+import { scheduledJobsApi } from './domains/scheduled-jobs'
 import { searchApi } from './domains/search'
 import { topologyApi } from './domains/topology'
 import { volumesApi } from './domains/volumes'
@@ -32,6 +33,7 @@ type ApiClient = typeof aiApi
   & typeof projectsApi
   & typeof registriesApi
   & typeof runtimeApi
+  & typeof scheduledJobsApi
   & typeof searchApi
   & typeof topologyApi
   & typeof volumesApi
@@ -52,6 +54,7 @@ export const api = {
   ...projectsApi,
   ...registriesApi,
   ...runtimeApi,
+  ...scheduledJobsApi,
   ...searchApi,
   ...topologyApi,
   ...volumesApi,

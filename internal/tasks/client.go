@@ -358,6 +358,10 @@ func PolicyForType(taskType string) EnqueuePolicy {
 		return EnqueuePolicy{Queue: QueueDeploy, MaxRetry: 3, Timeout: 15 * time.Minute, Retention: 24 * time.Hour, Unique: 2 * time.Hour}
 	case TypeNotificationDeliver:
 		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 5, Timeout: 2 * time.Minute, Retention: 24 * time.Hour, Unique: 30 * time.Second}
+	case TypeScheduledJobScan:
+		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 0, Timeout: time.Minute, Retention: 15 * time.Minute, Unique: 25 * time.Second}
+	case TypeScheduledJobRun:
+		return EnqueuePolicy{Queue: QueueDeploy, MaxRetry: 0, Timeout: 65 * time.Minute, Retention: 24 * time.Hour, Unique: 10 * time.Minute}
 	case TypeAnnouncementDeliver:
 		return EnqueuePolicy{Queue: QueueLight, MaxRetry: 3, Timeout: 5 * time.Minute, Retention: 24 * time.Hour, Unique: 30 * time.Second}
 	case TypeNotificationEmailDigest:

@@ -79,6 +79,7 @@ func billingDeploymentTargetIDSQL() string {
 		WHEN usage.resource_type = 'build_run' THEN COALESCE(build_runs.deployment_target_id, '')
 		WHEN usage.resource_type = 'runtime_target' THEN split_part(usage.resource_id, ':', 1)
 		WHEN usage.resource_type = 'gateway_route' THEN COALESCE(gateway_routes.deployment_target_id, '')
+		WHEN usage.resource_type = 'scheduled_job_run' THEN COALESCE(scheduled_job_runs.deployment_target_id, '')
 		ELSE ''
 	END`
 }

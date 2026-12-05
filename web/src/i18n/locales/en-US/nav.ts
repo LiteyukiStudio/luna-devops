@@ -20,6 +20,7 @@ const nav = {
     hooks: 'Hooks',
     sharedConfig: 'Shared config',
     volumes: 'Volumes',
+    schedules: 'Scheduled jobs',
     members: 'Members',
     notifications: 'Notifications',
     aiDiagnosis: 'AI diagnosis',

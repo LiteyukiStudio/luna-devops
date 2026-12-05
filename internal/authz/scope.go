@@ -67,6 +67,10 @@ var scopeCatalog = []scopeDefinition{
 	oauthOnlyScopeDef(ActionVolumeExport, "volume", true),
 	oauthOnlyScopeDef(ActionVolumeDelete, "volume", true),
 
+	scopeDef(ActionScheduledJobRead, "scheduled_job", true, true, true),
+	scopeDef(ActionScheduledJobWrite, "scheduled_job", false, false, true),
+	scopeDef(ActionScheduledJobTrigger, "scheduled_job", true, true, true),
+
 	scopeDef(ActionBillingRead, "billing", true, true, true),
 	scopeDef(ActionBillingAdjust, "billing", false, false, true),
 	scopeDef(ActionEventRead, "event", true, true, true),

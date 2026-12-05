@@ -19,8 +19,8 @@ func TestDefaultAIToolCatalogCompletenessAndSecurityInvariants(t *testing.T) {
 	}
 
 	catalog := reg.Catalog()
-	if len(catalog) != 166 {
-		t.Fatalf("DefaultAIToolCatalog count = %d, want exact 166", len(catalog))
+	if len(catalog) != 172 {
+		t.Fatalf("DefaultAIToolCatalog count = %d, want exact 172", len(catalog))
 	}
 
 	var (
@@ -108,11 +108,11 @@ func TestDefaultAIToolCatalogCompletenessAndSecurityInvariants(t *testing.T) {
 		}
 	}
 
-	if tenantCount != 133 || adminCount != 33 {
-		t.Fatalf("visibility split = (%d tenant, %d adminOnly), want (133, 33)", tenantCount, adminCount)
+	if tenantCount != 139 || adminCount != 33 {
+		t.Fatalf("visibility split = (%d tenant, %d adminOnly), want (139, 33)", tenantCount, adminCount)
 	}
-	if tenantL0 != 48 || tenantL1 != 10 || tenantL2 != 75 {
-		t.Fatalf("tenant tier split = (L0=%d, L1=%d, L2=%d), want (48, 10, 75)", tenantL0, tenantL1, tenantL2)
+	if tenantL0 != 50 || tenantL1 != 12 || tenantL2 != 77 {
+		t.Fatalf("tenant tier split = (L0=%d, L1=%d, L2=%d), want (50, 12, 77)", tenantL0, tenantL1, tenantL2)
 	}
 	if adminOnlyL0 != 11 || adminOnlyL1 != 0 || adminL2 != 22 {
 		t.Fatalf("adminOnly tier split = (L0=%d, L1=%d, L2=%d), want (11, 0, 22)", adminOnlyL0, adminOnlyL1, adminL2)
@@ -121,7 +121,7 @@ func TestDefaultAIToolCatalogCompletenessAndSecurityInvariants(t *testing.T) {
 	wantDomains := map[string]int{
 		aitool.DomainDelivery:  26,
 		aitool.DomainBuild:     29,
-		aitool.DomainRuntime:   25,
+		aitool.DomainRuntime:   31,
 		aitool.DomainNetwork:   11,
 		aitool.DomainWorkspace: 17,
 		aitool.DomainOps:       25,

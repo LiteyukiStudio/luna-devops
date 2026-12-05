@@ -20,6 +20,7 @@ const nav = {
     hooks: '훅',
     sharedConfig: '공유 설정',
     volumes: '데이터 볼륨',
+    schedules: '예약 작업',
     members: '멤버',
     notifications: '알림',
     aiDiagnosis: 'AI 진단',

@@ -12,6 +12,7 @@ import (
 	projectservice "github.com/LiteyukiStudio/devops/internal/project"
 	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/LiteyukiStudio/devops/internal/security"
+	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -167,6 +168,19 @@ func (host domainHost) EnqueueNetworkPolicyProbe(ctx context.Context, clusterID 
 
 func (host domainHost) EnqueueNetworkPolicyReconcile(ctx context.Context, clusterID string) bool {
 	return host.handlers.enqueueNetworkPolicyReconcile(ctx, clusterID)
+}
+
+func (host domainHost) EnqueueScheduledJobRun(ctx context.Context, runID, scheduledJobID, projectID, actorID string) bool {
+	if host.handlers == nil || host.handlers.taskClient == nil {
+		return false
+	}
+	_, err := host.handlers.taskClient.EnqueueScheduledJobRun(ctx, tasks.ScheduledJobRunPayload{
+		RunID:          runID,
+		ScheduledJobID: scheduledJobID,
+		ProjectID:      projectID,
+		ActorID:        actorID,
+	})
+	return err == nil
 }
 
 func (host domainHost) ResolveListVisibility(ctx *gin.Context, user model.User) (projectservice.ListVisibility, bool) {

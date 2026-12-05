@@ -30,6 +30,9 @@ type Host interface {
 	AIConversationProjectID(ctx *gin.Context) string
 	EnqueueResourceCleanup(ctx context.Context, resourceType, resourceID, projectID, actorID string) bool
 	EnqueueNetworkPolicyProjectReconcile(ctx context.Context, projectID string) bool
+	EnqueueScheduledJobRun(ctx context.Context, runID, scheduledJobID, projectID, actorID string) bool
+	RuntimeClusterForProjectUse(ctx *gin.Context, user model.User, projectID, clusterID string) (model.RuntimeCluster, bool)
+	EnsureBillingAllowsDeployChange(ctx *gin.Context, projectID string) bool
 	ProjectIDsForUser(ctx context.Context, userID string) []string
 	ProjectHasAnotherOwner(ctx context.Context, projectID, memberID string) bool
 	RequestUsesBearerToken(ctx *gin.Context) bool

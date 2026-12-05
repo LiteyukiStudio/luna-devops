@@ -63,6 +63,10 @@ var projectPolicies = map[Action]ProjectPolicy{
 	ActionVolumeImport: policy(ProjectRoleOwner, ProjectRoleAdmin, ProjectRoleDeveloper),
 	ActionVolumeExport: policy(ProjectRoleOwner, ProjectRoleAdmin),
 	ActionVolumeDelete: policy(ProjectRoleOwner, ProjectRoleAdmin),
+
+	ActionScheduledJobRead:    policy(ProjectRoleOwner, ProjectRoleAdmin, ProjectRoleDeveloper, ProjectRoleViewer),
+	ActionScheduledJobWrite:   policy(ProjectRoleOwner, ProjectRoleAdmin, ProjectRoleDeveloper),
+	ActionScheduledJobTrigger: policy(ProjectRoleOwner, ProjectRoleAdmin, ProjectRoleDeveloper),
 }
 
 func policy(roles ...string) ProjectPolicy {

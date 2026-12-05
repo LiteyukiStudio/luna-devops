@@ -45,7 +45,12 @@ func periodicTaskSpecs() ([]periodicTaskSpec, error) {
 	if err != nil {
 		return nil, err
 	}
+	scheduledJobScanTask, err := tasks.NewScheduledJobScanTask(tasks.ScheduledJobScanPayload{})
+	if err != nil {
+		return nil, err
+	}
 	return []periodicTaskSpec{
+		periodicTaskSpecWithPolicy("@every 30s", scheduledJobScanTask),
 		periodicTaskSpecWithPolicy("@every 5m", networkPolicyReconcileTask),
 		periodicTaskSpecWithPolicy("@every 6h", networkPolicyProbeTask),
 		{Cron: "@every 5m", Task: gitRefreshTask, Queue: tasks.QueueLight, Timeout: 10 * time.Minute},

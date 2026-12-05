@@ -110,7 +110,10 @@ type HookJobSpec struct {
 	ReleaseID          string
 	HookRunID          string
 	Phase              string
+	ScheduledJobID     string
+	ScheduledJobRunID  string
 	Image              string
+	ImagePullSecrets   []string
 	GitBranch          string
 	GitTag             string
 	GitRefName         string
@@ -122,12 +125,20 @@ type HookJobSpec struct {
 	Script             string
 	ConfigMapName      string
 	SecretName         string
+	EnvVars            map[string]string
+	SecretData         map[string]string
+	CPURequest         string
+	MemoryRequest      string
+	CPULimit           string
+	MemoryLimit        string
+	DataVolumes        []ApplicationDataVolume
 	TimeoutSeconds     int32
 }
 
 type HookJobResult struct {
 	Message   string
 	Logs      string
+	PodName   string
 	ExitCode  int32
 	Succeeded bool
 }

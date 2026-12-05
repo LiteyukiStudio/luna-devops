@@ -223,15 +223,8 @@ func (c *Client) RuntimeExec(ctx context.Context, options RuntimeExecOptions) (R
 		Tty:    false,
 	})
 	exitCode := 0
-	if streamErr != nil {
-		var exited bool
-		exitCode, exited = runtimeExecExitCode(streamErr)
-		if !exited {
-			return RuntimeExecResult{}, fmt.Errorf("stream runtime exec: %w", streamErr)
-		}
-	}
 	stdout, stderr, truncated := output.snapshot()
-	return RuntimeExecResult{
+	result := RuntimeExecResult{
 		Pod:       pod.Name,
 		Container: container,
 		Stdout:    stdout,
@@ -239,7 +232,16 @@ func (c *Client) RuntimeExec(ctx context.Context, options RuntimeExecOptions) (R
 		ExitCode:  exitCode,
 		Truncated: truncated,
 		Duration:  time.Since(startedAt).Milliseconds(),
-	}, nil
+	}
+	if streamErr != nil {
+		var exited bool
+		exitCode, exited = runtimeExecExitCode(streamErr)
+		result.ExitCode = exitCode
+		if !exited {
+			return result, fmt.Errorf("stream runtime exec: %w", streamErr)
+		}
+	}
+	return result, nil
 }
 
 func runtimeExecExitCode(err error) (int, bool) {
@@ -473,6 +475,8 @@ func runtimePodLabelSelector(deploymentTargetID string) string {
 		ManagedByLabel + "=" + ManagedByValue,
 		DeploymentTargetIDLabel + "=" + deploymentTargetID,
 		ScopeLabel + "!=build",
+		"!" + HookRunIDLabel,
+		"!" + ScheduledJobRunIDLabel,
 	}, ",")
 }
 
@@ -480,13 +484,15 @@ func runtimePodLabelSelector(deploymentTargetID string) string {
 // carry the deployment target label too, but they are not part of the Pod
 // template whose requests and limits are compared with this usage.
 func runtimeMetricsPodLabelSelector(deploymentTargetID string) string {
-	return runtimePodLabelSelector(deploymentTargetID) + ",!" + HookRunIDLabel
+	return runtimePodLabelSelector(deploymentTargetID)
 }
 
 func isRuntimePodOf(pod corev1.Pod, deploymentTargetID string) bool {
 	return pod.Labels[ManagedByLabel] == ManagedByValue &&
 		pod.Labels[DeploymentTargetIDLabel] == deploymentTargetID &&
-		pod.Labels[ScopeLabel] != "build"
+		pod.Labels[ScopeLabel] != "build" &&
+		pod.Labels[HookRunIDLabel] == "" &&
+		pod.Labels[ScheduledJobRunIDLabel] == ""
 }
 
 func sortRuntimePods(pods []corev1.Pod, preferredReleaseID string) {

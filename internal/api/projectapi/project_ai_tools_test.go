@@ -35,6 +35,15 @@ func (s *stubProjectAIHost) EnqueueNetworkPolicyProjectReconcile(_ context.Conte
 	s.reconciledProjIDs = append(s.reconciledProjIDs, projectID)
 	return true
 }
+func (s *stubProjectAIHost) EnqueueScheduledJobRun(_ context.Context, _, _, _, _ string) bool {
+	return true
+}
+func (s *stubProjectAIHost) RuntimeClusterForProjectUse(_ *gin.Context, _ model.User, _, clusterID string) (model.RuntimeCluster, bool) {
+	return model.RuntimeCluster{ID: clusterID}, true
+}
+func (s *stubProjectAIHost) EnsureBillingAllowsDeployChange(_ *gin.Context, _ string) bool {
+	return true
+}
 func (s *stubProjectAIHost) ProjectIDsForUser(_ context.Context, userID string) []string {
 	var ids []string
 	_ = s.DB.Model(&model.ProjectMember{}).Where("user_id = ?", userID).Pluck("project_id", &ids).Error
@@ -71,8 +80,8 @@ func TestProjectAIToolsCatalogRegistrationAndSchemas(t *testing.T) {
 	reg := aitool.NewRegistry()
 	New(&stubProjectAIHost{}).RegisterAITools(reg)
 
-	if reg.Len() != 21 {
-		t.Fatalf("expected 21 registered tools in projectapi, got %d", reg.Len())
+	if reg.Len() != 27 {
+		t.Fatalf("expected 27 registered tools in projectapi, got %d", reg.Len())
 	}
 	if err := reg.ValidateCrossReferences(); err != nil {
 		t.Fatalf("ValidateCrossReferences failed: %v", err)
@@ -89,6 +98,12 @@ func TestProjectAIToolsCatalogRegistrationAndSchemas(t *testing.T) {
 		"runtime_list_hook_runs":                  {aitool.DomainRuntime, aitool.ApprovalTierL0, aitool.EffectRead, false},
 		"runtime_save_hook":                       {aitool.DomainRuntime, aitool.ApprovalTierL2, aitool.EffectWrite, false},
 		"runtime_delete_hook":                     {aitool.DomainRuntime, aitool.ApprovalTierL2, aitool.EffectWrite, false},
+		"runtime_list_scheduled_jobs":             {aitool.DomainRuntime, aitool.ApprovalTierL0, aitool.EffectRead, false},
+		"runtime_list_scheduled_job_runs":         {aitool.DomainRuntime, aitool.ApprovalTierL0, aitool.EffectRead, false},
+		"runtime_save_scheduled_job":              {aitool.DomainRuntime, aitool.ApprovalTierL2, aitool.EffectWrite, false},
+		"runtime_toggle_scheduled_job":            {aitool.DomainRuntime, aitool.ApprovalTierL1, aitool.EffectWrite, false},
+		"runtime_trigger_scheduled_job":           {aitool.DomainRuntime, aitool.ApprovalTierL1, aitool.EffectWrite, false},
+		"runtime_delete_scheduled_job":            {aitool.DomainRuntime, aitool.ApprovalTierL2, aitool.EffectWrite, false},
 		"workspace_list_projects":                 {aitool.DomainWorkspace, aitool.ApprovalTierL0, aitool.EffectRead, false},
 		"workspace_get_project":                   {aitool.DomainWorkspace, aitool.ApprovalTierL0, aitool.EffectRead, false},
 		"workspace_list_members":                  {aitool.DomainWorkspace, aitool.ApprovalTierL0, aitool.EffectRead, false},

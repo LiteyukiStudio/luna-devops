@@ -18,6 +18,7 @@ import (
 // (4 runtime lifecycle hook tools + 17 workspace tools).
 func (h *Handler) RegisterAITools(reg *aitool.Registry) {
 	h.registerRuntimeHookAITools(reg)
+	h.registerScheduledJobAITools(reg)
 	h.registerWorkspaceReadAITools(reg)
 	h.registerWorkspaceWriteAITools(reg)
 	h.registerWorkspaceNetworkAITools(reg)

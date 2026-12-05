@@ -160,6 +160,8 @@ func registerTaskHandlers(mux *asynq.ServeMux, runner *Runner) {
 	mux.HandleFunc(tasks.TypeNetworkPolicyReconcile, runner.withTaskContext((*Runner).handleNetworkPolicyReconcile))
 	mux.HandleFunc(tasks.TypeNetworkPolicyProbe, runner.withTaskContext((*Runner).handleNetworkPolicyProbe))
 	mux.HandleFunc(tasks.TypeAIDeliveryDiagnosis, runner.withTaskContext((*Runner).handleAIDeliveryDiagnosis))
+	mux.HandleFunc(tasks.TypeScheduledJobScan, runner.withTaskContext((*Runner).handleScheduledJobScan))
+	mux.HandleFunc(tasks.TypeScheduledJobRun, runner.withTaskContext((*Runner).handleScheduledJobRun))
 }
 
 func (r *Runner) withTaskContext(handler func(*Runner, context.Context, *asynq.Task) error) func(context.Context, *asynq.Task) error {

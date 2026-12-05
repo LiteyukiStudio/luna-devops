@@ -146,6 +146,7 @@ const billingPage = {
   reasons: {
     'build.usage': '빌드 사용량',
     'runtime.usage': '실행',
+    'scheduled_job.usage': '예약 작업',
     'storage.usage': '스토리지',
     'storage.transfer_usage': '데이터 볼륨 전송 사용량',
     'gateway.usage': '접근 트래픽',

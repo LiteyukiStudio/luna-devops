@@ -20,6 +20,7 @@ const nav = {
     hooks: '钩子',
     sharedConfig: '共享配置',
     volumes: '数据卷',
+    schedules: '定时任务',
     members: '成员',
     notifications: '通知',
     aiDiagnosis: 'AI 诊断',

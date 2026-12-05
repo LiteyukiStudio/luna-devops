@@ -20,6 +20,7 @@ const nav = {
     hooks: 'フック',
     sharedConfig: '共有設定',
     volumes: 'データボリューム',
+    schedules: 'スケジュールジョブ',
     members: 'メンバー',
     notifications: '通知',
     aiDiagnosis: 'AI 診断',

@@ -45,6 +45,9 @@ export const ProjectAction = {
   VolumeImport: 'volume:import',
   VolumeExport: 'volume:export',
   VolumeDelete: 'volume:delete',
+  ScheduledJobRead: 'scheduled_job:read',
+  ScheduledJobWrite: 'scheduled_job:write',
+  ScheduledJobTrigger: 'scheduled_job:trigger',
 } as const
 
 export type ProjectActionValue = typeof ProjectAction[keyof typeof ProjectAction]

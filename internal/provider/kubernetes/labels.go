@@ -14,6 +14,8 @@ const (
 	GatewayRouteIDLabel     = "luna.devops/gateway-route-id"
 	HookRunIDLabel          = "luna.devops/hook-run-id"
 	HookPhaseLabel          = "luna.devops/hook-phase"
+	ScheduledJobIDLabel     = "luna.devops/scheduled-job-id"
+	ScheduledJobRunIDLabel  = "luna.devops/scheduled-job-run-id"
 	ScopeLabel              = "luna.devops/scope"
 	SystemComponentLabel    = "luna.devops/system-component"
 	SystemResourceLabel     = "luna.devops/system"

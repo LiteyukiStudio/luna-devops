@@ -110,6 +110,12 @@ const facadeToolMap: Record<string, readonly [action: string, resource: string]>
   runtime_cancel_volume_transfer: ['cancel', 'volumeTransfer'],
   runtime_save_hook: ['save', 'hookConfig'],
   runtime_delete_hook: ['delete', 'hookConfig'],
+  runtime_list_scheduled_jobs: ['list', 'scheduledJobs'],
+  runtime_list_scheduled_job_runs: ['list', 'scheduledJobRuns'],
+  runtime_save_scheduled_job: ['save', 'scheduledJob'],
+  runtime_toggle_scheduled_job: ['update', 'scheduledJob'],
+  runtime_trigger_scheduled_job: ['trigger', 'scheduledJob'],
+  runtime_delete_scheduled_job: ['delete', 'scheduledJob'],
 
   // Batch 3B: network (11)
   network_list_gateway_routes: ['list', 'gatewayRoutes'],

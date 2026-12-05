@@ -1,6 +1,7 @@
 import type { Application, BuildRun, PlatformEvent, Project, ProjectMember, ProjectOverview } from '@/api'
 import type { ApplicationsPageHandle } from '@/pages/applications/ApplicationsPage'
 import type { ProjectMembersPageHandle } from '@/pages/projects/governance/ProjectMembersPage'
+import type { ProjectScheduledJobsPageHandle } from '@/pages/projects/scheduled-jobs/ProjectScheduledJobsPage'
 import type { ProjectVolumesPageHandle } from '@/pages/projects/volumes/ProjectVolumesPage'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, ArrowRight, Globe2, Package, Plus, Rocket, Upload, UserPlus } from 'lucide-react'
@@ -44,6 +45,7 @@ const ProjectNotificationsPanel = lazy(() => import('@/pages/projects/notificati
 const ProjectAIAutomationPanel = lazy(() => import('@/pages/projects/notifications/project-ai-automation-panel').then(module => ({ default: module.ProjectAIAutomationPanel })))
 const ProjectTopologyPanel = lazy(() => import('@/pages/projects/topology/project-topology-panel').then(module => ({ default: module.ProjectTopologyPanel })))
 const ProjectVolumesPage = lazy(() => import('@/pages/projects/volumes/ProjectVolumesPage'))
+const ProjectScheduledJobsPage = lazy(() => import('@/pages/projects/scheduled-jobs/ProjectScheduledJobsPage'))
 
 function useDeferredPanelHandle<T>() {
   const handleRef = useRef<T | null>(null)
@@ -77,6 +79,7 @@ export function ProjectWorkspacePage() {
   const [attachApplicationsPage, runWithApplicationsPage] = useDeferredPanelHandle<ApplicationsPageHandle>()
   const [attachMembersPage, runWithMembersPage] = useDeferredPanelHandle<ProjectMembersPageHandle>()
   const [attachVolumesPage, runWithVolumesPage] = useDeferredPanelHandle<ProjectVolumesPageHandle>()
+  const [attachScheduledJobsPage, runWithScheduledJobsPage] = useDeferredPanelHandle<ProjectScheduledJobsPageHandle>()
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.getProject(projectId), enabled: Boolean(projectId) })
   const isOverview = activeTab === 'overview'
   const applications = useQuery({ queryKey: ['applications', projectId], queryFn: () => api.listApplications(projectId), enabled: Boolean(projectId && (isOverview || activeTab === 'topology')) })
@@ -131,6 +134,18 @@ export function ProjectWorkspacePage() {
         return (
           <Suspense fallback={<ToolViewportSkeleton />}>
             <ProjectVolumesPage key={projectId} ref={attachVolumesPage} capabilities={volumeCapabilities} projectId={projectId} />
+          </Suspense>
+        )
+      case 'schedules':
+        return (
+          <Suspense fallback={<ToolViewportSkeleton />}>
+            <ProjectScheduledJobsPage
+              key={projectId}
+              ref={attachScheduledJobsPage}
+              canTrigger={isPlatformAdmin(user?.role) || projectActionAllowed(currentUserActions, ProjectAction.ScheduledJobTrigger)}
+              canWrite={isPlatformAdmin(user?.role) || projectActionAllowed(currentUserActions, ProjectAction.ScheduledJobWrite)}
+              projectId={projectId}
+            />
           </Suspense>
         )
       case 'topology':
@@ -235,6 +250,17 @@ export function ProjectWorkspacePage() {
         <Button type="button" onClick={() => runWithMembersPage(handle => handle.openAddMemberDialog())}>
           <UserPlus size={16} />
           {t('projectMembers.addTitle')}
+        </Button>
+      )
+    }
+
+    if (activeTab === 'schedules') {
+      if (!isPlatformAdmin(user?.role) && !projectActionAllowed(currentUserActions, ProjectAction.ScheduledJobWrite))
+        return null
+      return (
+        <Button type="button" onClick={() => runWithScheduledJobsPage(handle => handle.openCreateDialog())}>
+          <Plus size={16} />
+          {t('scheduledJobs.createAction')}
         </Button>
       )
     }

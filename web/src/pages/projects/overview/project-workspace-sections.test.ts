@@ -11,7 +11,9 @@ import {
 
 describe('project workspace sections', () => {
   it('starts with the overview as the default landing section, followed by applications, and includes AI diagnosis and billing in the sidebar', () => {
-    expect(projectWorkspaceSections.map(section => section.value)).toEqual(['overview', 'apps', 'shared-config', 'volumes', 'members', 'topology', 'notifications', 'ai-diagnosis', 'billing'])
+    expect(projectWorkspaceSections.map(section => section.value)).toEqual(['overview', 'apps', 'shared-config', 'volumes', 'schedules', 'members', 'topology', 'notifications', 'ai-diagnosis', 'billing'])
+    expect(normalizeProjectWorkspaceSection('schedules')).toBe('schedules')
+    expect(projectWorkspaceSectionPath('prj_1', 'schedules')).toBe('/projects/prj_1?tab=schedules')
     expect(normalizeProjectWorkspaceSection(null)).toBe('overview')
     expect(normalizeProjectWorkspaceSection('unknown')).toBe('overview')
     expect(normalizeProjectWorkspaceSection('notifications')).toBe('notifications')

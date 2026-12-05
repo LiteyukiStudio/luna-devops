@@ -134,6 +134,8 @@ function resolveProjectSectionLabel(
       return t('aiAssistant.contextSummary.projectSections.sharedConfig')
     case 'volumes':
       return t('aiAssistant.contextSummary.projectSections.volumes')
+    case 'schedules':
+      return t('nav.projectSections.schedules')
     case 'members':
       return t('aiAssistant.contextSummary.projectSections.members')
     case 'topology':

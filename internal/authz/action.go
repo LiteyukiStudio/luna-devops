@@ -85,6 +85,10 @@ const (
 	ActionVolumeExport Action = "volume:export"
 	ActionVolumeDelete Action = "volume:delete"
 
+	ActionScheduledJobRead    Action = "scheduled_job:read"
+	ActionScheduledJobWrite   Action = "scheduled_job:write"
+	ActionScheduledJobTrigger Action = "scheduled_job:trigger"
+
 	ActionTokenManage Action = "token:manage"
 )
 

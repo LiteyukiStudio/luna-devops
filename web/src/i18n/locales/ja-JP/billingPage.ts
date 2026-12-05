@@ -146,6 +146,7 @@ const billingPage = {
   reasons: {
     'build.usage': 'ビルド使用量',
     'runtime.usage': '実行',
+    'scheduled_job.usage': 'スケジュールジョブ',
     'storage.usage': 'ストレージ',
     'storage.transfer_usage': 'データボリューム転送使用量',
     'gateway.usage': 'アクセス流量',

@@ -263,3 +263,7 @@ func (f *fakeBuildTaskEnqueuer) EnqueueNetworkPolicyProbe(_ context.Context, pay
 	f.networkPolicyProbePayloads = append(f.networkPolicyProbePayloads, payload)
 	return &asynq.TaskInfo{}, nil
 }
+
+func (f *fakeBuildTaskEnqueuer) EnqueueScheduledJobRun(_ context.Context, _ tasks.ScheduledJobRunPayload) (*asynq.TaskInfo, error) {
+	return &asynq.TaskInfo{}, nil
+}

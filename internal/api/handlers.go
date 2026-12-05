@@ -80,6 +80,7 @@ type taskEnqueuer interface {
 	EnqueueNotificationDeliver(ctx context.Context, payload tasks.NotificationDeliverPayload) (*asynq.TaskInfo, error)
 	EnqueueNetworkPolicyReconcile(ctx context.Context, payload tasks.NetworkPolicyReconcilePayload) (*asynq.TaskInfo, error)
 	EnqueueNetworkPolicyProbe(ctx context.Context, payload tasks.NetworkPolicyProbePayload) (*asynq.TaskInfo, error)
+	EnqueueScheduledJobRun(ctx context.Context, payload tasks.ScheduledJobRunPayload) (*asynq.TaskInfo, error)
 }
 
 func NewHandlers(db *gorm.DB, cfg Config) *Handlers {
