@@ -6,10 +6,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const gitBuildOptionsMaxDirectories = 80
 const gitBuildOptionsMaxDepth = 3
+const gitBuildOptionsConcurrency = 6
 
 var buildTemplateDetectionFiles = map[string]bool{
 	"Cargo.lock": true, "Cargo.toml": true, "Gemfile": true, "Gemfile.lock": true,
@@ -49,16 +51,33 @@ func (c Client) populateDockerfileExposedPorts(ctx context.Context, owner, repo,
 		return
 	}
 	exposedPorts := make(map[string][]int)
+	var lock sync.Mutex
+	guard := make(chan struct{}, gitBuildOptionsConcurrency)
+	var wg sync.WaitGroup
 	for _, dockerfile := range options.Dockerfiles {
-		content, err := c.ReadFile(ctx, owner, repo, dockerfile, ref)
-		if err != nil {
-			continue
-		}
-		ports := parseDockerfileExposedPorts(content.Content)
-		if len(ports) > 0 {
-			exposedPorts[dockerfile] = ports
-		}
+		dockerfile := dockerfile
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case guard <- struct{}{}:
+				defer func() { <-guard }()
+			case <-ctx.Done():
+				return
+			}
+			content, err := c.ReadFile(ctx, owner, repo, dockerfile, ref)
+			if err != nil {
+				return
+			}
+			ports := parseDockerfileExposedPorts(content.Content)
+			if len(ports) > 0 {
+				lock.Lock()
+				exposedPorts[dockerfile] = ports
+				lock.Unlock()
+			}
+		}()
 	}
+	wg.Wait()
 	if len(exposedPorts) > 0 {
 		options.ExposedPorts = exposedPorts
 	}
@@ -117,43 +136,92 @@ func (c Client) discoverBuildOptionsByContents(ctx context.Context, owner, repo,
 	dockerfiles := map[string]struct{}{}
 	detectedFiles := map[string]struct{}{}
 	directories := map[string]struct{}{".": {}}
-	queue := []struct {
+
+	type dirEntry struct {
 		path  string
 		depth int
-	}{{path: "", depth: 0}}
+	}
+	level := []dirEntry{{path: "", depth: 0}}
+	scanned := 0
+	truncated := false
 
-	for index := 0; index < len(queue) && index < gitBuildOptionsMaxDirectories; index++ {
-		current := queue[index]
-		items, err := c.ListContents(ctx, owner, repo, current.path, ref)
-		if err != nil {
+	for len(level) > 0 && scanned < gitBuildOptionsMaxDirectories {
+		remaining := gitBuildOptionsMaxDirectories - scanned
+		batch := level
+		if len(batch) > remaining {
+			batch = batch[:remaining]
+			truncated = true
+		}
+		scanned += len(batch)
+
+		results := make([][]ContentItem, len(batch))
+		var firstErr error
+		var errOnce sync.Once
+		batchCtx, cancel := context.WithCancel(ctx)
+		guard := make(chan struct{}, gitBuildOptionsConcurrency)
+		var wg sync.WaitGroup
+		for index, current := range batch {
+			index := index
+			current := current
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				select {
+				case guard <- struct{}{}:
+					defer func() { <-guard }()
+				case <-batchCtx.Done():
+					return
+				}
+				items, err := c.ListContents(batchCtx, owner, repo, current.path, ref)
+				if err != nil {
+					errOnce.Do(func() {
+						firstErr = err
+						cancel()
+					})
+					return
+				}
+				results[index] = items
+			}()
+		}
+		wg.Wait()
+		cancel()
+		if firstErr != nil {
+			return BuildOptions{}, firstErr
+		}
+		if err := ctx.Err(); err != nil {
 			return BuildOptions{}, err
 		}
-		for _, item := range items {
-			switch item.Type {
-			case "dir":
-				directories[item.Path] = struct{}{}
-				if current.depth < gitBuildOptionsMaxDepth {
-					queue = append(queue, struct {
-						path  string
-						depth int
-					}{path: item.Path, depth: current.depth + 1})
-				}
-			case "file":
-				if isDockerfileName(item.Name) {
-					dockerfiles[item.Path] = struct{}{}
-				}
-				if isBuildTemplateDetectionFile(item.Name) {
-					detectedFiles[item.Path] = struct{}{}
+
+		nextLevel := make([]dirEntry, 0)
+		for index, current := range batch {
+			for _, item := range results[index] {
+				switch item.Type {
+				case "dir":
+					directories[item.Path] = struct{}{}
+					if current.depth < gitBuildOptionsMaxDepth {
+						nextLevel = append(nextLevel, dirEntry{path: item.Path, depth: current.depth + 1})
+					}
+				case "file":
+					if isDockerfileName(item.Name) {
+						dockerfiles[item.Path] = struct{}{}
+					}
+					if isBuildTemplateDetectionFile(item.Name) {
+						detectedFiles[item.Path] = struct{}{}
+					}
 				}
 			}
 		}
+		if len(nextLevel) > 0 && scanned >= gitBuildOptionsMaxDirectories {
+			truncated = true
+		}
+		level = nextLevel
 	}
 	return BuildOptions{
 		Directories:   sortedPathSet(directories),
 		Dockerfiles:   sortedPathSet(dockerfiles),
 		DetectedFiles: sortedPathSet(detectedFiles),
 		Strategy:      "contents-bfs",
-		Truncated:     len(queue) > gitBuildOptionsMaxDirectories,
+		Truncated:     truncated,
 	}, nil
 }
 

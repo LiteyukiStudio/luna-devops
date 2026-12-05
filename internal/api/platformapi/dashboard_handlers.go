@@ -61,7 +61,18 @@ func (h *Handlers) GetDashboard(ctx *gin.Context) {
 
 func (h *Handlers) observeDashboardReadiness(ctx context.Context, user model.User, clusters []model.RuntimeCluster, registries []model.ArtifactRegistry) dashboardservice.Readiness {
 	observedAt := time.Now().UTC()
-	h.host.ObserveRuntimeClusters(ctx, clusters)
+	var wait sync.WaitGroup
+	wait.Add(2)
+	go func() {
+		defer wait.Done()
+		h.host.ObserveRuntimeClusters(ctx, clusters)
+	}()
+	go func() {
+		defer wait.Done()
+		h.host.ObserveArtifactRegistries(ctx, user, registries)
+	}()
+	wait.Wait()
+
 	clusterAvailable := 0
 	for _, cluster := range clusters {
 		if cluster.Status == observation.StatusReady {
@@ -69,41 +80,16 @@ func (h *Handlers) observeDashboardReadiness(ctx context.Context, user model.Use
 		}
 	}
 
-	registryAvailable := h.observeDashboardRegistries(ctx, user, registries)
+	registryAvailable := 0
+	for _, registry := range registries {
+		if registry.Status == observation.StatusReady {
+			registryAvailable++
+		}
+	}
 	return dashboardservice.Readiness{
 		Clusters:   dashboardReadinessItem(clusterAvailable, len(clusters), observedAt, "dashboard.clusters"),
 		Registries: dashboardReadinessItem(registryAvailable, len(registries), observedAt, "dashboard.registries"),
 	}
-}
-
-func (h *Handlers) observeDashboardRegistries(ctx context.Context, user model.User, registries []model.ArtifactRegistry) int {
-	const concurrency = 6
-	guard := make(chan struct{}, concurrency)
-	var wait sync.WaitGroup
-	var lock sync.Mutex
-	available := 0
-	for _, registry := range registries {
-		registry := registry
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			select {
-			case guard <- struct{}{}:
-				defer func() { <-guard }()
-			case <-ctx.Done():
-				return
-			}
-			probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			defer cancel()
-			if h.host.DashboardRegistryAvailable(probeCtx, user, registry) {
-				lock.Lock()
-				available++
-				lock.Unlock()
-			}
-		}()
-	}
-	wait.Wait()
-	return available
 }
 
 func dashboardReadinessItem(available int, total int, observedAt time.Time, codePrefix string) dashboardservice.ReadinessItem {

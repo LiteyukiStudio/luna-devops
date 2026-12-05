@@ -91,8 +91,12 @@ func (host *aiAppTestHost) NormalizeRuntimeConfigFilePathInput(_ *gin.Context, v
 func (host *aiAppTestHost) IsBuildEnvKey(val string) bool { return val != "" }
 func (host *aiAppTestHost) ObserveDeploymentTargets(_ context.Context, _ model.Project, _ []model.DeploymentTarget) {
 }
-func (host *aiAppTestHost) GatewayRouteAccessURL(_ context.Context, route model.GatewayRoute, _ model.DeploymentTarget) (string, error) {
-	return "https://" + route.Host, nil
+func (host *aiAppTestHost) GatewayRouteAccessURLs(_ context.Context, routes map[string]model.GatewayRoute, _ map[string]model.DeploymentTarget) (map[string]string, error) {
+	result := make(map[string]string, len(routes))
+	for key, route := range routes {
+		result[key] = "https://" + route.Host
+	}
+	return result, nil
 }
 func (host *aiAppTestHost) EnqueueApplicationDelete(_ context.Context, app model.Application, _ string, _ bool) bool {
 	host.enqueuedDelApp = append(host.enqueuedDelApp, app.ID)

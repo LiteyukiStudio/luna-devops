@@ -24,7 +24,7 @@ type Host interface {
 	ProjectIDsForUser(ctx context.Context, userID string) []string
 	EnsurePlatformSystemProject(user model.User, ctx context.Context) (model.Project, error)
 	ObserveRuntimeClusters(ctx context.Context, clusters []model.RuntimeCluster)
-	DashboardRegistryAvailable(ctx context.Context, user model.User, registry model.ArtifactRegistry) bool
+	ObserveArtifactRegistries(ctx context.Context, user model.User, registries []model.ArtifactRegistry)
 	RequirePlatformAdmin(ctx *gin.Context) bool
 	AllowRate(ctx context.Context, key string, limit int, window time.Duration) (bool, error)
 }

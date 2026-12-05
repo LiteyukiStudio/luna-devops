@@ -108,3 +108,39 @@ func TestResolveForTargetMatrix(t *testing.T) {
 	}
 	expect("inactive default falls back", "", "rc_global_old")
 }
+
+func TestResolveForTargets(t *testing.T) {
+	db := testdb.Open(t, testdb.Options{})
+	if err := db.AutoMigrate(&model.RuntimeCluster{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	now := time.Now().UTC()
+	seed := []model.RuntimeCluster{
+		{ID: "rc_default", Name: "Default", Scope: ScopeGlobal, IsDefault: true, DeleteStatus: DeleteStatusActive, CreatedAt: now.Add(time.Minute)},
+		{ID: "rc_explicit", Name: "Explicit", Scope: "project", DeleteStatus: DeleteStatusActive, CreatedAt: now},
+		{ID: "rc_deleting", Name: "Deleting", Scope: ScopeGlobal, DeleteStatus: DeleteStatusDeleting, CreatedAt: now},
+	}
+	for _, cluster := range seed {
+		if err := db.Create(&cluster).Error; err != nil {
+			t.Fatalf("seed %s: %v", cluster.ID, err)
+		}
+	}
+
+	resolved, err := ResolveForTargets(db, []string{"", " rc_explicit ", "rc_explicit", "rc_deleting", "rc_missing"})
+	if err != nil {
+		t.Fatalf("ResolveForTargets: %v", err)
+	}
+	if got := resolved[""].ID; got != "rc_default" {
+		t.Fatalf("default cluster = %q, want rc_default", got)
+	}
+	if got := resolved["rc_explicit"].ID; got != "rc_explicit" {
+		t.Fatalf("explicit cluster = %q, want rc_explicit", got)
+	}
+	if _, ok := resolved["rc_deleting"]; ok {
+		t.Fatalf("deleting cluster should not be resolved")
+	}
+	if _, ok := resolved["rc_missing"]; ok {
+		t.Fatalf("missing cluster should not be resolved")
+	}
+}

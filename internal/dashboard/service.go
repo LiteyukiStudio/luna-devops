@@ -145,34 +145,60 @@ func (s *Service) Overview(ctx context.Context, scope Scope) (Overview, error) {
 	if err != nil {
 		return result, err
 	}
-	references, err := s.loadEntityReferences(ctx, projectIDs, events)
+	shortcutRows, counts, projectEvents, err := s.loadProjectShortcutData(ctx, scope, projectIDs)
 	if err != nil {
 		return result, err
 	}
+	shortcutIDs := make([]string, 0, len(shortcutRows))
+	for _, row := range shortcutRows {
+		shortcutIDs = append(shortcutIDs, row.ID)
+	}
+	appEvents, err := s.latestApplicationEvents(ctx, shortcutIDs)
+	if err != nil {
+		return result, err
+	}
+
+	allEvents := make([]model.PlatformEvent, 0, len(events)+len(projectEvents)+len(appEvents))
+	allEvents = append(allEvents, events...)
+	allEvents = append(allEvents, projectEvents...)
+	allEvents = append(allEvents, appEvents...)
+	references, err := s.loadEntityReferences(ctx, projectIDs, allEvents)
+	if err != nil {
+		return result, err
+	}
+
 	result.Activities = foldRecentActivities(events, references, activityLimit)
 	result.Attention = aggregateAttention(events, references, result.GeneratedAt.Add(-attentionWindow))
 	result.Summary.AttentionItems = len(result.Attention)
 
-	result.Projects, err = s.projectShortcuts(ctx, scope, projectIDs)
-	if err != nil {
-		return result, err
+	latestByProject := make(map[string]Activity, len(projectEvents))
+	for _, event := range projectEvents {
+		latestByProject[event.ProjectID] = activityFromEvent(event, references)
 	}
-	shortcutIDs := make([]string, 0, len(result.Projects))
-	for _, project := range result.Projects {
-		shortcutIDs = append(shortcutIDs, project.ID)
+	shortcuts := make([]ProjectShortcut, 0, len(shortcutRows))
+	for _, row := range shortcutRows {
+		shortcut := ProjectShortcut{ID: row.ID, Name: row.Name, Identifier: row.Identifier, Description: row.Description, Pinned: row.Pinned, ApplicationCount: counts[row.ID]}
+		if activity, exists := latestByProject[row.ID]; exists {
+			activityCopy := activity
+			shortcut.LatestActivity = &activityCopy
+		}
+		shortcuts = append(shortcuts, shortcut)
 	}
-	result.ApplicationActivities, err = s.latestApplicationActivities(ctx, shortcutIDs)
-	if err != nil {
-		return result, err
+	result.Projects = shortcuts
+
+	appActivities := make([]Activity, 0, len(appEvents))
+	for _, event := range appEvents {
+		appActivities = append(appActivities, activityFromEvent(event, references))
 	}
+	result.ApplicationActivities = appActivities
 	return result, nil
 }
 
-// latestApplicationActivities returns the latest event of each existing
+// latestApplicationEvents returns the latest event of each existing
 // application in the given projects, newest first.
-func (s *Service) latestApplicationActivities(ctx context.Context, projectIDs []string) ([]Activity, error) {
+func (s *Service) latestApplicationEvents(ctx context.Context, projectIDs []string) ([]model.PlatformEvent, error) {
 	if len(projectIDs) == 0 {
-		return []Activity{}, nil
+		return nil, nil
 	}
 	var events []model.PlatformEvent
 	if err := s.db.WithContext(ctx).Model(&model.PlatformEvent{}).
@@ -186,15 +212,7 @@ func (s *Service) latestApplicationActivities(ctx context.Context, projectIDs []
 	sort.SliceStable(events, func(left, right int) bool {
 		return events[left].OccurredAt.After(events[right].OccurredAt)
 	})
-	references, err := s.loadEntityReferences(ctx, projectIDs, events)
-	if err != nil {
-		return nil, err
-	}
-	activities := make([]Activity, 0, len(events))
-	for _, event := range events {
-		activities = append(activities, activityFromEvent(event, references))
-	}
-	return activities, nil
+	return events, nil
 }
 
 func (s *Service) visibleProjectIDs(ctx context.Context, scope Scope) ([]string, error) {
@@ -225,12 +243,11 @@ type projectCountRow struct {
 	Count     int64
 }
 
-// latestProjectActivities returns the latest event of each given project,
+// latestProjectEvents returns the latest event of each given project,
 // independent of the global recent activity window.
-func (s *Service) latestProjectActivities(ctx context.Context, projectIDs []string) (map[string]Activity, error) {
-	latest := map[string]Activity{}
+func (s *Service) latestProjectEvents(ctx context.Context, projectIDs []string) ([]model.PlatformEvent, error) {
 	if len(projectIDs) == 0 {
-		return latest, nil
+		return nil, nil
 	}
 	var events []model.PlatformEvent
 	if err := s.db.WithContext(ctx).Model(&model.PlatformEvent{}).
@@ -240,19 +257,12 @@ func (s *Service) latestProjectActivities(ctx context.Context, projectIDs []stri
 		Find(&events).Error; err != nil {
 		return nil, fmt.Errorf("list dashboard project activities: %w", err)
 	}
-	references, err := s.loadEntityReferences(ctx, projectIDs, events)
-	if err != nil {
-		return nil, err
-	}
-	for _, event := range events {
-		latest[event.ProjectID] = activityFromEvent(event, references)
-	}
-	return latest, nil
+	return events, nil
 }
 
-func (s *Service) projectShortcuts(ctx context.Context, scope Scope, projectIDs []string) ([]ProjectShortcut, error) {
+func (s *Service) loadProjectShortcutData(ctx context.Context, scope Scope, projectIDs []string) ([]projectRow, map[string]int64, []model.PlatformEvent, error) {
 	if len(projectIDs) == 0 {
-		return []ProjectShortcut{}, nil
+		return nil, map[string]int64{}, nil, nil
 	}
 	query := s.db.WithContext(ctx).Table("projects").
 		Select("projects.id, projects.name, projects.identifier, projects.description, (project_pins.project_id is not null) as pinned").
@@ -263,7 +273,7 @@ func (s *Service) projectShortcuts(ctx context.Context, scope Scope, projectIDs 
 		Limit(projectShortcutLimit)
 	var rows []projectRow
 	if err := query.Scan(&rows).Error; err != nil {
-		return nil, fmt.Errorf("list dashboard project shortcuts: %w", err)
+		return nil, nil, nil, fmt.Errorf("list dashboard project shortcuts: %w", err)
 	}
 	shortcutIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -276,26 +286,17 @@ func (s *Service) projectShortcuts(ctx context.Context, scope Scope, projectIDs 
 			Select("project_id, count(*) as count").
 			Where("project_id in ? and delete_status not in ?", shortcutIDs, excludedApplicationDeleteStatuses).
 			Group("project_id").Scan(&countRows).Error; err != nil {
-			return nil, fmt.Errorf("count dashboard shortcut applications: %w", err)
+			return nil, nil, nil, fmt.Errorf("count dashboard shortcut applications: %w", err)
 		}
 		for _, row := range countRows {
 			counts[row.ProjectID] = row.Count
 		}
 	}
-	latest, err := s.latestProjectActivities(ctx, shortcutIDs)
+	projectEvents, err := s.latestProjectEvents(ctx, shortcutIDs)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	shortcuts := make([]ProjectShortcut, 0, len(rows))
-	for _, row := range rows {
-		shortcut := ProjectShortcut{ID: row.ID, Name: row.Name, Identifier: row.Identifier, Description: row.Description, Pinned: row.Pinned, ApplicationCount: counts[row.ID]}
-		if activity, exists := latest[row.ID]; exists {
-			activityCopy := activity
-			shortcut.LatestActivity = &activityCopy
-		}
-		shortcuts = append(shortcuts, shortcut)
-	}
-	return shortcuts, nil
+	return rows, counts, projectEvents, nil
 }
 
 func (s *Service) recentEvents(ctx context.Context, scope Scope, projectIDs []string) ([]model.PlatformEvent, error) {

@@ -46,8 +46,10 @@ func (s *stubPlatformHost) EnsurePlatformSystemProject(_ model.User, _ context.C
 	return model.Project{ID: "prj_sys", Identifier: "luna-system"}, nil
 }
 func (s *stubPlatformHost) ObserveRuntimeClusters(_ context.Context, _ []model.RuntimeCluster) {}
-func (s *stubPlatformHost) DashboardRegistryAvailable(_ context.Context, _ model.User, _ model.ArtifactRegistry) bool {
-	return true
+func (s *stubPlatformHost) ObserveArtifactRegistries(_ context.Context, _ model.User, registries []model.ArtifactRegistry) {
+	for index := range registries {
+		registries[index].Status = "ready"
+	}
 }
 func (s *stubPlatformHost) AllowRate(_ context.Context, _ string, _ int, _ time.Duration) (bool, error) {
 	return true, nil

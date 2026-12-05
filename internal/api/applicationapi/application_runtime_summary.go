@@ -2,14 +2,12 @@ package applicationapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/observation"
-	"gorm.io/gorm"
 )
 
 const applicationRuntimeNotDeployed = "not-deployed"
@@ -114,14 +112,15 @@ func (h *Handlers) applicationPrimaryAccessURLs(ctx context.Context, project mod
 	for _, target := range targets {
 		targetsByID[target.ID] = target
 	}
-	for applicationID, route := range primaryGatewayRoutes(routes, targetsByID) {
-		accessURL, err := h.host.GatewayRouteAccessURL(ctx, route, targetsByID[route.DeploymentTargetID])
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("resolve application primary access URL: %w", err)
-		}
+	primaryRoutes := primaryGatewayRoutes(routes, targetsByID)
+	if len(primaryRoutes) == 0 {
+		return result, nil
+	}
+	accessURLs, err := h.host.GatewayRouteAccessURLs(ctx, primaryRoutes, targetsByID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve application primary access URL: %w", err)
+	}
+	for applicationID, accessURL := range accessURLs {
 		if accessURL != "" {
 			result[applicationID] = accessURL
 		}

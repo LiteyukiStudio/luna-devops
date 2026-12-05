@@ -35,3 +35,55 @@ func ResolveForTarget(db *gorm.DB, clusterID string) (model.RuntimeCluster, erro
 		Take(&cluster).Error
 	return cluster, err
 }
+
+// ResolveForTargets resolves a batch of deployment-target cluster references in
+// at most two queries (one IN query for explicit IDs and one default global
+// cluster lookup when an empty reference is present). Keys in the returned map
+// are trimmed cluster IDs (including "" for the platform default). Missing or
+// inactive clusters are omitted from the map instead of returning
+// gorm.ErrRecordNotFound.
+func ResolveForTargets(db *gorm.DB, clusterIDs []string) (map[string]model.RuntimeCluster, error) {
+	resolved := make(map[string]model.RuntimeCluster)
+	if len(clusterIDs) == 0 {
+		return resolved, nil
+	}
+
+	seen := make(map[string]struct{}, len(clusterIDs))
+	explicitIDs := make([]string, 0, len(clusterIDs))
+	needDefault := false
+	for _, raw := range clusterIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			needDefault = true
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		explicitIDs = append(explicitIDs, id)
+	}
+
+	if len(explicitIDs) > 0 {
+		var clusters []model.RuntimeCluster
+		if err := ActiveScope(db.Session(&gorm.Session{NewDB: true}).Model(&model.RuntimeCluster{})).
+			Where("id in ?", explicitIDs).
+			Find(&clusters).Error; err != nil {
+			return nil, err
+		}
+		for _, cluster := range clusters {
+			resolved[cluster.ID] = cluster
+		}
+	}
+
+	if needDefault {
+		defaultCluster, err := ResolveForTarget(db, "")
+		if err == nil {
+			resolved[""] = defaultCluster
+		} else if err != gorm.ErrRecordNotFound {
+			return nil, err
+		}
+	}
+
+	return resolved, nil
+}

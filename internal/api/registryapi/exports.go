@@ -39,3 +39,7 @@ func (h *Handler) RegistryCredentialInputForProject(ctx context.Context, user mo
 func (h *Handler) PingRegistry(ctx context.Context, user model.User, registry model.ArtifactRegistry) RegistryTestResult {
 	return h.pingRegistry(ctx, user, registry)
 }
+
+func (h *Handler) ObserveArtifactRegistries(ctx context.Context, user model.User, registries []model.ArtifactRegistry) {
+	h.observeArtifactRegistries(ctx, user, registries)
+}

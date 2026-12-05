@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/api/applicationapi"
 	"github.com/LiteyukiStudio/devops/internal/api/buildapi"
@@ -11,6 +12,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/notification"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
+	"github.com/LiteyukiStudio/devops/internal/runtimecluster"
 	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
@@ -137,14 +139,32 @@ func (host applicationHost) ObserveDeploymentTargets(ctx context.Context, projec
 	host.handlers.observeDeploymentTargets(ctx, project, targets)
 }
 
-// GatewayRouteAccessURL 复用网关域的公开 scheme/端口规则，为路由所在运行集群生成访问地址。
-func (host applicationHost) GatewayRouteAccessURL(ctx context.Context, route model.GatewayRoute, target model.DeploymentTarget) (string, error) {
-	cluster, err := runtimeapi.RuntimeClusterForDeploymentTargetDB(host.handlers.dbWithContext(ctx), target)
+// GatewayRouteAccessURLs 批量解析运行集群并复用网关域的公开 scheme/端口规则，生成各路由访问地址。
+func (host applicationHost) GatewayRouteAccessURLs(ctx context.Context, routes map[string]model.GatewayRoute, targetsByID map[string]model.DeploymentTarget) (map[string]string, error) {
+	result := make(map[string]string, len(routes))
+	if len(routes) == 0 {
+		return result, nil
+	}
+	clusterIDs := make([]string, 0, len(routes))
+	for _, route := range routes {
+		clusterIDs = append(clusterIDs, targetsByID[route.DeploymentTargetID].ClusterID)
+	}
+	clustersByRef, err := runtimecluster.ResolveForTargets(host.handlers.dbWithContext(ctx), clusterIDs)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	gateway := host.handlers.domains.gateway
-	return gatewayapi.GatewayRouteAccessURL(route, gateway.GatewayPublicScheme(cluster), gateway.GatewayPublicPort(cluster)), nil
+	for key, route := range routes {
+		target := targetsByID[route.DeploymentTargetID]
+		cluster, found := clustersByRef[strings.TrimSpace(target.ClusterID)]
+		if !found {
+			continue
+		}
+		if accessURL := gatewayapi.GatewayRouteAccessURL(route, gateway.GatewayPublicScheme(cluster), gateway.GatewayPublicPort(cluster)); accessURL != "" {
+			result[key] = accessURL
+		}
+	}
+	return result, nil
 }
 
 func (host applicationHost) DeploymentTargetNamespace(project model.Project, target model.DeploymentTarget) string {

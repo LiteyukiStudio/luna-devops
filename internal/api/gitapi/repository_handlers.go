@@ -810,11 +810,7 @@ func (h *Handlers) gitClientForCurrentUserAccount(ctx *gin.Context, accountID st
 	if accountID == anonymousGitAccountID {
 		return h.anonymousGitClient(ctx, user)
 	}
-	account, ok := h.findGitAccountForUser(ctx, user.ID, accountID)
-	if !ok {
-		return gitprovider.Client{}, false
-	}
-	provider, ok := h.findEnabledGitProvider(ctx, account.ProviderID)
+	account, provider, ok := h.findGitAccountWithProviderForUser(ctx, user.ID, accountID)
 	if !ok {
 		return gitprovider.Client{}, false
 	}

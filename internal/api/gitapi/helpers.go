@@ -193,31 +193,33 @@ func (h *Handlers) findEnabledGitProvider(ctx *gin.Context, providerID string) (
 }
 
 func (h *Handlers) findGitAccountForUser(ctx *gin.Context, userID, accountID string) (model.GitAccount, bool) {
+	account, _, ok := h.findGitAccountWithProviderForUser(ctx, userID, accountID)
+	return account, ok
+}
+
+func (h *Handlers) findGitAccountWithProviderForUser(ctx *gin.Context, userID, accountID string) (model.GitAccount, model.GitProvider, bool) {
 	var account model.GitAccount
+	var provider model.GitProvider
 	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
-		return account, false
+		return account, provider, false
 	}
 	if user.ID != userID {
 		writeError(ctx, http.StatusForbidden, "无权访问该 Git 账号")
-		return account, false
+		return account, provider, false
 	}
 	if err := h.host.DBFor(ctx).First(&account, "id = ?", strings.TrimSpace(accountID)).Error; err != nil {
 		writeError(ctx, http.StatusNotFound, "git account not found")
-		return account, false
+		return account, provider, false
 	}
 	if !h.canUseGitAccount(ctx, user, account) {
-		return account, false
+		return account, provider, false
 	}
-	provider, ok := h.findEnabledGitProvider(ctx, account.ProviderID)
+	provider, ok = h.findEnabledGitProvider(ctx, account.ProviderID)
 	if !ok {
-		return account, false
+		return account, provider, false
 	}
-	if !h.canUseGitProvider(ctx, provider) {
-		return account, false
-	}
-
-	return account, true
+	return account, provider, true
 }
 
 func (h *Handlers) canUseGitProvider(ctx *gin.Context, provider model.GitProvider) bool {

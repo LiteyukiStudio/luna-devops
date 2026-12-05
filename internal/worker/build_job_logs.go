@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -95,6 +96,12 @@ func (r *Runner) streamBuildPodLogs(ctx context.Context, client kubernetes.Inter
 	var result builder.Result
 	var lastProgressKey string
 	steps := buildStepProgress{counter: builder.NewStepCounter()}
+	logBuf := &buildLogBuffer{
+		flushFn: func(chunk string) {
+			r.appendBuildLog(context.WithoutCancel(ctx), job, chunk, sensitiveValues)
+		},
+	}
+	defer logBuf.flush()
 	for {
 		line, err := reader.ReadString('\n')
 		line = strings.TrimRight(line, "\n")
@@ -112,14 +119,14 @@ func (r *Runner) streamBuildPodLogs(ctx context.Context, client kubernetes.Inter
 			return r.completeBuildHookRun(hookRunID, job.ProjectID, hookResult)
 		}); control {
 			if strings.TrimSpace(rendered) != "" {
-				r.appendBuildLog(job, rendered, sensitiveValues)
+				logBuf.append(rendered)
 			}
 		} else if strings.TrimSpace(line) != "" {
-			r.appendBuildLog(job, line, sensitiveValues)
+			logBuf.append(line)
 			progress := builder.ProgressFromLogLine(line)
 			if progress.Key != "" && progress.Key != lastProgressKey {
 				lastProgressKey = progress.Key
-				_ = r.db.Model(&model.BuildJob{}).Where("id = ? and status = ?", job.ID, "running").Update("message", progress.Key).Error
+				_ = r.db.WithContext(ctx).Model(&model.BuildJob{}).Where("id = ? and status = ?", job.ID, "running").Update("message", progress.Key).Error
 			}
 			if steps.counter.Observe(line) {
 				steps.sensitiveValues = sensitiveValues
@@ -130,6 +137,7 @@ func (r *Runner) streamBuildPodLogs(ctx context.Context, client kubernetes.Inter
 			}
 		}
 		if err != nil {
+			logBuf.flush()
 			if errors.Is(err, io.EOF) {
 				if steps.dirty {
 					r.recordBuildStepProgress(ctx, job, &steps)
@@ -234,15 +242,71 @@ func (r *Runner) recordBuildStepProgress(ctx context.Context, job model.BuildJob
 	progress.writtenAt = time.Now()
 }
 
-func (r *Runner) appendBuildLog(job model.BuildJob, content string, sensitiveValues []string) {
+// buildLogFlushInterval 与 buildLogFlushLines 控制构建日志的批量落库窗口，
+// 避免高频逐行 SELECT+UPDATE 放大数据库写入压力，同时保证首行及静默后首行即时落库。
+const (
+	buildLogFlushInterval = 500 * time.Millisecond
+	buildLogFlushLines    = 32
+)
+
+type buildLogBuffer struct {
+	lastFlushedAt time.Time
+	timer         *time.Timer
+	flushFn       func(chunk string)
+	lines         []string
+	flushMu       sync.Mutex
+	mu            sync.Mutex
+}
+
+func (b *buildLogBuffer) append(line string) {
+	b.mu.Lock()
+	b.lines = append(b.lines, line)
+	shouldFlush := b.lastFlushedAt.IsZero() || len(b.lines) >= buildLogFlushLines || time.Since(b.lastFlushedAt) >= buildLogFlushInterval
+	if !shouldFlush && b.timer == nil {
+		b.timer = time.AfterFunc(buildLogFlushInterval, b.flush)
+	}
+	b.mu.Unlock()
+	if shouldFlush {
+		b.flush()
+	}
+}
+
+func (b *buildLogBuffer) flush() {
+	b.flushMu.Lock()
+	defer b.flushMu.Unlock()
+
+	b.mu.Lock()
+	chunk := b.takeLocked()
+	b.mu.Unlock()
+	if chunk != "" && b.flushFn != nil {
+		b.flushFn(chunk)
+	}
+}
+
+func (b *buildLogBuffer) takeLocked() string {
+	if b.timer != nil {
+		b.timer.Stop()
+		b.timer = nil
+	}
+	if len(b.lines) == 0 {
+		return ""
+	}
+	chunk := strings.Join(b.lines, "\n")
+	b.lines = b.lines[:0]
+	b.lastFlushedAt = time.Now()
+	return chunk
+}
+
+func (r *Runner) appendBuildLog(ctx context.Context, job model.BuildJob, content string, sensitiveValues []string) {
 	content = trimBuildLogContent(redactSensitiveLogContent(content, sensitiveValues))
 	if strings.TrimSpace(content) == "" {
 		return
 	}
+	db := r.db.WithContext(ctx)
 	var existing model.BuildLog
-	err := r.db.First(&existing, "build_job_id = ? and project_id = ?", job.ID, job.ProjectID).Error
+	err := db.First(&existing, "build_job_id = ? and project_id = ?", job.ID, job.ProjectID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		_ = r.db.Create(&model.BuildLog{
+		_ = db.Create(&model.BuildLog{
 			ID:         id.New("blog"),
 			ProjectID:  job.ProjectID,
 			BuildRunID: job.BuildRunID,
@@ -255,7 +319,7 @@ func (r *Runner) appendBuildLog(job model.BuildJob, content string, sensitiveVal
 		return
 	}
 	existing.Content = trimBuildLogContent(existing.Content + "\n" + content)
-	_ = r.db.Save(&existing).Error
+	_ = db.Save(&existing).Error
 }
 
 func (r *Runner) appendBuildHookRunLog(hookRunID string, projectID string, content string, sensitiveValues []string) error {
