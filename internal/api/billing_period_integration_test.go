@@ -51,6 +51,7 @@ CREATE TABLE ai.model_usages (
 				&model.User{}, &model.Project{}, &model.ProjectMember{},
 				&model.UserWallet{}, &model.BillingUsageRecord{}, &model.BillingLedgerEntry{},
 				&model.Application{}, &model.DeploymentTarget{}, &model.BuildRun{}, &model.GatewayRoute{},
+				&model.ScheduledJobRun{},
 			)
 		},
 	})
