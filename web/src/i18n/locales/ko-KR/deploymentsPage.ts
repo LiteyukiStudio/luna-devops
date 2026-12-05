@@ -50,6 +50,10 @@ const deploymentsPage = {
   restartQueued: '재시작이 트리거되었습니다',
   pullLatestImageDeploy: '최신 이미지 풀하여 배포',
   pullLatestImageDeployQueued: '최신 이미지 풀 배포 작업이 생성되었습니다',
+  stopToZeroAction: '중지 (0 복제본으로 축소)',
+  restoreReplicasAction: '{{count}}개 복제본 복원',
+  stoppedToZero: '중지되어 0 복제본으로 축소되었습니다',
+  restoredReplicas: '{{count}}개 복제본으로 복원되었습니다',
   saveOnly: '저장만',
   saveAndRedeploy: '저장하고 재배포',
   redeployUnavailable: '현재 배포 구성에 재사용 가능한 릴리스 이미지가 없어 재배포할 수 없습니다.',
@@ -441,6 +445,16 @@ const deploymentsPage = {
       image: '이미지',
       releasedAt: '릴리스 시간',
       deploymentTarget: '배포 구성',
+    },
+    stop: {
+      title: '배포 설정을 중지할까요?',
+      description: '"{{name}}"을(를) 0 복제본으로 축소하고 현재 {{count}} 복제본 수를 저장해 나중에 복원할 수 있습니다.',
+      confirm: '중지 확인',
+    },
+    restore: {
+      title: '{{count}}개 복제본을 복원할까요?',
+      description: '"{{name}}"의 복제본 수를 {{count}}개로 복원하여 인스턴스를 다시 시작합니다.',
+      confirm: '{{count}}개 복제본 복원',
     },
     pullLatest: {
       title: '최신 이미지 가져와 배포',

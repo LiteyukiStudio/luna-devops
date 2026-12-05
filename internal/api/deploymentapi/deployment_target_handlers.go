@@ -195,6 +195,7 @@ func (h *Handlers) UpdateDeploymentTarget(ctx *gin.Context) {
 	// through the public-stage normalizer used by create requests.
 	target.Stage = existing.Stage
 	target.SecretRefs = existing.SecretRefs
+	target.PreviousReplicas = nextPreviousReplicas(existing.Replicas, existing.PreviousReplicas, target.Replicas)
 	preserveSystemIdentity, ok := h.shouldPreserveSystemComponentServiceAccount(ctx, project, existing, target.ClusterID)
 	if !ok {
 		return

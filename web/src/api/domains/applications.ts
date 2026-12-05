@@ -44,6 +44,11 @@ export const applicationsApi = {
     request<DeploymentTargetConfigInferenceOutput>(`/projects/${projectId}/applications/${applicationId}/deployment-target-config-inference`, { method: 'POST', body: JSON.stringify(payload), signal }),
   restartDeploymentTarget: (projectId: string, applicationId: string, targetId: string) =>
     request<void>(`/projects/${projectId}/applications/${applicationId}/deployment-targets/${targetId}/restart`, { method: 'POST' }),
+  scaleDeploymentTarget: (projectId: string, applicationId: string, targetId: string, replicas: number) =>
+    request<DeploymentTarget>(`/projects/${projectId}/applications/${applicationId}/deployment-targets/${targetId}/scale`, {
+      method: 'POST',
+      body: JSON.stringify({ replicas }),
+    }),
   deleteDeploymentTarget: (projectId: string, applicationId: string, targetId: string) =>
     request<void>(`/projects/${projectId}/applications/${applicationId}/deployment-targets/${targetId}`, { method: 'DELETE' }),
   listRepositoryBindings: (projectId: string, applicationId?: string) => {

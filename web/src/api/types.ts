@@ -1568,6 +1568,7 @@ export interface DeploymentTarget {
   effectiveClusterId: string
   workloadType: 'Deployment' | 'StatefulSet' | string
   replicas: number
+  previousReplicas?: number
   cpuRequest: string
   memoryRequest: string
   imagePullPolicy: '' | 'IfNotPresent' | 'Always' | 'Never' | string

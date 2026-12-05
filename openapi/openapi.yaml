@@ -10118,6 +10118,55 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /api/v1/projects/{projectId}/applications/{applicationId}/deployment-targets/{targetId}/scale:
+    post:
+      operationId: scaleDeploymentTarget
+      x-luna-cli:
+        requiredScopes: ["deployment:update"]
+      tags:
+        - Deployments
+      summary: Scale Deployment Target Replicas
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: targetId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [replicas]
+              properties:
+                replicas:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+      responses:
+        "200":
+          description: Scaled deployment target.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessObject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/projects/{projectId}/applications/{applicationId}/deployment-targets/{targetId}/restart:
     post:
       operationId: restartDeploymentTarget

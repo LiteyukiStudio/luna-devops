@@ -203,6 +203,7 @@ type DeploymentTarget struct {
 	CreatedBy                string                        `gorm:"index" json:"createdBy"`
 	BuildHookBindings        []DeploymentTargetHookBinding `gorm:"-" json:"buildHookBindings"`
 	Replicas                 int                           `gorm:"not null;default:1" json:"replicas"`
+	PreviousReplicas         int                           `gorm:"not null;default:0" json:"previousReplicas"`
 	AutoScalingMinReplicas   int                           `gorm:"not null;default:1" json:"autoScalingMinReplicas"`
 	AutoScalingMaxReplicas   int                           `gorm:"not null;default:1" json:"autoScalingMaxReplicas"`
 	AutoScalingCPUPercent    int                           `gorm:"not null;default:0" json:"autoScalingCpuPercent"`

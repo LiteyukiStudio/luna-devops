@@ -50,6 +50,10 @@ const deploymentsPage = {
   restartQueued: 'Restart triggered',
   pullLatestImageDeploy: 'Pull latest image and deploy',
   pullLatestImageDeployQueued: 'Pull-latest-image deploy queued',
+  stopToZeroAction: 'Stop (scale to 0)',
+  restoreReplicasAction: 'Restore {{count}} replicas',
+  stoppedToZero: 'Stopped and scaled to 0 replicas',
+  restoredReplicas: 'Restored to {{count}} replicas',
   saveOnly: 'Save only',
   saveAndRedeploy: 'Save and redeploy',
   redeployUnavailable: 'This deploy config has no reusable release image yet, so it cannot be redeployed.',
@@ -441,6 +445,16 @@ const deploymentsPage = {
       image: 'Image',
       releasedAt: 'Released',
       deploymentTarget: 'Deploy config',
+    },
+    stop: {
+      title: 'Stop deployment target?',
+      description: 'This scales "{{name}}" to 0 replicas and saves its previous count ({{count}}) for one-click restore.',
+      confirm: 'Stop target',
+    },
+    restore: {
+      title: 'Restore {{count}} replicas?',
+      description: 'This restores "{{name}}" to {{count}} replicas and starts its workload instances.',
+      confirm: 'Restore {{count}} replicas',
     },
     pullLatest: {
       title: 'Pull latest image and deploy',

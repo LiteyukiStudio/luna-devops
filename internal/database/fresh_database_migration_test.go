@@ -76,6 +76,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000147_add_external_cert_bridge",
 		"000148_add_user_passkeys",
 		"000149_add_scheduled_jobs",
+		"000150_add_deployment_target_previous_replicas",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {

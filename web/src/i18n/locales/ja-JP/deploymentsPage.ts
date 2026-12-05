@@ -50,6 +50,10 @@ const deploymentsPage = {
   restartQueued: '再起動をトリガーしました',
   pullLatestImageDeploy: '最新イメージをプルしてデプロイ',
   pullLatestImageDeployQueued: '最新イメージプルデプロイタスクを作成しました',
+  stopToZeroAction: '停止（0 レプリカへ縮小）',
+  restoreReplicasAction: '{{count}} レプリカを復元',
+  stoppedToZero: '停止し 0 レプリカへ縮小しました',
+  restoredReplicas: '{{count}} レプリカへ復元しました',
   saveOnly: '保存のみ',
   saveAndRedeploy: '保存して再デプロイ',
   redeployUnavailable: '現在のデプロイ設定には再利用可能なリリースイメージがないため、再デプロイできません。',
@@ -441,6 +445,16 @@ const deploymentsPage = {
       image: 'イメージ',
       releasedAt: 'リリース日時',
       deploymentTarget: 'デプロイ設定',
+    },
+    stop: {
+      title: 'デプロイ設定を停止しますか？',
+      description: '「{{name}}」を 0 レプリカへ縮小し、現在の {{count}} レプリカを記録して後で復元できるようにします。',
+      confirm: '停止する',
+    },
+    restore: {
+      title: '{{count}} レプリカを復元しますか？',
+      description: '「{{name}}」のレプリカ数を {{count}} に戻してインスタンスを起動します。',
+      confirm: '{{count}} レプリカを復元',
     },
     pullLatest: {
       title: '最新イメージを取得してデプロイ',

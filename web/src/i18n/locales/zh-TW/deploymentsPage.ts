@@ -50,6 +50,10 @@ const deploymentsPage = {
   restartQueued: '重啟已觸發',
   pullLatestImageDeploy: '拉取最新映象部署',
   pullLatestImageDeployQueued: '已建立拉取最新映象部署任務',
+  stopToZeroAction: '停止（縮容 0 副本）',
+  restoreReplicasAction: '恢復 {{count}} 副本',
+  stoppedToZero: '已停止並縮容至 0 副本',
+  restoredReplicas: '已恢復至 {{count}} 副本',
   saveOnly: '僅儲存',
   saveAndRedeploy: '儲存並重新部署',
   redeployUnavailable: '當前部署配置還沒有可複用的釋出映象，無法重新部署。',
@@ -441,6 +445,16 @@ const deploymentsPage = {
       image: '映像',
       releasedAt: '釋出時間',
       deploymentTarget: '部署配置',
+    },
+    stop: {
+      title: '停止部署配置？',
+      description: '將把「{{name}}」縮容至 0 副本並記錄目前 {{count}} 副本，後續可一鍵恢復。',
+      confirm: '確認停止',
+    },
+    restore: {
+      title: '恢復 {{count}} 副本？',
+      description: '將把「{{name}}」的副本數恢復為 {{count}} 並重新拉起實例。',
+      confirm: '恢復 {{count}} 副本',
     },
     pullLatest: {
       title: '拉取最新映像部署',

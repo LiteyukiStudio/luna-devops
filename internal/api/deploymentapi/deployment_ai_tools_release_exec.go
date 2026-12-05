@@ -372,7 +372,11 @@ func (h *Handler) executeDeliveryScaleTarget(tc *aitool.ToolContext, in delivery
 			return aitool.Conflict("deployment_target.autoscaling_enabled", "autoScaling is enabled on this deployment target")
 		}
 		prevReplicas = locked.Replicas
-		if err := tx.Model(&model.DeploymentTarget{}).Where("id = ?", locked.ID).UpdateColumn("replicas", desired).Error; err != nil {
+		nextPrev := nextPreviousReplicas(locked.Replicas, locked.PreviousReplicas, desired)
+		if err := tx.Model(&model.DeploymentTarget{}).Where("id = ?", locked.ID).Updates(map[string]any{
+			"replicas":          desired,
+			"previous_replicas": nextPrev,
+		}).Error; err != nil {
 			return err
 		}
 

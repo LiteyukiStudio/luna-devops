@@ -83,6 +83,7 @@ type deploymentTargetResponse struct {
 	EnvironmentVariables      []runtimeEnvironmentVariableResponse `json:"environmentVariables"`
 	DataVolumes               []deploymentTargetDataVolumeResponse `json:"dataVolumes"`
 	Replicas                  int                                  `json:"replicas"`
+	PreviousReplicas          int                                  `json:"previousReplicas"`
 	AutoScalingMinReplicas    int                                  `json:"autoScalingMinReplicas"`
 	AutoScalingMaxReplicas    int                                  `json:"autoScalingMaxReplicas"`
 	AutoScalingCPUPercent     int                                  `json:"autoScalingCpuPercent"`
@@ -130,6 +131,7 @@ func deploymentTargetResponseFromModel(target model.DeploymentTarget, mounts ...
 		EffectiveClusterID:        target.EffectiveClusterID,
 		WorkloadType:              normalizeWorkloadType(target.WorkloadType),
 		Replicas:                  target.Replicas,
+		PreviousReplicas:          target.PreviousReplicas,
 		CPURequest:                fallback(strings.TrimSpace(target.CPURequest), model.DefaultDeploymentCPURequest),
 		MemoryRequest:             fallback(strings.TrimSpace(target.MemoryRequest), model.DefaultDeploymentMemoryRequest),
 		ImagePullPolicy:           normalizeImagePullPolicyValue(target.ImagePullPolicy),

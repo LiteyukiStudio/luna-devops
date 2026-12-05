@@ -126,7 +126,9 @@ function renderList(items: DeploymentTargetRow[] = [], handlers: {
           onEditTarget={vi.fn()}
           onPullLatestImageDeploy={vi.fn()}
           onRestart={vi.fn()}
+          onRestoreReplicas={vi.fn()}
           onRollback={vi.fn()}
+          onStopTarget={vi.fn()}
           onViewLogs={handlers.onViewLogs ?? vi.fn()}
         />
       </TooltipProvider>

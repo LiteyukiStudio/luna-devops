@@ -50,6 +50,10 @@ const deploymentsPage = {
   restartQueued: '重启已触发',
   pullLatestImageDeploy: '拉取最新镜像部署',
   pullLatestImageDeployQueued: '已创建拉取最新镜像部署任务',
+  stopToZeroAction: '停止（缩容 0 副本）',
+  restoreReplicasAction: '恢复 {{count}} 副本',
+  stoppedToZero: '已停止并缩容至 0 副本',
+  restoredReplicas: '已恢复至 {{count}} 副本',
   saveOnly: '仅保存',
   saveAndRedeploy: '保存并重新部署',
   redeployUnavailable: '当前部署配置还没有可复用的发布镜像，无法重新部署。',
@@ -441,6 +445,16 @@ const deploymentsPage = {
       image: '镜像',
       releasedAt: '发布时间',
       deploymentTarget: '部署配置',
+    },
+    stop: {
+      title: '停止部署配置？',
+      description: '将把「{{name}}」缩容至 0 副本并记录当前 {{count}} 副本，后续可一键恢复。',
+      confirm: '确认停止',
+    },
+    restore: {
+      title: '恢复 {{count}} 副本？',
+      description: '将把「{{name}}」的副本数恢复为 {{count}} 并重新拉起实例。',
+      confirm: '恢复 {{count}} 副本',
     },
     pullLatest: {
       title: '拉取最新镜像部署',

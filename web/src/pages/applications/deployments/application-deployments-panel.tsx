@@ -35,6 +35,8 @@ export interface DeploymentsPanelHandle {
 type ConfirmOperation
   = | { kind: 'pullLatest', target: DeploymentTarget }
     | { kind: 'restart', target: DeploymentTarget }
+    | { kind: 'stop', target: DeploymentTarget }
+    | { kind: 'restore', replicas: number, target: DeploymentTarget }
     | { kind: 'rollback', release: Release, rollbackTo: Release, target: DeploymentTarget }
 
 interface LogTarget {
@@ -268,6 +270,21 @@ export function ApplicationDeploymentsPanel({
     },
     onError: error => toast.error(error.message),
   })
+  const scaleTarget = useMutation({
+    mutationFn: ({ replicas, target }: { replicas: number, target: DeploymentTarget }) =>
+      api.scaleDeploymentTarget(projectId, applicationId, target.id, replicas),
+    onSuccess: (updated, { replicas }) => {
+      toast.success(
+        replicas === 0
+          ? t('deploymentsPage.stoppedToZero')
+          : t('deploymentsPage.restoredReplicas', { count: updated.replicas }),
+      )
+      queryClient.invalidateQueries({ queryKey: ['deployment-targets', projectId, applicationId] })
+      queryClient.invalidateQueries({ queryKey: ['application-runtime', projectId, applicationId] })
+      queryClient.invalidateQueries({ queryKey: ['runtime-cluster-resources'] })
+    },
+    onError: error => toast.error(error.message),
+  })
   const deleteTarget = useMutation({
     mutationFn: (target: DeploymentTarget) => api.deleteDeploymentTarget(projectId, applicationId, target.id),
     onSuccess: () => {
@@ -285,10 +302,15 @@ export function ApplicationDeploymentsPanel({
     pullLatest: pullLatestImageDeploy.isPending ? pullLatestImageDeploy.variables?.id : undefined,
     restart: restartTarget.isPending ? restartTarget.variables?.id : undefined,
     rollback: rollbackRelease.isPending ? rollbackRelease.variables?.deploymentTargetId : undefined,
+    scale: scaleTarget.isPending ? scaleTarget.variables?.target.id : undefined,
   }
   const runConfirmedOperation = (operation: ConfirmOperation) => {
     if (operation.kind === 'restart')
       restartTarget.mutate(operation.target)
+    else if (operation.kind === 'stop')
+      scaleTarget.mutate({ replicas: 0, target: operation.target })
+    else if (operation.kind === 'restore')
+      scaleTarget.mutate({ replicas: operation.replicas, target: operation.target })
     else if (operation.kind === 'rollback')
       rollbackRelease.mutate(operation.release)
     else
@@ -336,6 +358,8 @@ export function ApplicationDeploymentsPanel({
         onEditTarget={openTargetEditor}
         onPullLatestImageDeploy={target => setConfirmOperation({ kind: 'pullLatest', target })}
         onRestart={target => setConfirmOperation({ kind: 'restart', target })}
+        onRestoreReplicas={(target, replicas) => setConfirmOperation({ kind: 'restore', replicas, target })}
+        onStopTarget={target => setConfirmOperation({ kind: 'stop', target })}
         onRollback={(item) => {
           if (item.release && item.rollbackTo)
             setConfirmOperation({ kind: 'rollback', release: item.release, rollbackTo: item.rollbackTo, target: item.target })
@@ -473,6 +497,18 @@ function operationConfirmCopy(operation: ConfirmOperation, t: TFunction) {
         confirm: t('deploymentsPage.operationConfirm.rollback.confirm'),
         description: t('deploymentsPage.operationConfirm.rollback.description', { name }),
         title: t('deploymentsPage.operationConfirm.rollback.title'),
+      }
+    case 'stop':
+      return {
+        confirm: t('deploymentsPage.operationConfirm.stop.confirm'),
+        description: t('deploymentsPage.operationConfirm.stop.description', { count: operation.target.replicas, name }),
+        title: t('deploymentsPage.operationConfirm.stop.title'),
+      }
+    case 'restore':
+      return {
+        confirm: t('deploymentsPage.operationConfirm.restore.confirm', { count: operation.replicas }),
+        description: t('deploymentsPage.operationConfirm.restore.description', { count: operation.replicas, name }),
+        title: t('deploymentsPage.operationConfirm.restore.title', { count: operation.replicas }),
       }
     case 'pullLatest':
       return {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DeploymentRuntimeStatus, InternalServiceEndpointValue } from './application-deployment-runtime-utils'
 import type { BuildRun, DeploymentTarget, GatewayRoute, Release } from '@/api'
-import { CircleStop, Download, Eye, LoaderCircle, MoreHorizontal, Package, PanelRightOpen, Pencil, Plus, RefreshCw, Rocket, RotateCcw, Sparkles, Terminal, Trash2 } from 'lucide-react'
+import { CircleStop, Download, Eye, LoaderCircle, MoreHorizontal, Package, PanelRightOpen, Pencil, Play, Plus, Power, RefreshCw, Rocket, RotateCcw, Sparkles, Terminal, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -58,6 +58,7 @@ export interface DeploymentOperationPending {
   pullLatest?: string
   restart?: string
   rollback?: string
+  scale?: string
 }
 
 interface DeploymentTargetRowActions {
@@ -74,7 +75,9 @@ interface DeploymentTargetRowActions {
   onOpenReleaseDialog: (deploymentTargetId: string) => void
   onPullLatestImageDeploy: (target: DeploymentTarget) => void
   onRestart: (target: DeploymentTarget) => void
+  onRestoreReplicas: (target: DeploymentTarget, replicas: number) => void
   onRollback: (item: DeploymentTargetRow) => void
+  onStopTarget: (target: DeploymentTarget) => void
   onViewLogs: (release: Release, options?: { view?: 'deployment' | 'runtime', pod?: string, previous?: boolean }) => void
 }
 
@@ -95,7 +98,9 @@ export function ApplicationDeploymentTargetsList({
   onEditTarget,
   onPullLatestImageDeploy,
   onRestart,
+  onRestoreReplicas,
   onRollback,
+  onStopTarget,
   onViewLogs,
   operationPending,
   projectId,
@@ -149,7 +154,9 @@ export function ApplicationDeploymentTargetsList({
     onOpenReleaseDialog,
     onPullLatestImageDeploy,
     onRestart,
+    onRestoreReplicas,
     onRollback,
+    onStopTarget,
     onViewLogs,
   }
   const emptyActions = (
@@ -290,6 +297,25 @@ function DeploymentTargetActions({
             <RefreshCw className="size-4" />
             {t('deploymentsPage.restart')}
           </DropdownMenuItem>
+          {target.replicas === 0
+            ? (
+                <DropdownMenuItem
+                  disabled={deleting || pending.scale === target.id}
+                  onSelect={() => actions.onRestoreReplicas(target, target.previousReplicas && target.previousReplicas > 0 ? target.previousReplicas : 1)}
+                >
+                  <Play className="size-4" />
+                  {t('deploymentsPage.restoreReplicasAction', { count: target.previousReplicas && target.previousReplicas > 0 ? target.previousReplicas : 1 })}
+                </DropdownMenuItem>
+              )
+            : (
+                <DropdownMenuItem
+                  disabled={deleting || pending.scale === target.id}
+                  onSelect={() => actions.onStopTarget(target)}
+                >
+                  <Power className="size-4" />
+                  {t('deploymentsPage.stopToZeroAction')}
+                </DropdownMenuItem>
+              )}
           {release && (
             <DropdownMenuItem
               disabled={deleting || release.status !== 'succeeded' || !item.rollbackTo || pending.rollback === target.id}
