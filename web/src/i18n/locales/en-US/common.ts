@@ -222,6 +222,12 @@ const common = {
     secretReplace: 'Replace',
     secretClear: 'Clear',
   },
+  markdownEditor: {
+    writeTab: 'Write',
+    previewTab: 'Preview',
+    previewEmpty: 'Nothing to preview yet',
+    placeholder: 'Supports Markdown (links, bold, lists, code blocks, https:// images)…',
+  },
 }
 
 export default common

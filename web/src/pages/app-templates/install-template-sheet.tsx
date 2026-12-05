@@ -13,6 +13,7 @@ import { useSession } from '@/app/session-context'
 import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { ErrorState } from '@/components/common/error-state'
 import { FormField as Field } from '@/components/common/form-field'
+import { MarkdownContent } from '@/components/common/markdown-content'
 import { ProjectSpaceSelect } from '@/components/common/project-space-select'
 import { StatusBadge } from '@/components/common/status-badge'
 import { CpuQuotaInput, MemoryQuotaInput } from '@/components/common/unit-input'
@@ -153,7 +154,16 @@ export function InstallTemplateSheet({
                   </div>
                 </div>
               </div>
-              <SheetDescription className="leading-5">{templateDescription(summary, t)}</SheetDescription>
+              <SheetDescription asChild>
+                <div>
+                  <MarkdownContent
+                    allowImages
+                    className="text-sm leading-5 text-muted-foreground [&_ol]:my-1.5 [&_p]:my-1.5 [&_ul]:my-1.5"
+                  >
+                    {templateDescription(summary, t)}
+                  </MarkdownContent>
+                </div>
+              </SheetDescription>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <TemplateSourceLinks template={summary} />
                 {canManagePlatformTemplates && !isSystemComponentTemplate(summary) && (onExportTemplate || (summary.source === 'platform' && onEditPlatformTemplate)) && (

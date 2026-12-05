@@ -124,16 +124,10 @@ export function AppTemplatesPage() {
 
   async function openEditById(templateId: string) {
     try {
-      const cached = queryClient.getQueryData<PlatformAppTemplate[]>(['platform-app-templates'])
-      const foundCached = cached?.find(item => item.id === templateId || item.slug === templateId)
-      if (foundCached) {
-        closeInstallSheet()
-        openEditDialog(foundCached)
-        return
-      }
       const list = await queryClient.fetchQuery({
         queryFn: ({ signal }) => api.listPlatformAppTemplates(undefined, signal),
         queryKey: ['platform-app-templates'],
+        staleTime: 0,
       })
       const found = list.find(item => item.id === templateId || item.slug === templateId)
       if (found) {

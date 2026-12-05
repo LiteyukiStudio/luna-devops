@@ -222,6 +222,12 @@ const common = {
     secretReplace: '교체',
     secretClear: '삭제',
   },
+  markdownEditor: {
+    writeTab: '작성',
+    previewTab: '미리보기',
+    previewEmpty: '미리볼 내용이 없습니다',
+    placeholder: 'Markdown(링크, 굵게, 목록, 코드 블록, https:// 이미지 등) 지원…',
+  },
 }
 
 export default common

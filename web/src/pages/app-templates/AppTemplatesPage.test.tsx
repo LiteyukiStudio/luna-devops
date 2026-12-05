@@ -826,6 +826,211 @@ describe('app template installation', () => {
     await waitFor(() => expect(mocks.listProjectVolumes).toHaveBeenCalledTimes(2))
     expect(within(installDialog).queryByText(i18next.t('projectVolumes.loadFailedDescription'))).not.toBeInTheDocument()
   })
+
+  it('loads fresh platform template values when reopening edit from the install sheet after saving', async () => {
+    mocks.session.user.role = PlatformRole.Admin
+    const initialTemplate = {
+      id: 'ptpl_portal',
+      slug: 'internal-portal',
+      name: 'Internal Portal',
+      description: 'Internal operations portal',
+      category: 'developerTool',
+      icon: '',
+      version: '1.2.0',
+      isMultiComponent: false,
+      enabled: true,
+      featured: false,
+      popularityWeight: 60,
+      officialWebsite: 'https://portal.example.com',
+      officialRepository: '',
+      image: 'registry.example.com/portal:1.2.0',
+      servicePort: 8080,
+      defaultReplicas: 1,
+      defaultCPU: '250m',
+      defaultMemory: '512Mi',
+      containerCommand: '',
+      containerArgs: '',
+      fsGroup: '',
+      dataVolumes: [],
+      env: {},
+      secretEnv: {},
+      configFiles: [],
+      secretFiles: [],
+      components: [],
+      values: [],
+      createdBy: 'usr_1',
+      createdAt: '2026-08-29T00:00:00Z',
+      updatedAt: '2026-08-29T00:00:00Z',
+    }
+    const updatedTemplate = {
+      ...initialTemplate,
+      defaultCPU: '2',
+      defaultMemory: '2Gi',
+      updatedAt: '2026-08-29T00:05:00Z',
+    }
+    const summary = {
+      id: 'ptpl_portal',
+      slug: 'internal-portal',
+      name: 'Internal Portal',
+      description: 'Internal operations portal',
+      category: 'developerTool',
+      source: 'platform' as const,
+      icon: '',
+      version: '1.2.0',
+      image: 'registry.example.com/portal:1.2.0',
+      servicePort: 8080,
+      isMultiComponent: false,
+      components: [],
+      featured: false,
+      popularityWeight: 60,
+      hasPersistentVolume: false,
+    }
+
+    mocks.listAppTemplates.mockResolvedValue([summary])
+    mocks.getAppTemplate.mockResolvedValue({
+      ...summary,
+      defaultReplicas: 1,
+      defaultCPU: '250m',
+      defaultMemory: '512Mi',
+      officialWebsite: 'https://portal.example.com',
+      officialRepository: '',
+      dataVolumes: [],
+      components: [],
+      values: [],
+    })
+    mocks.listPlatformAppTemplates
+      .mockResolvedValueOnce([initialTemplate])
+      .mockResolvedValueOnce([updatedTemplate])
+    mocks.updatePlatformAppTemplate.mockResolvedValue(updatedTemplate)
+
+    const user = userEvent.setup()
+    renderPage()
+
+    // First edit from install sheet (PlatformTemplateManagerSheet remains closed).
+    const firstInstallSheet = await openInstallSheet(user, 'Internal Portal')
+    await user.click(await within(firstInstallSheet).findByRole('button', { name: i18next.t('appTemplatesPage.platformAdmin.edit') }))
+    const firstEditDialog = await screen.findByRole('dialog', { name: i18next.t('appTemplatesPage.platformAdmin.editDialogTitle') })
+
+    const cpuInput = within(firstEditDialog).getByLabelText(i18next.t('appTemplatesPage.cpu'), { selector: 'input' })
+    const memoryInput = within(firstEditDialog).getByLabelText(i18next.t('appTemplatesPage.memory'), { selector: 'input' })
+    expect(cpuInput).toHaveValue('250')
+    expect(memoryInput).toHaveValue('512')
+
+    await user.clear(cpuInput)
+    await user.type(cpuInput, '2')
+    await selectComboboxOption(user, within(firstEditDialog).getByRole('combobox', { name: i18next.t('common.cpuUnitLabel') }), i18next.t('common.cpuUnitCore'))
+    await user.clear(memoryInput)
+    await user.type(memoryInput, '2')
+    await selectComboboxOption(user, within(firstEditDialog).getByRole('combobox', { name: i18next.t('common.memoryUnitLabel') }), 'Gi')
+
+    await user.click(within(firstEditDialog).getByRole('button', { name: i18next.t('appTemplatesPage.platformAdmin.save') }))
+    await waitFor(() => expect(mocks.updatePlatformAppTemplate).toHaveBeenCalledWith('ptpl_portal', expect.objectContaining({
+      defaultCPU: '2',
+      defaultMemory: '2Gi',
+    })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: i18next.t('appTemplatesPage.platformAdmin.editDialogTitle') })).not.toBeInTheDocument())
+
+    // Reopen edit from install sheet: must show 2 / 2Gi rather than stale 250m / 512Mi.
+    const secondInstallSheet = await openInstallSheet(user, 'Internal Portal')
+    await user.click(await within(secondInstallSheet).findByRole('button', { name: i18next.t('appTemplatesPage.platformAdmin.edit') }))
+    const secondEditDialog = await screen.findByRole('dialog', { name: i18next.t('appTemplatesPage.platformAdmin.editDialogTitle') })
+
+    expect(mocks.listPlatformAppTemplates).toHaveBeenCalledTimes(2)
+    expect(within(secondEditDialog).getByLabelText(i18next.t('appTemplatesPage.cpu'), { selector: 'input' })).toHaveValue('2')
+    expect(within(secondEditDialog).getByLabelText(i18next.t('appTemplatesPage.memory'), { selector: 'input' })).toHaveValue('2')
+    expect(within(secondEditDialog).getByRole('combobox', { name: i18next.t('common.cpuUnitLabel') })).toHaveTextContent(i18next.t('common.cpuUnitCore'))
+    expect(within(secondEditDialog).getByRole('combobox', { name: i18next.t('common.memoryUnitLabel') })).toHaveTextContent('Gi')
+  })
+
+  it('renders template markdown descriptions in the install sheet, strips syntax on cards, and previews markdown in the editor', async () => {
+    mocks.session.user.role = PlatformRole.Admin
+    const markdownDesc = 'Hosted **Antigravity CLI**! [Docs](https://docs.liteyuki.org)'
+    const platformTemplate = {
+      id: 'ptpl_md',
+      slug: 'agy-container',
+      name: 'Agy Container',
+      description: markdownDesc,
+      category: 'developerTool',
+      icon: '',
+      version: '1.0.0',
+      isMultiComponent: false,
+      enabled: true,
+      featured: false,
+      popularityWeight: 60,
+      officialWebsite: 'https://docs.liteyuki.org',
+      officialRepository: '',
+      image: 'reg.liteyuki.org/devops/agy:latest',
+      servicePort: 8080,
+      defaultReplicas: 1,
+      defaultCPU: '2',
+      defaultMemory: '2Gi',
+      containerCommand: '',
+      containerArgs: '',
+      fsGroup: '',
+      dataVolumes: [],
+      env: {},
+      secretEnv: {},
+      configFiles: [],
+      secretFiles: [],
+      components: [],
+      values: [],
+      createdBy: 'usr_1',
+      createdAt: '2026-08-29T00:00:00Z',
+      updatedAt: '2026-08-29T00:00:00Z',
+    }
+    const summary = {
+      id: 'ptpl_md',
+      slug: 'agy-container',
+      name: 'Agy Container',
+      description: markdownDesc,
+      category: 'developerTool',
+      source: 'platform' as const,
+      icon: '',
+      version: '1.0.0',
+      image: 'reg.liteyuki.org/devops/agy:latest',
+      servicePort: 8080,
+      isMultiComponent: false,
+      components: [],
+      featured: false,
+      popularityWeight: 60,
+      hasPersistentVolume: false,
+    }
+
+    mocks.listAppTemplates.mockResolvedValue([summary])
+    mocks.getAppTemplate.mockResolvedValue({
+      ...summary,
+      defaultReplicas: 1,
+      defaultCPU: '2',
+      defaultMemory: '2Gi',
+      officialWebsite: 'https://docs.liteyuki.org',
+      officialRepository: '',
+      dataVolumes: [],
+      components: [],
+      values: [],
+    })
+    mocks.listPlatformAppTemplates.mockResolvedValue([platformTemplate])
+
+    const user = userEvent.setup()
+    renderPage()
+
+    // Card shows clean text without raw markdown link syntax.
+    const card = await screen.findByRole('button', { name: /^Agy Container/ })
+    expect(card).toHaveTextContent('Hosted Antigravity CLI! Docs')
+    expect(card).not.toHaveTextContent('[Docs](https://docs.liteyuki.org)')
+
+    // Install sheet renders Markdown with clickable external link.
+    const installDialog = await openInstallSheet(user, 'Agy Container')
+    const docsLink = within(installDialog).getByRole('link', { name: 'Docs' })
+    expect(docsLink).toHaveAttribute('href', 'https://docs.liteyuki.org/')
+    expect(docsLink).toHaveAttribute('target', '_blank')
+
+    // Platform template editor supports Write / Preview tabs for description.
+    await user.click(within(installDialog).getByRole('button', { name: i18next.t('appTemplatesPage.platformAdmin.edit') }))
+    const editDialog = await screen.findByRole('dialog', { name: i18next.t('appTemplatesPage.platformAdmin.editDialogTitle') })
+    await user.click(within(editDialog).getByRole('tab', { name: i18next.t('common.markdownEditor.previewTab') }))
+    const previewLink = within(editDialog).getByRole('link', { name: 'Docs' })
+    expect(previewLink).toHaveAttribute('href', 'https://docs.liteyuki.org/')
+  })
 })
 
 function escapeRegExp(value: string) {

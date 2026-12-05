@@ -7,6 +7,7 @@ import { api } from '@/api'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
 import { ErrorState } from '@/components/common/error-state'
+import { stripInlineMarkdown } from '@/components/common/inbox/message-format'
 import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -157,7 +158,7 @@ export function PlatformTemplateManagerSheet({
                           </StatusBadge>
                         </div>
                         {item.description && (
-                          <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">{item.description}</p>
+                          <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">{stripInlineMarkdown(item.description)}</p>
                         )}
                         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                           <Button

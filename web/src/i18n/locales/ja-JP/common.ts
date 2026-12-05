@@ -222,6 +222,12 @@ const common = {
     secretReplace: '置き換え',
     secretClear: 'クリア',
   },
+  markdownEditor: {
+    writeTab: '編集',
+    previewTab: 'プレビュー',
+    previewEmpty: 'プレビューする内容がありません',
+    placeholder: 'Markdown（リンク、太字、リスト、コードブロック、https:// 画像など）に対応…',
+  },
 }
 
 export default common

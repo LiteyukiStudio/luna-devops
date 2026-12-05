@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { api } from '@/api'
 import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { FormField as Field } from '@/components/common/form-field'
+import { MarkdownEditor } from '@/components/common/markdown-editor'
 import { CpuQuotaInput, MemoryQuotaInput } from '@/components/common/unit-input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -103,8 +104,12 @@ function PlatformTemplateEditorForm({
     },
     onMutate: () => onPendingChange(true),
     onSettled: () => onPendingChange(false),
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       toast.success(template ? t('appTemplatesPage.platformAdmin.updatedToast') : t('appTemplatesPage.platformAdmin.createdToast'))
+      if (template) {
+        queryClient.setQueryData<PlatformAppTemplate[]>(['platform-app-templates'], current =>
+          current?.map(item => (item.id === saved.id ? saved : item)))
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['app-templates'] }),
         queryClient.invalidateQueries({ queryKey: ['app-template'] }),
@@ -135,7 +140,24 @@ function PlatformTemplateEditorForm({
       </div>
 
       <Field error={errors.description?.message} label={t('appTemplatesPage.platformAdmin.description')}>
-        <Textarea className="min-h-16" disabled={pending} rows={2} {...register('description')} />
+        {fieldControl => (
+          <Controller
+            control={control}
+            name="description"
+            render={({ field }) => (
+              <MarkdownEditor
+                allowImages
+                disabled={pending}
+                minHeightClassName="min-h-28"
+                rows={4}
+                textareaProps={fieldControl}
+                value={field.value}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
+              />
+            )}
+          />
+        )}
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-4">

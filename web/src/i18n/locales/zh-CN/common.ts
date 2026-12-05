@@ -226,6 +226,12 @@ const common = {
     secretReplace: '替换',
     secretClear: '清除',
   },
+  markdownEditor: {
+    writeTab: '编写',
+    previewTab: '预览',
+    previewEmpty: '暂无内容',
+    placeholder: '支持 Markdown 语法（链接、加粗、列表、代码块、https:// 图片等）…',
+  },
 }
 
 export default common

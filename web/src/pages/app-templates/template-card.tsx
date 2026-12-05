@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { AppTemplate, AppTemplateSummary } from '@/api'
 import { ExternalLink } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { stripInlineMarkdown } from '@/components/common/inbox/message-format'
 import { StatusBadge } from '@/components/common/status-badge'
 import { parseFamiliarImageRef } from '@/lib/image-ref'
 import { cn } from '@/lib/utils'
@@ -37,7 +38,7 @@ export function TemplateCard({ template, onOpen }: { template: AppTemplateSummar
             : null}
       </span>
       <span className="mt-3 line-clamp-2 text-sm leading-5 text-muted-foreground">
-        {templateDescription(template, t)}
+        {stripInlineMarkdown(templateDescription(template, t))}
       </span>
       <span className="mt-auto flex min-w-0 items-center gap-2 pt-3 text-xs text-muted-foreground">
         {!multiComponent && template.image

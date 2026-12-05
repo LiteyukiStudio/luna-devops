@@ -1,21 +1,19 @@
 import type { Announcement, AnnouncementPayload } from '@/api'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { api } from '@/api'
 import { FormField as Field } from '@/components/common/form-field'
-import { MarkdownContent } from '@/components/common/markdown-content'
+import { MarkdownEditor } from '@/components/common/markdown-editor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
 
 const announcementFormSchema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -87,7 +85,6 @@ export function AnnouncementEditorDialog({
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [contentTab, setContentTab] = useState<'write' | 'preview'>('write')
 
   const form = useForm<AnnouncementFormValues>({
     resolver: zodResolver(announcementFormSchema),
@@ -99,14 +96,7 @@ export function AnnouncementEditorDialog({
       form.reset(defaultsFromAnnouncement(announcement))
   }, [announcement, form, open])
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen)
-      setContentTab('write')
-    onOpenChange(nextOpen)
-  }
-
   const bannerEnabled = form.watch('bannerEnabled')
-  const contentMarkdown = form.watch('contentMarkdown')
 
   const saveMutation = useMutation({
     mutationFn: async (values: AnnouncementFormValues) => {
@@ -144,7 +134,7 @@ export function AnnouncementEditorDialog({
   })
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
@@ -228,26 +218,26 @@ export function AnnouncementEditorDialog({
           </div>
 
           <Field label={t('announcementsPage.contentLabel')}>
-            <Tabs value={contentTab} onValueChange={value => setContentTab(value as 'write' | 'preview')}>
-              <TabsList className="mb-2 h-8">
-                <TabsTrigger className="text-xs" value="write">{t('announcementsPage.writeTab')}</TabsTrigger>
-                <TabsTrigger className="text-xs" value="preview">{t('announcementsPage.previewTab')}</TabsTrigger>
-              </TabsList>
-              <TabsContent className="mt-0" value="write">
-                <Textarea
-                  className="min-h-48 font-mono text-xs"
-                  placeholder={t('announcementsPage.contentPlaceholder')}
-                  {...form.register('contentMarkdown')}
-                />
-              </TabsContent>
-              <TabsContent className="mt-0" value="preview">
-                <div className="min-h-48 rounded-control border border-border bg-muted/20 p-3">
-                  {contentMarkdown.trim()
-                    ? <MarkdownContent allowImages>{contentMarkdown}</MarkdownContent>
-                    : <p className="text-xs text-muted-foreground">{t('announcementsPage.previewEmpty')}</p>}
-                </div>
-              </TabsContent>
-            </Tabs>
+            {fieldControl => (
+              <Controller
+                control={form.control}
+                name="contentMarkdown"
+                render={({ field }) => (
+                  <MarkdownEditor
+                    key={open ? (announcement?.id ?? 'create') : 'closed'}
+                    allowImages
+                    placeholder={t('announcementsPage.contentPlaceholder')}
+                    previewEmptyText={t('announcementsPage.previewEmpty')}
+                    previewLabel={t('announcementsPage.previewTab')}
+                    textareaProps={fieldControl}
+                    value={field.value}
+                    writeLabel={t('announcementsPage.writeTab')}
+                    onBlur={field.onBlur}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+            )}
           </Field>
 
           <div className="grid gap-3 rounded-control border border-border bg-muted/20 p-3">
