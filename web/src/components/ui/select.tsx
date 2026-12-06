@@ -7,12 +7,22 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 function Select({
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   const normalizedProps = 'value' in props && props.defaultValue === undefined
     ? { ...props, value: props.value ?? '' }
     : props
-  return <SelectPrimitive.Root data-slot="select" {...normalizedProps} />
+  const handleValueChange = onValueChange
+    ? (nextValue: string) => {
+        // Radix Select 禁止 `<SelectItem value="">`；下拉面板尚未展开时，表单内隐藏 `<select>`
+        // 在受控值变更后会因缺少对应 `<option>` 回退为 `""` 并派发伪造的 change 事件。
+        if (nextValue === '')
+          return
+        onValueChange(nextValue)
+      }
+    : undefined
+  return <SelectPrimitive.Root data-slot="select" {...normalizedProps} onValueChange={handleValueChange} />
 }
 
 function SelectGroup({

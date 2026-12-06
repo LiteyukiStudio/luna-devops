@@ -80,7 +80,7 @@ export function AIModelManagement() {
     form.setValue('cachedInputCreditsPerMillion', suggestedPreset.prices.cachedInput, { shouldValidate: true })
   }
   return (
-    <div className="mt-4 max-w-3xl">
+    <div className="min-w-0">
       <div className="grid gap-4">
         <DataList
           columns={[

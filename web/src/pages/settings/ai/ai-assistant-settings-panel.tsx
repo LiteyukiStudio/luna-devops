@@ -2,7 +2,7 @@ import type { AISettingsFormValues } from './ai-assistant-settings'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FlaskConical, LoaderCircle, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -66,6 +66,7 @@ const runtimeDefaultFields = [
 
 export function AIAssistantSettingsPanel() {
   const { t } = useTranslation()
+  const settingsFormId = useId()
   const queryClient = useQueryClient()
   const configs = useQuery({ queryKey: ['configs'], queryFn: api.getConfigs })
   const definitions = useQuery({ queryKey: ['config-definitions'], queryFn: api.listConfigDefinitions })
@@ -103,6 +104,8 @@ export function AIAssistantSettingsPanel() {
     toast.info(t('settings.ai.defaultsRestored'))
   }
 
+  const submitSettings = form.handleSubmit(values => save.mutate(values))
+
   const errors = form.formState.errors
   const providerTimeoutSeconds = form.watch('providerTimeoutSeconds')
   const maxRequestRetries = form.watch('maxRequestRetries')
@@ -112,12 +115,17 @@ export function AIAssistantSettingsPanel() {
   const observabilityEnabled = form.watch('observabilityEnabled')
 
   return (
-    <>
+    <div className="grid max-w-3xl gap-5">
       {configs.isPending || definitions.isPending
-        ? <SettingsSkeleton />
+        ? (
+            <>
+              <SettingsSkeleton />
+              <AIModelManagement />
+            </>
+          )
         : configs.isError || definitions.isError
           ? (
-              <div className="max-w-3xl">
+              <>
                 <ErrorState
                   description={t('settings.configDefinitionsFailedDescription')}
                   retrying={configs.isFetching || definitions.isFetching}
@@ -129,10 +137,11 @@ export function AIAssistantSettingsPanel() {
                       void definitions.refetch()
                   }}
                 />
-              </div>
+                <AIModelManagement />
+              </>
             )
           : (
-              <form className="grid max-w-3xl gap-5" onSubmit={form.handleSubmit(values => save.mutate(values))}>
+              <>
                 <PageChromeTools>
                   <Button
                     disabled={!runtimeDefaultsReady || save.isPending}
@@ -144,104 +153,110 @@ export function AIAssistantSettingsPanel() {
                     {t('settings.restoreDefaults')}
                   </Button>
                 </PageChromeTools>
-                <Surface className="grid gap-5 p-6" variant="bordered">
-                  <Controller
-                    control={form.control}
-                    name="enabled"
-                    render={({ field }) => <ControlledCheckboxField description={t('settings.ai.enabledHint')} field={field}>{t('settings.ai.enabled')}</ControlledCheckboxField>}
-                  />
-                  <Field hint={t('settings.ai.accessModeHint')} label={t('settings.ai.accessMode')} required>
-                    {fieldControl => (
-                      <Controller
-                        control={form.control}
-                        name="accessMode"
-                        render={({ field }) => (
-                          <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                            <SelectTrigger {...fieldControl} ref={field.ref} className="w-full" onBlur={field.onBlur}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="all_authenticated">{t('settings.ai.accessModeAllAuthenticated')}</SelectItem>
-                              <SelectItem value="admins">{t('settings.ai.accessModeAdmins')}</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        )}
-                      />
-                    )}
-                  </Field>
-                  <div className="grid gap-4 @xl/workspace:grid-cols-2">
-                    <Field error={errors.baseUrl?.message} hint={t('settings.ai.baseUrlHint')} label={t('settings.ai.baseUrl')} required>
-                      <Input autoComplete="url" placeholder="https://api.example.com/v1" {...form.register('baseUrl')} />
-                    </Field>
-                    <Field hint={t('settings.ai.providerCompatibilityHint')} label={t('settings.ai.providerCompatibility')} required>
+                <form className="grid gap-5" id={settingsFormId} onSubmit={submitSettings}>
+                  <Surface className="grid gap-5 p-6" variant="bordered">
+                    <Controller
+                      control={form.control}
+                      name="enabled"
+                      render={({ field }) => <ControlledCheckboxField description={t('settings.ai.enabledHint')} field={field}>{t('settings.ai.enabled')}</ControlledCheckboxField>}
+                    />
+                    <Field error={errors.accessMode?.message} hint={t('settings.ai.accessModeHint')} label={t('settings.ai.accessMode')} required>
                       {fieldControl => (
                         <Controller
                           control={form.control}
-                          name="providerCompatibility"
+                          name="accessMode"
                           render={({ field }) => (
                             <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                              <SelectTrigger {...fieldControl} ref={field.ref} aria-label={t('settings.ai.providerCompatibility')} className="w-full" onBlur={field.onBlur}>
+                              <SelectTrigger {...fieldControl} ref={field.ref} className="w-full" onBlur={field.onBlur}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="auto">{t('settings.ai.providerCompatibilityAuto')}</SelectItem>
-                                <SelectItem value="openai">{t('settings.ai.providerCompatibilityOpenAI')}</SelectItem>
-                                <SelectItem value="deepseek">{t('settings.ai.providerCompatibilityDeepSeek')}</SelectItem>
+                                <SelectItem value="all_authenticated">{t('settings.ai.accessModeAllAuthenticated')}</SelectItem>
+                                <SelectItem value="admins">{t('settings.ai.accessModeAdmins')}</SelectItem>
                               </SelectContent>
                             </Select>
                           )}
                         />
                       )}
                     </Field>
-                  </div>
-                  <Field error={errors.apiKey?.message} hint={t('settings.ai.apiKeyHint')} label={t('settings.ai.apiKey')} required>
-                    <Input autoComplete="off" placeholder={form.getValues('apiKeyConfigured') ? t('settings.ai.secretUnchanged') : 'sk-…'} type="password" {...form.register('apiKey')} />
-                  </Field>
-                  <Field hint={t('settings.ai.promptCacheKeyModeHint')} label={t('settings.ai.promptCacheKeyMode')} required>
-                    {fieldControl => (
-                      <Controller
-                        control={form.control}
-                        name="promptCacheKeyMode"
-                        render={({ field }) => (
-                          <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                            <SelectTrigger {...fieldControl} ref={field.ref} aria-label={t('settings.ai.promptCacheKeyMode')} className="w-full" onBlur={field.onBlur}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="auto">{t('settings.ai.promptCacheKeyModeAuto')}</SelectItem>
-                              <SelectItem value="enabled">{t('settings.ai.promptCacheKeyModeEnabled')}</SelectItem>
-                              <SelectItem value="disabled">{t('settings.ai.promptCacheKeyModeDisabled')}</SelectItem>
-                            </SelectContent>
-                          </Select>
+                    <div className="grid gap-4 @xl/workspace:grid-cols-2">
+                      <Field error={errors.baseUrl?.message} hint={t('settings.ai.baseUrlHint')} label={t('settings.ai.baseUrl')} required>
+                        <Input autoComplete="url" placeholder="https://api.example.com/v1" {...form.register('baseUrl')} />
+                      </Field>
+                      <Field error={errors.providerCompatibility?.message} hint={t('settings.ai.providerCompatibilityHint')} label={t('settings.ai.providerCompatibility')} required>
+                        {fieldControl => (
+                          <Controller
+                            control={form.control}
+                            name="providerCompatibility"
+                            render={({ field }) => (
+                              <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+                                <SelectTrigger {...fieldControl} ref={field.ref} aria-label={t('settings.ai.providerCompatibility')} className="w-full" onBlur={field.onBlur}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="auto">{t('settings.ai.providerCompatibilityAuto')}</SelectItem>
+                                  <SelectItem value="openai">{t('settings.ai.providerCompatibilityOpenAI')}</SelectItem>
+                                  <SelectItem value="deepseek">{t('settings.ai.providerCompatibilityDeepSeek')}</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            )}
+                          />
                         )}
-                      />
-                    )}
-                  </Field>
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="text-sm font-medium" id="channel-affinity-label">{t('settings.ai.channelAffinity')}</span>
-                      <HelpTip id="channel-affinity-description" label={t('settings.ai.channelAffinity')}>
-                        {t('settings.ai.channelAffinityDescription')}
-                        {' '}
-                        {t('settings.ai.channelAffinityTip')}
-                      </HelpTip>
+                      </Field>
                     </div>
-                    <Controller
-                      control={form.control}
-                      name="channelAffinityEnabled"
-                      render={({ field }) => (
-                        <Switch
-                          aria-describedby="channel-affinity-description"
-                          aria-labelledby="channel-affinity-label"
-                          checked={field.value}
-                          name={field.name}
-                          ref={field.ref}
-                          onBlur={field.onBlur}
-                          onCheckedChange={field.onChange}
+                    <Field error={errors.apiKey?.message} hint={t('settings.ai.apiKeyHint')} label={t('settings.ai.apiKey')} required>
+                      <Input autoComplete="off" placeholder={form.getValues('apiKeyConfigured') ? t('settings.ai.secretUnchanged') : 'sk-…'} type="password" {...form.register('apiKey')} />
+                    </Field>
+                    <Field error={errors.promptCacheKeyMode?.message} hint={t('settings.ai.promptCacheKeyModeHint')} label={t('settings.ai.promptCacheKeyMode')} required>
+                      {fieldControl => (
+                        <Controller
+                          control={form.control}
+                          name="promptCacheKeyMode"
+                          render={({ field }) => (
+                            <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+                              <SelectTrigger {...fieldControl} ref={field.ref} aria-label={t('settings.ai.promptCacheKeyMode')} className="w-full" onBlur={field.onBlur}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="auto">{t('settings.ai.promptCacheKeyModeAuto')}</SelectItem>
+                                <SelectItem value="enabled">{t('settings.ai.promptCacheKeyModeEnabled')}</SelectItem>
+                                <SelectItem value="disabled">{t('settings.ai.promptCacheKeyModeDisabled')}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
                         />
                       )}
-                    />
-                  </div>
+                    </Field>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="text-sm font-medium" id="channel-affinity-label">{t('settings.ai.channelAffinity')}</span>
+                        <HelpTip id="channel-affinity-description" label={t('settings.ai.channelAffinity')}>
+                          {t('settings.ai.channelAffinityDescription')}
+                          {' '}
+                          {t('settings.ai.channelAffinityTip')}
+                        </HelpTip>
+                      </div>
+                      <Controller
+                        control={form.control}
+                        name="channelAffinityEnabled"
+                        render={({ field }) => (
+                          <Switch
+                            aria-describedby="channel-affinity-description"
+                            aria-labelledby="channel-affinity-label"
+                            checked={field.value}
+                            name={field.name}
+                            ref={field.ref}
+                            onBlur={field.onBlur}
+                            onCheckedChange={field.onChange}
+                          />
+                        )}
+                      />
+                    </div>
+                    <p className="text-sm leading-6 text-muted-foreground">{t('settings.ai.securitySummary')}</p>
+                  </Surface>
+                </form>
+                <AIModelManagement />
+                <Surface className="grid gap-5 p-6" variant="bordered">
                   <ProgressiveSection
                     description={t('settings.ai.runtimeDescription')}
                     storageKey="luna-settings-ai-runtime-open"
@@ -255,16 +270,16 @@ export function AIAssistantSettingsPanel() {
                   >
                     <div className="grid gap-4 @xl/workspace:grid-cols-2">
                       <Field error={errors.providerTimeoutSeconds?.message} hint={t('settings.ai.providerTimeoutHint')} label={t('settings.ai.providerTimeout')}>
-                        <Input max={900} min={1} step={1} type="number" {...form.register('providerTimeoutSeconds', { valueAsNumber: true })} />
+                        <Input form={settingsFormId} max={900} min={1} step={1} type="number" {...form.register('providerTimeoutSeconds', { valueAsNumber: true })} />
                       </Field>
                       <Field error={errors.maxRequestRetries?.message} hint={t('settings.ai.maxRequestRetriesHint')} label={t('settings.ai.maxRequestRetries')}>
-                        <Input max={10} min={0} step={1} type="number" {...form.register('maxRequestRetries', { valueAsNumber: true })} />
+                        <Input form={settingsFormId} max={10} min={0} step={1} type="number" {...form.register('maxRequestRetries', { valueAsNumber: true })} />
                       </Field>
                       <Field error={errors.runTimeoutSeconds?.message} hint={t('settings.ai.runTimeoutHint')} label={t('settings.ai.runTimeout')}>
-                        <Input max={7200} min={30} step={1} type="number" {...form.register('runTimeoutSeconds', { valueAsNumber: true })} />
+                        <Input form={settingsFormId} max={7200} min={30} step={1} type="number" {...form.register('runTimeoutSeconds', { valueAsNumber: true })} />
                       </Field>
                       <Field error={errors.agentConcurrentRuns?.message} hint={t('settings.ai.agentConcurrentRunsHint')} label={t('settings.ai.agentConcurrentRuns')}>
-                        <Input max={100} min={1} step={1} type="number" {...form.register('agentConcurrentRuns', { valueAsNumber: true })} />
+                        <Input form={settingsFormId} max={100} min={1} step={1} type="number" {...form.register('agentConcurrentRuns', { valueAsNumber: true })} />
                       </Field>
                     </div>
                   </ProgressiveSection>
@@ -279,9 +294,9 @@ export function AIAssistantSettingsPanel() {
                       name="observabilityEnabled"
                       render={({ field }) => <ControlledCheckboxField description={t('settings.ai.observabilityEnabledHint')} field={field}>{t('settings.ai.observabilityEnabled')}</ControlledCheckboxField>}
                     />
-                    <ObservabilitySourceFields form={form} source="prometheus" />
-                    <ObservabilitySourceFields form={form} source="loki" tenant />
-                    <ObservabilitySourceFields form={form} source="tempo" tenant />
+                    <ObservabilitySourceFields form={form} formId={settingsFormId} source="prometheus" />
+                    <ObservabilitySourceFields form={form} formId={settingsFormId} source="loki" tenant />
+                    <ObservabilitySourceFields form={form} formId={settingsFormId} source="tempo" tenant />
                     <p className="text-xs text-muted-foreground">{t('settings.ai.observabilitySaveWarning')}</p>
                   </ProgressiveSection>
                   <ProgressiveSection
@@ -300,26 +315,27 @@ export function AIAssistantSettingsPanel() {
                         <Textarea
                           autoComplete="off"
                           className="min-h-28 font-mono text-sm"
+                          form={settingsFormId}
                           placeholder={form.getValues('webProxyPoolConfigured') ? t('settings.ai.secretUnchanged') : 'http://user:password@proxy.example.com:888'}
                           {...form.register('webProxyPool')}
                         />
                       </Field>
                     </div>
                   </ProgressiveSection>
-                  <p className="text-sm leading-6 text-muted-foreground">{t('settings.ai.securitySummary')}</p>
                 </Surface>
                 <FloatingFormSaveBar
                   open={form.formState.isDirty}
                   pending={save.isPending}
                   saveDisabled={!form.formState.isValid}
                   saveLabel={t('settings.saveConfig')}
+                  saveType="button"
                   tone={form.formState.isValid ? 'primary' : 'danger'}
                   onDiscard={() => form.reset(configs.data ? aiSettingsFormValues(configs.data) : defaults)}
+                  onSave={() => void submitSettings()}
                 />
-              </form>
+              </>
             )}
-      <AIModelManagement />
-    </>
+    </div>
   )
 }
 
@@ -363,7 +379,7 @@ function promptCacheKeyModeValue(value: string | undefined): FormValues['promptC
   return value === 'enabled' || value === 'disabled' ? value : 'auto'
 }
 
-function ObservabilitySourceFields({ form, source, tenant = false }: { form: ReturnType<typeof useForm<FormValues>>, source: 'prometheus' | 'loki' | 'tempo', tenant?: boolean }) {
+function ObservabilitySourceFields({ form, formId, source, tenant = false }: { form: ReturnType<typeof useForm<FormValues>>, formId: string, source: 'prometheus' | 'loki' | 'tempo', tenant?: boolean }) {
   const { t } = useTranslation()
   const urlField = `${source}Url` as const
   const tokenField = `${source}Token` as const
@@ -402,11 +418,11 @@ function ObservabilitySourceFields({ form, source, tenant = false }: { form: Ret
       </div>
       <div className="grid gap-4 @xl/workspace:grid-cols-2">
         <Field error={errors[urlField]?.message} hint={t('settings.ai.observabilityUrlHint')} label={t('settings.ai.observabilityUrl')} required={form.watch('observabilityEnabled')}>
-          <Input autoComplete="url" placeholder={`http://${source}:${source === 'prometheus' ? '9090' : source === 'loki' ? '3100' : '3200'}`} {...form.register(urlField)} />
+          <Input autoComplete="url" form={formId} placeholder={`http://${source}:${source === 'prometheus' ? '9090' : source === 'loki' ? '3100' : '3200'}`} {...form.register(urlField)} />
         </Field>
-        {tenant && <Field label={t('settings.ai.observabilityTenantId')}><Input autoComplete="off" {...form.register(tenantField)} /></Field>}
+        {tenant && <Field label={t('settings.ai.observabilityTenantId')}><Input autoComplete="off" form={formId} {...form.register(tenantField)} /></Field>}
         <Field hint={t('settings.ai.observabilityTokenHint')} label={t('settings.ai.observabilityToken')}>
-          <Input autoComplete="off" placeholder={form.getValues(configuredField) ? t('settings.ai.secretUnchanged') : ''} type="password" {...form.register(tokenField)} />
+          <Input autoComplete="off" form={formId} placeholder={form.getValues(configuredField) ? t('settings.ai.secretUnchanged') : ''} type="password" {...form.register(tokenField)} />
         </Field>
       </div>
     </div>
