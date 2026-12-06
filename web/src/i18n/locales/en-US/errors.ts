@@ -124,7 +124,15 @@ const errors = {
   },
   gateway_route: {
     external_cert_mode_required: 'Only enabled gateway routes using external certificate mode can trigger verification.',
+    delete_in_progress: 'This gateway route is being deleted and cannot be modified.',
     target_internal: 'This deployment target is internal and cannot have routes.',
+    auth_mode_invalid: 'Unsupported gateway route authentication mode.',
+    auth_adapter_unsupported: 'The selected runtime cluster gateway controller does not support gateway-level authentication.',
+    auth_credential_kind_invalid: 'Unsupported gateway authentication credential kind.',
+    auth_credential_name_invalid: 'Username must be 1–64 letters, numbers, or . _ @ -, and cannot start with __luna_.',
+    auth_credential_password_invalid: 'Password must be 8 to 72 bytes and cannot be blank.',
+    auth_credential_exists: 'An active credential with this name already exists on this route.',
+    auth_credential_not_found: 'Gateway route authentication credential was not found.',
   },
   deployment_target: {
     internal_has_routes: 'This deployment target still has routes. Delete them before making it internal.',

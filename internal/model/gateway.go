@@ -6,6 +6,13 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	GatewayRouteAuthModeNone  = "none"
+	GatewayRouteAuthModeBasic = "basic"
+
+	GatewayRouteAuthCredentialKindBasicUser = "basic_user"
+)
+
 type GatewayRoute struct {
 	CreatedAt              time.Time        `json:"createdAt"`
 	UpdatedAt              time.Time        `json:"updatedAt"`
@@ -22,6 +29,7 @@ type GatewayRoute struct {
 	DomainSuffix           string           `gorm:"not null;default:''" json:"domainSuffix"`
 	Path                   string           `gorm:"not null;default:/" json:"path"`
 	TLSMode                string           `gorm:"not null;default:http-only" json:"tlsMode"`
+	AuthMode               string           `gorm:"not null;default:none" json:"authMode"`
 	ParentGatewayName      string           `gorm:"not null;default:''" json:"parentGatewayName"`
 	ParentGatewayNamespace string           `gorm:"not null;default:''" json:"parentGatewayNamespace"`
 	SectionName            string           `gorm:"not null;default:''" json:"sectionName"`
@@ -46,6 +54,7 @@ type GatewayRoute struct {
 	RouteSummary           string           `gorm:"-" json:"routeSummary"`
 	CreatedBy              string           `gorm:"index" json:"createdBy"`
 	Conditions             []RouteCondition `gorm:"-" json:"conditions"`
+	AuthCredentialCount    int64            `gorm:"-" json:"authCredentialCount"`
 	ServicePort            int              `gorm:"not null;default:80" json:"servicePort"`
 	BackendWeight          int              `gorm:"not null;default:1" json:"backendWeight"`
 	Enabled                bool             `gorm:"not null;default:true" json:"enabled"`
@@ -58,4 +67,20 @@ type RouteCondition struct {
 	Reason             string `json:"reason"`
 	Message            string `json:"message"`
 	ObservedGeneration int64  `json:"observedGeneration"`
+}
+
+type GatewayRouteAuthCredential struct {
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
+	ExpiresAt   *time.Time `json:"expiresAt"`
+	LastUsedAt  *time.Time `json:"lastUsedAt"`
+	RevokedAt   *time.Time `json:"revokedAt"`
+	ID          string     `gorm:"primaryKey" json:"id"`
+	RouteID     string     `gorm:"index;not null" json:"routeId"`
+	ProjectID   string     `gorm:"index;not null" json:"projectId"`
+	Kind        string     `gorm:"not null" json:"kind"`
+	Name        string     `gorm:"not null" json:"name"`
+	SecretHash  string     `gorm:"not null" json:"-"`
+	TokenPrefix string     `gorm:"not null;default:''" json:"tokenPrefix"`
+	CreatedBy   string     `gorm:"not null;default:''" json:"createdBy"`
 }

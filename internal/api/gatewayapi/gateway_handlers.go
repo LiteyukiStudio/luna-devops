@@ -41,6 +41,7 @@ func (h *Handlers) ListGatewayRoutes(ctx *gin.Context) {
 		return
 	}
 	routes = h.observeGatewayRoutes(ctx.Request.Context(), routes)
+	h.populateGatewayRouteAuthCounts(ctx.Request.Context(), routes)
 	ctx.JSON(http.StatusOK, paginatedResponse(h.gatewayRoutesWithAccessURL(routes, ctx.Request.Context()), total, pagination))
 }
 
@@ -57,6 +58,9 @@ func (h *Handlers) GetGatewayRoute(ctx *gin.Context) {
 	if len(routes) == 1 {
 		route = routes[0]
 	}
+	counted := []model.GatewayRoute{route}
+	h.populateGatewayRouteAuthCounts(ctx.Request.Context(), counted)
+	route = counted[0]
 	route, err := h.gatewayRouteWithAccessURL(route, ctx.Request.Context())
 	if err != nil {
 		h.writeGatewayRuntimeClusterError(ctx, err)
@@ -130,6 +134,9 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
+	if strings.TrimSpace(input.AuthMode) == "" {
+		input.AuthMode = route.AuthMode
+	}
 	next, ok := h.gatewayRouteFromInput(ctx, project, user, route.CreatedBy, input, route.ID)
 	if !ok {
 		return
@@ -151,6 +158,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.Path = next.Path
 	route.ServicePort = next.ServicePort
 	route.TLSMode = next.TLSMode
+	route.AuthMode = next.AuthMode
 	route.CNAMEName = next.CNAMEName
 	route.CNAMETarget = next.CNAMETarget
 	route.Enabled = next.Enabled
@@ -180,6 +188,9 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	}
 	h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(h.host.DBFor(ctx), project.ID), ctx.Request.Context())
 	h.notifyExternalCertRouteSaved(ctx.Request.Context(), route, &previousRoute, user.Email)
+	counted := []model.GatewayRoute{route}
+	h.populateGatewayRouteAuthCounts(ctx.Request.Context(), counted)
+	route = counted[0]
 	route.Status = "progressing"
 	route.ObservationCode = "gateway_route.apply_queued"
 	ctx.JSON(http.StatusOK, route)

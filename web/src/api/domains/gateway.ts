@@ -1,8 +1,8 @@
-import type { AccessToken, AccessTokenScopeCatalog, ExternalCertTriggerResult, GatewayDomainCheckResult, GatewayRoute, PaginatedResponse, PaginationParams, PlatformExternalCertSettings, PlatformExternalCertSettingsPayload } from '../types'
+import type { AccessToken, AccessTokenScopeCatalog, ExternalCertTriggerResult, GatewayDomainCheckResult, GatewayRoute, GatewayRouteAuthCredential, GatewayRouteAuthCredentialInput, PaginatedResponse, PaginationParams, PlatformExternalCertSettings, PlatformExternalCertSettingsPayload } from '../types'
 import { paginationQuery, request } from '../core'
 import { selectionItems, selectionPageParams } from '../selection-page'
 
-type GatewayRoutePayload = Omit<GatewayRoute, 'id' | 'projectId' | 'createdBy' | 'createdAt' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'routeSummary' | 'conditions' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt'>
+type GatewayRoutePayload = Omit<GatewayRoute, 'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'routeSummary' | 'conditions' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt'>
 interface GatewayDomainCheckParams {
   deploymentTargetId?: string
   domainSuffix?: string
@@ -23,6 +23,12 @@ export const gatewayApi = {
     request<GatewayRoute>(`/projects/${projectId}/gateway-routes/${routeId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteGatewayRoute: (projectId: string, routeId: string) =>
     request<void>(`/projects/${projectId}/gateway-routes/${routeId}`, { method: 'DELETE' }),
+  listGatewayRouteAuthCredentials: (projectId: string, routeId: string) =>
+    request<GatewayRouteAuthCredential[]>(`/projects/${projectId}/gateway-routes/${routeId}/auth-credentials`),
+  createGatewayRouteAuthCredential: (projectId: string, routeId: string, payload: GatewayRouteAuthCredentialInput) =>
+    request<GatewayRouteAuthCredential>(`/projects/${projectId}/gateway-routes/${routeId}/auth-credentials`, { method: 'POST', body: JSON.stringify(payload) }),
+  deleteGatewayRouteAuthCredential: (projectId: string, routeId: string, credentialId: string) =>
+    request<void>(`/projects/${projectId}/gateway-routes/${routeId}/auth-credentials/${credentialId}`, { method: 'DELETE' }),
   triggerGatewayRouteExternalCertificate: (projectId: string, routeId: string, payload: { force?: boolean } = {}) =>
     request<ExternalCertTriggerResult>(`/projects/${projectId}/gateway-routes/${routeId}/certificate/trigger`, { method: 'POST', body: JSON.stringify(payload) }),
   getPlatformExternalCertSettings: () =>

@@ -124,7 +124,15 @@ const errors = {
   },
   gateway_route: {
     external_cert_mode_required: '僅已啟用且 TLS 模式為外部憑證橋接的存取入口支援觸發憑證驗證。',
+    delete_in_progress: '此存取入口正在刪除中，無法修改設定或存取憑證。',
     target_internal: '此部署設定是內部服務，不能建立存取入口。',
+    auth_mode_invalid: '不支援的存取保護模式，請重新選擇。',
+    auth_adapter_unsupported: '目前執行叢集的閘道控制器暫不支援閘道級存取保護。',
+    auth_credential_kind_invalid: '不支援的閘道憑證類型。',
+    auth_credential_name_invalid: '使用者名稱格式無效，僅支援 1~64 位英數與 ._@-，且不能以 __luna_ 開頭。',
+    auth_credential_password_invalid: '密碼長度需在 8 到 72 位元組之間且不可為空白。',
+    auth_credential_exists: '此存取入口已存在同名的有效憑證，請更換名稱或先刪除舊憑證。',
+    auth_credential_not_found: '此存取憑證不存在或已被刪除。',
   },
   deployment_target: {
     internal_has_routes: '此部署設定還有存取入口，請先刪除存取入口再設為內部服務。',

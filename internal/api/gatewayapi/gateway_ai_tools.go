@@ -141,6 +141,7 @@ type aiGatewayRouteDTO struct {
 	Path                   string                    `json:"path"`
 	PathMatchType          string                    `json:"pathMatchType"`
 	TLSMode                string                    `json:"tlsMode"`
+	AuthMode               string                    `json:"authMode"`
 	SectionName            string                    `json:"sectionName"`
 	ParentGatewayName      string                    `json:"parentGatewayName"`
 	ParentGatewayNamespace string                    `json:"parentGatewayNamespace"`
@@ -159,6 +160,7 @@ type aiGatewayRouteDTO struct {
 	RouteSummary           string                    `json:"routeSummary"`
 	CreatedBy              string                    `json:"createdBy"`
 	Conditions             []model.RouteCondition    `json:"conditions"`
+	AuthCredentialCount    int64                     `json:"authCredentialCount"`
 	ServicePort            int                       `json:"servicePort"`
 	BackendWeight          int                       `json:"backendWeight"`
 	Enabled                bool                      `json:"enabled"`
@@ -272,6 +274,8 @@ func toAIGatewayRouteDTO(route model.GatewayRoute) aiGatewayRouteDTO {
 		PathMatchType:          pathMatchType,
 		ServicePort:            route.ServicePort,
 		TLSMode:                route.TLSMode,
+		AuthMode:               fallback(strings.TrimSpace(route.AuthMode), model.GatewayRouteAuthModeNone),
+		AuthCredentialCount:    route.AuthCredentialCount,
 		SectionName:            route.SectionName,
 		ParentGatewayName:      route.ParentGatewayName,
 		ParentGatewayNamespace: route.ParentGatewayNamespace,
@@ -561,6 +565,7 @@ type networkCreateGatewayRouteInput struct {
 	PathMatchType          *string `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort            *int    `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
 	TLSMode                *string `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
+	AuthMode               *string `json:"authMode,omitempty" enum:"none|basic" default:"none" desc:"网关级访问保护模式（none: 公开访问；basic: Basic Auth 账号密码保护，仅支持 Traefik 网关）"`
 	SectionName            *string `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
 	ParentGatewayName      *string `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
 	ParentGatewayNamespace *string `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
@@ -589,6 +594,7 @@ type networkUpdateGatewayRouteInput struct {
 	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" desc:"修改路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort                 *int                      `json:"servicePort,omitempty" min:"1" max:"65535" desc:"修改后端服务端口"`
 	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" desc:"修改 TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动证书；external: 外部 CDN/证书桥接托管）"`
+	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic" desc:"修改网关级访问保护模式（none: 公开访问；basic: Basic Auth 账号密码保护，仅支持 Traefik 网关）"`
 	SectionName                 *string                   `json:"sectionName,omitempty" desc:"指定父 Gateway 监听器名称"`
 	ClearSectionName            *bool                     `json:"clearSectionName,omitempty" desc:"清空自定义监听器名称"`
 	ParentGatewayName           *string                   `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
@@ -735,6 +741,10 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 	}
 	isDefault := in.IsDefault != nil && *in.IsDefault
 
+	authModeVal := model.GatewayRouteAuthModeNone
+	if in.AuthMode != nil && strings.TrimSpace(*in.AuthMode) != "" {
+		authModeVal = strings.TrimSpace(*in.AuthMode)
+	}
 	gwInput := gatewayRouteInput{
 		ApplicationID:          app.ID,
 		DeploymentTargetID:     target.ID,
@@ -744,6 +754,7 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 		PathMatchType:          pathMatchType,
 		ServicePort:            servicePort,
 		TLSMode:                tlsMode,
+		AuthMode:               authModeVal,
 		Enabled:                in.Enabled,
 		IsDefault:              isDefault,
 		SectionName:            sectionName,
@@ -978,6 +989,10 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 		return model.User{}, model.Project{}, model.GatewayRoute{}, model.GatewayRoute{}, err
 	}
 
+	authModeVal := fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone)
+	if in.AuthMode != nil && strings.TrimSpace(*in.AuthMode) != "" {
+		authModeVal = strings.TrimSpace(*in.AuthMode)
+	}
 	gwInput := gatewayRouteInput{
 		ApplicationID:          appID,
 		DeploymentTargetID:     targetID,
@@ -986,6 +1001,7 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 		Path:                   pathVal,
 		ServicePort:            servicePort,
 		TLSMode:                tlsMode,
+		AuthMode:               authModeVal,
 		Enabled:                &enabled,
 		IsDefault:              isDefault,
 		ParentGatewayName:      parentGwName,
@@ -1089,6 +1105,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 
 			if len(routes) > 0 {
 				routes = h.observeGatewayRoutes(tc.Context(), routes)
+				h.populateGatewayRouteAuthCounts(tc.Context(), routes)
 				routes = h.gatewayRoutesWithAccessURL(routes, tc.Context())
 			}
 
@@ -1252,6 +1269,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				{Field: "path", After: fmt.Sprintf("%s (%s)", route.Path, route.PathMatchType), Action: "create"},
 				{Field: "backend", After: fmt.Sprintf("%s/%s:%d", app.Identifier, target.Stage, route.ServicePort), Action: "create"},
 				{Field: "tlsMode", After: route.TLSMode, Action: "create"},
+				{Field: "authMode", After: route.AuthMode, Action: "create"},
 				{Field: "enabled", After: route.Enabled, Action: "create"},
 			}
 			impact := []string{
@@ -1350,6 +1368,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			addDiff("deploymentTargetId", existing.DeploymentTargetID, next.DeploymentTargetID)
 			addDiff("servicePort", existing.ServicePort, next.ServicePort)
 			addDiff("tlsMode", existing.TLSMode, next.TLSMode)
+			addDiff("authMode", fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone), next.AuthMode)
 			addDiff("enabled", existing.Enabled, next.Enabled)
 			addDiff("isDefault", existing.IsDefault, next.IsDefault)
 			addDiff("sectionName", existing.SectionName, next.SectionName)
@@ -1403,6 +1422,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.Path = next.Path
 			route.ServicePort = next.ServicePort
 			route.TLSMode = next.TLSMode
+			route.AuthMode = next.AuthMode
 			route.CNAMEName = next.CNAMEName
 			route.CNAMETarget = next.CNAMETarget
 			route.Enabled = next.Enabled
@@ -1431,6 +1451,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 
 			h.host.AuditWithContext(user.ID, "gateway_route.update", route.ID, true, runtimecluster.EgressExceptionAuditMarker(tc.DB, project.ID), tc.Context())
 			h.notifyExternalCertRouteSaved(tc.Context(), route, &previousRoute, user.Email)
+			counted := []model.GatewayRoute{route}
+			h.populateGatewayRouteAuthCounts(tc.Context(), counted)
+			route = counted[0]
 			route.Status = "progressing"
 			route.ObservationCode = "gateway_route.apply_queued"
 			return toAIGatewayRouteDTO(route), nil

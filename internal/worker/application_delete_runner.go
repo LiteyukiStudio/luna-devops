@@ -127,7 +127,19 @@ func (r *Runner) cleanupApplicationRuntimeResources(ctx context.Context, payload
 		if err != nil {
 			return err
 		}
+		clusterGatewayClass := "traefik"
+		if cluster, clusterErr := r.runtimeClusterForDeploymentTarget(ctx, clusterTarget); clusterErr == nil {
+			clusterGatewayClass = firstNonEmpty(cluster.GatewayClassName, "traefik")
+		}
 		for _, kind := range kinds {
+			if kind == "configs" {
+				// 删除 Auth Secret 前先清理对应 Traefik Middleware，避免残留悬挂的 Middleware 引用。
+				for _, route := range routes {
+					if err := manager.CleanupGatewayAuth(ctx, clusterGatewayClass, namespace, gatewayRuntimeName(route), route.ID); err != nil && !isKubernetesNotFound(err) {
+						return fmt.Errorf("cleanup gateway auth %s/%s: %w", namespace, gatewayRuntimeName(route), err)
+					}
+				}
+			}
 			if err := deleteManagedResourcesAndConfirm(ctx, manager, kubeprovider.ResourceListOptions{
 				Kind:          kind,
 				Namespace:     namespace,
@@ -218,6 +230,10 @@ func (r *Runner) finishApplicationDelete(ctx context.Context, app model.Applicat
 			sharePeers = appendUniqueProjectID(sharePeers, app.ProjectID)
 		}
 		if err := tx.Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Delete(&model.DeploymentTarget{}).Error; err != nil {
+			return err
+		}
+		appRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").Where("project_id = ? and application_id = ?", app.ProjectID, app.ID)
+		if err := tx.Where("route_id in (?)", appRouteIDs).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Delete(&model.GatewayRoute{}).Error; err != nil {

@@ -30,7 +30,7 @@ func TestGatewayRouteDeleteReleasesSharedCertificatesOnlyAfterLastRoute(t *testi
 	db := testdb.Open(t, testdb.Options{
 		SchemaPrefix: "gateway_certificate_cleanup_test",
 		Migrate: func(db *gorm.DB) error {
-			return db.AutoMigrate(&model.Project{}, &model.RuntimeCluster{}, &model.DeploymentTarget{}, &model.GatewayRoute{}, &model.AuditLog{})
+			return db.AutoMigrate(&model.Project{}, &model.RuntimeCluster{}, &model.DeploymentTarget{}, &model.GatewayRoute{}, &model.GatewayRouteAuthCredential{}, &model.AuditLog{})
 		},
 	})
 	project := model.Project{ID: "prj_cert", Identifier: "cert", Name: "Cert", KubernetesNamespace: "luna-cert"}

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 export type GatewayRouteFormValues = Omit<
   GatewayRoute,
-  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
+  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
 >
 
 export function GatewayRouteFormFields({
@@ -24,6 +24,8 @@ export function GatewayRouteFormFields({
   domainSuffixRetrying = false,
   enabledField,
   errors,
+  gatewayAuthLoading = false,
+  gatewayAuthSupported = true,
   hostField,
   hostPlaceholder,
   onDeploymentTargetChange,
@@ -41,6 +43,8 @@ export function GatewayRouteFormFields({
   domainSuffixRetrying?: boolean
   enabledField: ComponentProps<typeof ControlledCheckboxField>['field']
   errors?: FieldErrors<Partial<GatewayRoute>>
+  gatewayAuthLoading?: boolean
+  gatewayAuthSupported?: boolean
   hostField: UseFormRegisterReturn<'host'>
   hostPlaceholder?: string
   onDeploymentTargetChange?: (deploymentTargetId: string) => void
@@ -212,6 +216,40 @@ export function GatewayRouteFormFields({
               </Select>
             )}
           />
+        )}
+      </Field>
+      <Field
+        error={errors?.authMode?.message}
+        hint={t('gatewayRoutesPage.authModeHint')}
+        label={t('gatewayRoutesPage.authMode')}
+      >
+        {fieldControl => (
+          <div className="grid gap-1.5">
+            <Controller
+              control={control}
+              name="authMode"
+              rules={{
+                validate: value =>
+                  value !== 'basic'
+                  || (!gatewayAuthLoading && gatewayAuthSupported)
+                  || t('gatewayRoutesPage.authModeUnsupportedHint'),
+              }}
+              render={({ field }) => (
+                <Select value={field.value || 'none'} onValueChange={field.onChange}>
+                  <SelectTrigger {...fieldControl} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t('gatewayRoutesPage.authModeNone')}</SelectItem>
+                    <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="basic">{t('gatewayRoutesPage.authModeBasic')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            {!gatewayAuthLoading && !gatewayAuthSupported && !errors?.authMode && (
+              <p className="text-xs text-muted-foreground">{t('gatewayRoutesPage.authModeUnsupportedHint')}</p>
+            )}
+          </div>
         )}
       </Field>
       <ControlledCheckboxField

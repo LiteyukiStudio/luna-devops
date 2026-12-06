@@ -1,0 +1,484 @@
+package gatewayapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/LiteyukiStudio/devops/internal/authz"
+	"github.com/LiteyukiStudio/devops/internal/id"
+	"github.com/LiteyukiStudio/devops/internal/model"
+	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+var basicAuthUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
+
+type GatewayRouteAuthCredentialInput struct {
+	Kind     string `json:"kind"`
+	Name     string `json:"name" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+func normalizeGatewayRouteAuthMode(raw string) (string, bool) {
+	mode := kubeprovider.NormalizeGatewayAuthMode(raw)
+	switch mode {
+	case model.GatewayRouteAuthModeNone, model.GatewayRouteAuthModeBasic:
+		return mode, true
+	default:
+		return "", false
+	}
+}
+
+func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, cluster model.RuntimeCluster) bool {
+	if authMode == model.GatewayRouteAuthModeNone {
+		return true
+	}
+	gatewayClass := strings.TrimSpace(cluster.GatewayClassName)
+	if gatewayClass == "" {
+		gatewayClass = "traefik"
+	}
+	if _, ok := kubeprovider.ResolveGatewayAuthAdapter(gatewayClass); !ok {
+		writeErrorCode(
+			ctx,
+			http.StatusBadRequest,
+			"gateway_route.auth_adapter_unsupported",
+			fmt.Sprintf("GatewayClass %s does not support gateway route authentication", gatewayClass),
+		)
+		return false
+	}
+	return true
+}
+
+func (h *Handlers) populateGatewayRouteAuthCounts(ctx context.Context, routes []model.GatewayRoute) {
+	if len(routes) == 0 {
+		return
+	}
+	routeIDs := make([]string, 0, len(routes))
+	for _, route := range routes {
+		if strings.TrimSpace(route.ID) != "" {
+			routeIDs = append(routeIDs, route.ID)
+		}
+	}
+	if len(routeIDs) == 0 {
+		return
+	}
+	type countRow struct {
+		RouteID string
+		Kind    string
+		Total   int64
+	}
+	var rows []countRow
+	now := time.Now().UTC()
+	if err := h.host.DBWithContext(ctx).
+		Model(&model.GatewayRouteAuthCredential{}).
+		Select("route_id, kind, COUNT(*) AS total").
+		Where("route_id IN ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", routeIDs, now).
+		Group("route_id, kind").
+		Scan(&rows).Error; err != nil {
+		return
+	}
+	countsByRouteKind := make(map[string]map[string]int64, len(rows))
+	for _, row := range rows {
+		if countsByRouteKind[row.RouteID] == nil {
+			countsByRouteKind[row.RouteID] = map[string]int64{}
+		}
+		countsByRouteKind[row.RouteID][row.Kind] = row.Total
+	}
+	for i := range routes {
+		mode := kubeprovider.NormalizeGatewayAuthMode(routes[i].AuthMode)
+		routes[i].AuthMode = mode
+		switch mode {
+		case model.GatewayRouteAuthModeBasic:
+			routes[i].AuthCredentialCount = countsByRouteKind[routes[i].ID][model.GatewayRouteAuthCredentialKindBasicUser]
+		default:
+			routes[i].AuthCredentialCount = 0
+		}
+	}
+}
+
+func (h *Handlers) ListGatewayRouteAuthCredentials(ctx *gin.Context) {
+	if _, _, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayRead); !ok {
+		return
+	}
+	route, ok := h.findGatewayRoute(ctx)
+	if !ok {
+		return
+	}
+	var items []model.GatewayRouteAuthCredential
+	if err := h.host.DBFor(ctx).
+		Where("route_id = ? AND project_id = ? AND revoked_at IS NULL", route.ID, route.ProjectID).
+		Order("created_at DESC, id DESC").
+		Find(&items).Error; err != nil {
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+	ctx.JSON(http.StatusOK, items)
+}
+
+func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayManage)
+	if !ok {
+		return
+	}
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
+		return
+	}
+	route, ok := h.findGatewayRoute(ctx)
+	if !ok {
+		return
+	}
+	if !h.host.EnsureGatewayRouteCanMutate(ctx, route) {
+		return
+	}
+
+	var input GatewayRouteAuthCredentialInput
+	if !bindJSON(ctx, &input) {
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(input.Kind))
+	if kind == "" {
+		kind = model.GatewayRouteAuthCredentialKindBasicUser
+	}
+	if kind != model.GatewayRouteAuthCredentialKindBasicUser {
+		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_kind_invalid", "unsupported gateway auth credential kind")
+		return
+	}
+	name := strings.TrimSpace(input.Name)
+	if !basicAuthUsernamePattern.MatchString(name) || strings.HasPrefix(strings.ToLower(name), "__luna_") {
+		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_name_invalid", "basic auth username must match ^[a-zA-Z0-9._@-]{1,64}$ and must not start with __luna_")
+		return
+	}
+	if strings.TrimSpace(input.Password) == "" || len(input.Password) < 8 || len(input.Password) > 72 {
+		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_password_invalid", "basic auth password must be 8 to 72 bytes")
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	if err != nil {
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	var cred model.GatewayRouteAuthCredential
+	var lockedRoute model.GatewayRoute
+	var syncUpdatedAt time.Time
+	shouldSync := false
+	enqueueFailed := false
+
+	err = withGatewayRouteCredentialLock(ctx.Request.Context(), h.host.DBFor(ctx), route.ID, func() error {
+		if txErr := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				First(&lockedRoute, "id = ? AND project_id = ?", route.ID, project.ID).Error; err != nil {
+				return err
+			}
+			if !gatewayRouteDeleteStatusMutable(lockedRoute.DeleteStatus) {
+				return errGatewayRouteDeleting
+			}
+
+			var existingCount int64
+			if err := tx.Model(&model.GatewayRouteAuthCredential{}).
+				Where("route_id = ? AND kind = ? AND name = ? AND revoked_at IS NULL", lockedRoute.ID, kind, name).
+				Count(&existingCount).Error; err != nil {
+				return err
+			}
+			if existingCount > 0 {
+				return errGatewayAuthCredentialExists
+			}
+
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			cred = model.GatewayRouteAuthCredential{
+				ID:         id.New("gwac"),
+				RouteID:    lockedRoute.ID,
+				ProjectID:  project.ID,
+				Kind:       kind,
+				Name:       name,
+				SecretHash: string(hash),
+				CreatedBy:  user.ID,
+				CreatedAt:  now,
+				UpdatedAt:  now,
+			}
+			if err := tx.Create(&cred).Error; err != nil {
+				if isGatewayAuthCredentialUniqueViolation(err) {
+					return errGatewayAuthCredentialExists
+				}
+				return err
+			}
+
+			shouldSync = lockedRoute.Enabled && kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
+			if shouldSync {
+				syncUpdatedAt = monotonicRouteUpdatedAt(now, lockedRoute.UpdatedAt)
+				lockedRoute.UpdatedAt = syncUpdatedAt
+				if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", lockedRoute.ID).Update("updated_at", syncUpdatedAt).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		}); txErr != nil {
+			return txErr
+		}
+
+		if shouldSync {
+			enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx.Request.Context()), 5*time.Second)
+			enqueued := h.enqueueGatewayApply(enqueueCtx, lockedRoute, user.ID)
+			cancel()
+			if !enqueued {
+				compCtx, compCancel := context.WithTimeout(context.WithoutCancel(ctx.Request.Context()), 5*time.Second)
+				defer compCancel()
+				superseded := false
+				compErr := h.host.DBWithContext(compCtx).Transaction(func(tx *gorm.DB) error {
+					var current model.GatewayRoute
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+						Select("id", "updated_at").
+						First(&current, "id = ?", lockedRoute.ID).Error; err != nil {
+						return err
+					}
+					if !current.UpdatedAt.UTC().Truncate(time.Microsecond).Equal(syncUpdatedAt.UTC().Truncate(time.Microsecond)) {
+						// 已有并发路由更新推进了 generation，后续任务已包含当前凭据，保留记录避免幽灵凭据。
+						superseded = true
+						return nil
+					}
+					if err := tx.Where("id = ? AND route_id = ?", cred.ID, lockedRoute.ID).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
+						return err
+					}
+					nextUpdatedAt := monotonicRouteUpdatedAt(time.Now().UTC(), current.UpdatedAt)
+					return tx.Model(&model.GatewayRoute{}).
+						Where("id = ?", lockedRoute.ID).
+						Update("updated_at", nextUpdatedAt).Error
+				})
+				if compErr != nil || !superseded {
+					enqueueFailed = true
+					h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.create", lockedRoute.ID, false, "gateway_apply_enqueue_failed", compCtx)
+					return nil
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeError(ctx, http.StatusNotFound, "gateway route not found")
+			return
+		}
+		if errors.Is(err, errGatewayRouteDeleting) {
+			writeErrorCode(ctx, http.StatusConflict, "gateway_route.delete_in_progress", "访问入口正在删除中，无法修改访问凭据")
+			return
+		}
+		if errors.Is(err, errGatewayAuthCredentialExists) {
+			writeErrorCode(ctx, http.StatusConflict, "gateway_route.auth_credential_exists", "an active credential with this name already exists on the route")
+			return
+		}
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if enqueueFailed {
+		writeError(ctx, http.StatusServiceUnavailable, "网关任务投递失败，请稍后重试")
+		return
+	}
+
+	h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.create", lockedRoute.ID, true, fmt.Sprintf("credential=%s kind=%s", cred.ID, cred.Kind), ctx.Request.Context())
+	ctx.JSON(http.StatusCreated, cred)
+}
+
+func (h *Handlers) DeleteGatewayRouteAuthCredential(ctx *gin.Context) {
+	user, project, ok := h.host.AuthorizeProject(ctx, authz.ActionGatewayManage)
+	if !ok {
+		return
+	}
+	if !h.host.EnsureProjectCanMutate(ctx, project) {
+		return
+	}
+	route, ok := h.findGatewayRoute(ctx)
+	if !ok {
+		return
+	}
+	if !h.host.EnsureGatewayRouteCanMutate(ctx, route) {
+		return
+	}
+
+	credID := strings.TrimSpace(ctx.Param("credentialId"))
+	var cred model.GatewayRouteAuthCredential
+	var lockedRoute model.GatewayRoute
+	var syncUpdatedAt time.Time
+	var revokedAt time.Time
+	shouldSync := false
+	enqueueFailed := false
+
+	err := withGatewayRouteCredentialLock(ctx.Request.Context(), h.host.DBFor(ctx), route.ID, func() error {
+		if txErr := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				First(&lockedRoute, "id = ? AND project_id = ?", route.ID, project.ID).Error; err != nil {
+				return err
+			}
+			if !gatewayRouteDeleteStatusMutable(lockedRoute.DeleteStatus) {
+				return errGatewayRouteDeleting
+			}
+			if err := tx.First(&cred, "id = ? AND route_id = ? AND project_id = ? AND revoked_at IS NULL", credID, lockedRoute.ID, project.ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errGatewayAuthCredentialNotFound
+				}
+				return err
+			}
+
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			revokedAt = now
+			if err := tx.Model(&model.GatewayRouteAuthCredential{}).
+				Where("id = ? AND route_id = ? AND revoked_at IS NULL", cred.ID, lockedRoute.ID).
+				Updates(map[string]any{
+					"revoked_at": &revokedAt,
+					"updated_at": now,
+				}).Error; err != nil {
+				return err
+			}
+
+			shouldSync = lockedRoute.Enabled && kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
+			if shouldSync {
+				syncUpdatedAt = monotonicRouteUpdatedAt(now, lockedRoute.UpdatedAt)
+				lockedRoute.UpdatedAt = syncUpdatedAt
+				if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", lockedRoute.ID).Update("updated_at", syncUpdatedAt).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		}); txErr != nil {
+			return txErr
+		}
+
+		if shouldSync {
+			enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx.Request.Context()), 5*time.Second)
+			enqueued := h.enqueueGatewayApply(enqueueCtx, lockedRoute, user.ID)
+			cancel()
+			if !enqueued {
+				compCtx, compCancel := context.WithTimeout(context.WithoutCancel(ctx.Request.Context()), 5*time.Second)
+				defer compCancel()
+				superseded := false
+				compErr := h.host.DBWithContext(compCtx).Transaction(func(tx *gorm.DB) error {
+					var current model.GatewayRoute
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+						Select("id", "updated_at").
+						First(&current, "id = ?", lockedRoute.ID).Error; err != nil {
+						return err
+					}
+					if !current.UpdatedAt.UTC().Truncate(time.Microsecond).Equal(syncUpdatedAt.UTC().Truncate(time.Microsecond)) {
+						// 已有并发路由更新推进了 generation，后续任务已包含吊销状态，不再回滚撤销标记。
+						superseded = true
+						return nil
+					}
+					if err := tx.Model(&model.GatewayRouteAuthCredential{}).
+						Where("id = ? AND route_id = ? AND revoked_at = ?", cred.ID, lockedRoute.ID, revokedAt).
+						Update("revoked_at", nil).Error; err != nil {
+						return err
+					}
+					nextUpdatedAt := monotonicRouteUpdatedAt(time.Now().UTC(), current.UpdatedAt)
+					return tx.Model(&model.GatewayRoute{}).
+						Where("id = ?", lockedRoute.ID).
+						Update("updated_at", nextUpdatedAt).Error
+				})
+				if compErr != nil || !superseded {
+					enqueueFailed = true
+					h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.delete", lockedRoute.ID, false, "gateway_apply_enqueue_failed", compCtx)
+					return nil
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeError(ctx, http.StatusNotFound, "gateway route not found")
+			return
+		}
+		if errors.Is(err, errGatewayRouteDeleting) {
+			writeErrorCode(ctx, http.StatusConflict, "gateway_route.delete_in_progress", "访问入口正在删除中，无法修改访问凭据")
+			return
+		}
+		if errors.Is(err, errGatewayAuthCredentialNotFound) {
+			writeErrorCode(ctx, http.StatusNotFound, "gateway_route.auth_credential_not_found", "gateway route auth credential not found")
+			return
+		}
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if enqueueFailed {
+		writeError(ctx, http.StatusServiceUnavailable, "网关任务投递失败，请稍后重试")
+		return
+	}
+
+	h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.delete", lockedRoute.ID, true, fmt.Sprintf("credential=%s kind=%s", cred.ID, cred.Kind), ctx.Request.Context())
+	ctx.Status(http.StatusNoContent)
+}
+
+var gatewayRouteCredentialLocks sync.Map
+
+func withGatewayRouteCredentialLock(ctx context.Context, db *gorm.DB, routeID string, fn func() error) error {
+	trimmed := strings.TrimSpace(routeID)
+	if trimmed == "" {
+		return fn()
+	}
+	lockAny, _ := gatewayRouteCredentialLocks.LoadOrStore(trimmed, &sync.Mutex{})
+	mu := lockAny.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+
+	if db != nil && db.Dialector != nil && db.Dialector.Name() == "postgres" {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		conn, err := sqlDB.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
+		lockKey := "gateway_route_cred:" + trimmed
+		if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtext($1))", lockKey); err != nil {
+			return err
+		}
+		defer func() {
+			unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_, _ = conn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock(hashtext($1))", lockKey)
+		}()
+	}
+	return fn()
+}
+
+func gatewayRouteDeleteStatusMutable(status string) bool {
+	trimmed := strings.TrimSpace(status)
+	return trimmed == "" || trimmed == "active"
+}
+
+func monotonicRouteUpdatedAt(now, previous time.Time) time.Time {
+	nowUTC := now.UTC().Truncate(time.Microsecond)
+	prevUTC := previous.UTC().Truncate(time.Microsecond)
+	if !nowUTC.After(prevUTC) {
+		return prevUTC.Add(time.Microsecond)
+	}
+	return nowUTC
+}
+
+func isGatewayAuthCredentialUniqueViolation(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "unique constraint")
+}
+
+var (
+	errGatewayAuthCredentialExists   = errors.New("gateway auth credential already exists")
+	errGatewayAuthCredentialNotFound = errors.New("gateway auth credential not found")
+	errGatewayRouteDeleting          = errors.New("gateway route is deleting")
+)

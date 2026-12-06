@@ -1,8 +1,8 @@
 import type { GatewayRouteFormValues } from './application-gateway-form-fields'
 import type { DeploymentTarget, GatewayRoute, RuntimeCluster } from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2 } from 'lucide-react'
-import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
+import { KeyRound, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2 } from 'lucide-react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Controller, useController, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -13,7 +13,7 @@ import { EgressExceptionWarning } from '@/components/common/egress-exception-war
 import { FormField as Field } from '@/components/common/form-field'
 import { ProgressiveSection } from '@/components/common/progressive-section'
 import { ResourceDeletionStatus } from '@/components/common/resource-deletion-status'
-import { StatusValueBadge } from '@/components/common/status-badge'
+import { StatusBadge, StatusValueBadge } from '@/components/common/status-badge'
 import { StatusIndicator } from '@/components/common/status-indicator'
 import { statusIndicatorStateFor } from '@/components/common/status-tone'
 import { formatAbsoluteDateTime } from '@/components/common/time-format'
@@ -28,12 +28,14 @@ import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { gatewayDeploymentTargetLabel } from '../application-config-utils'
 import { AccessUrlLink } from './access-url-link'
 import { GatewayRouteFormFields } from './application-gateway-form-fields'
+import { GatewayRouteAuthCredentialsDialog } from './gateway-route-auth-credentials-dialog'
 import { gatewayRouteAccessUrl } from './gateway-route-url'
 
 type RouteForm = GatewayRouteFormValues
 
 const routeDefaults: RouteForm = {
   applicationId: '',
+  authMode: 'none',
   backendWeight: 1,
   deploymentTargetId: '',
   dnsStatus: 'pending',
@@ -84,6 +86,16 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingRoute, setEditingRoute] = useState<GatewayRoute | null>(null)
   const [routeToDelete, setRouteToDelete] = useState<GatewayRoute | null>(null)
+  const [authCredentialsRoute, setAuthCredentialsRoute] = useState<GatewayRoute | null>(null)
+  const authCredentialsReturnFocusRef = useRef<HTMLElement | null>(null)
+  const activeEditingRoute = useMemo(
+    () => (editingRoute ? (routes.find(item => item.id === editingRoute.id) ?? editingRoute) : null),
+    [editingRoute, routes],
+  )
+  function openAuthCredentialsDialog(route: GatewayRoute) {
+    authCredentialsReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setAuthCredentialsRoute(route)
+  }
   const form = useForm<RouteForm>({ defaultValues: routeDefaults, mode: 'onChange' })
   const enabledField = useController({ control: form.control, name: 'enabled' }).field
   const runtimeClusters = useQuery({
@@ -98,11 +110,14 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   })), [deploymentTargets, t])
   const selectedDeploymentTargetId = form.watch('deploymentTargetId')
   const selectedDomainSuffix = form.watch('domainSuffix')
+  const selectedAuthMode = form.watch('authMode') || 'none'
   const selectedDeploymentTarget = deploymentTargets.find(target => target.id === selectedDeploymentTargetId) ?? deploymentTargets[0]
+  const selectedRuntimeCluster = runtimeClusterForDeploymentTarget(selectedDeploymentTarget, runtimeClusters.data ?? [])
+  const gatewayAuthLoading = runtimeClusters.isPending
+  const gatewayAuthSupported = !gatewayAuthLoading && runtimeClusterSupportsGatewayAuth(selectedRuntimeCluster)
   const domainSuffixOptions = useMemo(() => {
-    const cluster = runtimeClusterForDeploymentTarget(selectedDeploymentTarget, runtimeClusters.data ?? [])
-    return runtimeClusterDomainSuffixes(cluster).map(suffix => ({ label: suffix, value: suffix }))
-  }, [runtimeClusters.data, selectedDeploymentTarget])
+    return runtimeClusterDomainSuffixes(selectedRuntimeCluster).map(suffix => ({ label: suffix, value: suffix }))
+  }, [selectedRuntimeCluster])
   const servicePortOptions = selectedDeploymentTarget ? deploymentTargetServicePortOptions(selectedDeploymentTarget) : []
   const defaultHostPlaceholder = defaultGatewayHostPlaceholder(projectIdentifier, applicationIdentifier, selectedDeploymentTarget?.stage, selectedDomainSuffix)
   useEffect(() => {
@@ -110,6 +125,11 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
       return
     form.setValue('domainSuffix', domainSuffixOptions[0].value, { shouldValidate: true })
   }, [dialogOpen, domainSuffixOptions, form, selectedDomainSuffix])
+  useEffect(() => {
+    if (!dialogOpen || gatewayAuthLoading || selectedAuthMode !== 'basic')
+      return
+    void form.trigger('authMode')
+  }, [dialogOpen, form, gatewayAuthLoading, gatewayAuthSupported, selectedAuthMode])
   const saveRoute = useMutation({
     mutationFn: (values: RouteForm) => {
       const target = deploymentTargets.find(item => item.id === values.deploymentTargetId)
@@ -123,12 +143,16 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
       }
       return editingRoute ? api.updateGatewayRoute(projectId, editingRoute.id, payload) : api.createGatewayRoute(projectId, payload)
     },
-    onSuccess: () => {
+    onSuccess: (savedRoute) => {
+      const wasCreate = !editingRoute
+      const previousAuthMode = editingRoute?.authMode || 'none'
       toast.success(t(editingRoute ? 'gatewayRoutesPage.routeUpdated' : 'gatewayRoutesPage.routeCreated'))
       setDialogOpen(false)
       setEditingRoute(null)
       form.reset(routeDefaults)
       queryClient.invalidateQueries({ queryKey: ['gateway-routes', projectId] })
+      if (savedRoute.authMode === 'basic' && (wasCreate || (previousAuthMode !== 'basic' && (savedRoute.authCredentialCount ?? 0) === 0)))
+        openAuthCredentialsDialog(savedRoute)
     },
     onError: error => toast.error(error.message),
   })
@@ -176,7 +200,7 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     const target = matchedTarget ?? defaultTarget
     const domainSuffix = route?.domainSuffix || firstGatewayDomainSuffix(target, runtimeClusters.data ?? [])
     form.reset(route
-      ? { ...route, deploymentTargetId: route.deploymentTargetId || target?.id || '', domainSuffix }
+      ? { ...route, authMode: route.authMode || 'none', deploymentTargetId: route.deploymentTargetId || target?.id || '', domainSuffix }
       : { ...routeDefaults, applicationId, deploymentTargetId: defaultTarget?.id ?? '', domainSuffix, servicePort: deploymentTargetPrimaryServicePort(defaultTarget) })
     setDialogOpen(true)
   }
@@ -212,6 +236,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                       <SearchCheck className="size-4" />
                       {t('gatewayRoutesPage.checkDomain')}
                     </DropdownMenuItem>
+                    {item.authMode === 'basic' && (
+                      <DropdownMenuItem disabled={Boolean(item.deleteStatus && item.deleteStatus !== 'active')} onSelect={() => openAuthCredentialsDialog(item)}>
+                        <KeyRound className="size-4" />
+                        {t('gatewayRoutesPage.manageAuthCredentials')}
+                      </DropdownMenuItem>
+                    )}
                     {item.tlsMode === 'external' && (
                       <>
                         <DropdownMenuItem disabled={deleting || triggerExternalCert.isPending} onSelect={() => triggerExternalCert.mutate({ force: false, routeId: item.id })}>
@@ -270,6 +300,8 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                   domainSuffixRetrying={runtimeClusters.isFetching}
                   enabledField={enabledField}
                   errors={form.formState.errors}
+                  gatewayAuthLoading={gatewayAuthLoading}
+                  gatewayAuthSupported={gatewayAuthSupported}
                   hostField={form.register('host')}
                   hostPlaceholder={defaultHostPlaceholder}
                   pathField={form.register('path')}
@@ -278,9 +310,44 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                     const target = deploymentTargets.find(item => item.id === targetId)
                     form.setValue('servicePort', deploymentTargetPrimaryServicePort(target), { shouldDirty: true, shouldValidate: true })
                     form.setValue('domainSuffix', firstGatewayDomainSuffix(target, runtimeClusters.data ?? []), { shouldDirty: true, shouldValidate: true })
+                    const nextCluster = runtimeClusterForDeploymentTarget(target, runtimeClusters.data ?? [])
+                    if (!runtimeClusterSupportsGatewayAuth(nextCluster) && form.getValues('authMode') === 'basic') {
+                      form.setValue('authMode', 'none', { shouldDirty: true, shouldValidate: true })
+                      toast.info(t('gatewayRoutesPage.authModeResetToPublicNotice'))
+                    }
                   }}
                   onRetryDomainSuffix={() => void runtimeClusters.refetch()}
                 />
+                {selectedAuthMode === 'basic' && (!activeEditingRoute || activeEditingRoute.authMode !== 'basic') && (
+                  <div className="flex items-start gap-2 rounded-control border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+                    <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <span>{t('gatewayRoutesPage.authModeCreateNotice')}</span>
+                  </div>
+                )}
+                {selectedAuthMode === 'basic' && activeEditingRoute?.authMode === 'basic' && (
+                  <div
+                    className={(activeEditingRoute.authCredentialCount ?? 0) === 0
+                      ? 'flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning'
+                      : 'flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-3 py-2 text-xs text-muted-foreground'}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {(activeEditingRoute.authCredentialCount ?? 0) === 0 && <Lock aria-hidden="true" className="size-3.5 shrink-0" />}
+                      {(activeEditingRoute.authCredentialCount ?? 0) === 0
+                        ? t('gatewayRoutesPage.authCredentialsInlineEmptyHint')
+                        : t('gatewayRoutesPage.authCredentialsInlineHint', { count: activeEditingRoute.authCredentialCount ?? 0 })}
+                    </span>
+                    <Button
+                      disabled={Boolean(activeEditingRoute.deleteStatus && activeEditingRoute.deleteStatus !== 'active')}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                      onClick={() => openAuthCredentialsDialog(activeEditingRoute)}
+                    >
+                      <KeyRound className="size-3.5" />
+                      {t('gatewayRoutesPage.manageAuthCredentials')}
+                    </Button>
+                  </div>
+                )}
               </ProgressiveSection>
               <ProgressiveSection
                 description={t('gatewayRoutesPage.advancedGatewayConfigDescription')}
@@ -351,6 +418,14 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
         title={t('gatewayRoutesPage.deleteRouteTitle')}
         onConfirm={() => routeToDelete && deleteRoute.mutate(routeToDelete.id)}
         onOpenChange={open => !open && setRouteToDelete(null)}
+      />
+      <GatewayRouteAuthCredentialsDialog
+        key={authCredentialsRoute?.id ?? 'closed'}
+        open={Boolean(authCredentialsRoute)}
+        projectId={projectId}
+        returnFocusTo={authCredentialsReturnFocusRef.current}
+        route={authCredentialsRoute}
+        onOpenChange={open => !open && setAuthCredentialsRoute(null)}
       />
     </div>
   )
@@ -429,15 +504,35 @@ function GatewayRouteTlsSummary({ item }: { item: GatewayRoute }) {
 }
 
 function GatewayRouteSummary({ item }: { item: GatewayRoute }) {
+  const { t } = useTranslation()
   const url = item.enabled ? gatewayRouteAccessUrl(item) : ''
+  const authMode = item.authMode || 'none'
+  const credentialCount = item.authCredentialCount ?? 0
   return (
     <div className="min-w-0">
-      {url
-        ? <AccessUrlLink className="text-sm" url={url} />
-        : <span className="block truncate font-mono text-sm text-muted-foreground" title={item.host}>{item.host || '-'}</span>}
+      <div className="flex flex-wrap items-center gap-2">
+        {url
+          ? <AccessUrlLink className="text-sm" url={url} />
+          : <span className="block truncate font-mono text-sm text-muted-foreground" title={item.host}>{item.host || '-'}</span>}
+        {authMode === 'basic' && (
+          <StatusBadge tone={credentialCount > 0 ? 'info' : 'warning'}>
+            <Lock aria-hidden="true" className="size-3" />
+            {credentialCount > 0
+              ? t('gatewayRoutesPage.authBadgeBasicCount', { count: credentialCount })
+              : t('gatewayRoutesPage.authBadgeBasicEmpty')}
+          </StatusBadge>
+        )}
+      </div>
       <ResourceDeletionStatus className="mt-1" message={item.deleteMessage} status={item.deleteStatus} />
     </div>
   )
+}
+
+function runtimeClusterSupportsGatewayAuth(cluster?: RuntimeCluster) {
+  if (!cluster)
+    return true
+  const gatewayClass = (cluster.gatewayClassName || 'traefik').trim().toLowerCase()
+  return gatewayClass === 'traefik'
 }
 
 function deploymentTargetPrimaryServicePort(target?: DeploymentTarget) {

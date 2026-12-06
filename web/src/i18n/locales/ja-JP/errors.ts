@@ -124,7 +124,15 @@ const errors = {
   },
   gateway_route: {
     external_cert_mode_required: '有効かつ外部証明書モードのアクセス経路のみ検証を実行できます。',
+    delete_in_progress: 'このアクセス経路は削除処理中のため変更できません。',
     target_internal: 'このデプロイ設定は内部サービスのため、アクセスエントリを作成できません。',
+    auth_mode_invalid: 'サポートされていないアクセス保護モードです。',
+    auth_adapter_unsupported: '選択された実行クラスターのゲートウェイコントローラーはゲートウェイ認証に未対応です。',
+    auth_credential_kind_invalid: 'サポートされていないゲートウェイ認証情報の種類です。',
+    auth_credential_name_invalid: 'ユーザー名は 1〜64 文字の英数字および ._@- で、__luna_ で始めることはできません。',
+    auth_credential_password_invalid: 'パスワードは空白のみ不可で 8〜72 バイトである必要があります。',
+    auth_credential_exists: 'このアクセス経路には同じ名前の有効な認証情報がすでに存在します。',
+    auth_credential_not_found: '指定されたアクセス認証情報が見つかりません。',
   },
   deployment_target: {
     internal_has_routes: 'このデプロイ設定にはアクセスエントリがあります。削除してから内部サービスにしてください。',

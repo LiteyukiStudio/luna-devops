@@ -20,6 +20,7 @@ type GatewayRouteInput struct {
 	DomainSuffix           string `json:"domainSuffix"`
 	Path                   string `json:"path"`
 	TLSMode                string `json:"tlsMode"`
+	AuthMode               string `json:"authMode"`
 	ParentGatewayName      string `json:"parentGatewayName"`
 	ParentGatewayNamespace string `json:"parentGatewayNamespace"`
 	SectionName            string `json:"sectionName"`
@@ -90,6 +91,14 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 	if !ok {
 		return model.GatewayRoute{}, false
 	}
+	authMode, validAuthMode := normalizeGatewayRouteAuthMode(input.AuthMode)
+	if !validAuthMode {
+		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_mode_invalid", "unsupported gateway route auth mode")
+		return model.GatewayRoute{}, false
+	}
+	if !validateGatewayRouteAuthForCluster(ctx, authMode, cluster) {
+		return model.GatewayRoute{}, false
+	}
 
 	return model.GatewayRoute{
 		ID:                     routeID,
@@ -101,6 +110,7 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 		Path:                   fallback(strings.TrimSpace(input.Path), "/"),
 		ServicePort:            servicePort,
 		TLSMode:                normalizeTLSMode(input.TLSMode),
+		AuthMode:               authMode,
 		CNAMEName:              host,
 		CNAMETarget:            h.gatewayCNAMETarget(cluster, domainSuffix),
 		Enabled:                gatewayRouteInputEnabled(input.Enabled),

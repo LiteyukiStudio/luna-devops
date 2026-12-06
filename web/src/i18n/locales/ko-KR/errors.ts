@@ -124,7 +124,15 @@ const errors = {
   },
   gateway_route: {
     external_cert_mode_required: '활성화되어 있고 외부 인증서 모드를 사용하는 경로만 검증을 트리거할 수 있습니다.',
+    delete_in_progress: '이 접근 경로는 삭제 중이므로 변경할 수 없습니다.',
     target_internal: '이 배포 설정은 내부 서비스이므로 접근 경로를 만들 수 없습니다.',
+    auth_mode_invalid: '지원하지 않는 접근 보호 모드입니다.',
+    auth_adapter_unsupported: '선택한 런타임 클러스터의 게이트웨이 컨트롤러는 게이트웨이 인증을 지원하지 않습니다.',
+    auth_credential_kind_invalid: '지원하지 않는 게이트웨이 자격 증명 유형입니다.',
+    auth_credential_name_invalid: '사용자명은 1~64자의 영문, 숫자, ._@-만 사용할 수 있으며 __luna_로 시작할 수 없습니다.',
+    auth_credential_password_invalid: '비밀번호는 공백이 아닌 8~72바이트여야 합니다.',
+    auth_credential_exists: '이 접근 경로에 같은 이름의 활성 자격 증명이 이미 존재합니다.',
+    auth_credential_not_found: '해당 게이트웨이 접근 자격 증명을 찾을 수 없습니다.',
   },
   deployment_target: {
     internal_has_routes: '이 배포 설정에 아직 접근 경로가 있습니다. 먼저 삭제한 뒤 내부 서비스로 설정하세요.',

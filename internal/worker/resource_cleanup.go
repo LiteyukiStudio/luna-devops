@@ -379,25 +379,27 @@ func (r *Runner) cleanupDeploymentTargetGatewayRoutes(ctx context.Context, targe
 	}
 	startedAt := time.Now()
 	for _, route := range routes {
-		status := strings.TrimSpace(route.DeleteStatus)
-		if status != "deleting" && status != "delete_failed" {
-			if err := r.db.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Updates(map[string]any{
-				"delete_status":      "deleting",
-				"delete_message":     "",
-				"delete_started_at":  &startedAt,
-				"delete_finished_at": nil,
-			}).Error; err != nil {
+		if err := r.withGatewayRouteApplyLock(ctx, route.ID, func() error {
+			status := strings.TrimSpace(route.DeleteStatus)
+			if status != "deleting" && status != "delete_failed" {
+				if err := r.db.WithContext(ctx).Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Updates(map[string]any{
+					"delete_status":      "deleting",
+					"delete_message":     "",
+					"delete_started_at":  &startedAt,
+					"delete_finished_at": nil,
+				}).Error; err != nil {
+					return err
+				}
+				route.DeleteStatus = "deleting"
+			}
+			if err := r.cleanupDeletedGatewayRoute(ctx, route, actorID); err != nil {
+				if resourceCleanupAttemptExhausted(ctx) {
+					_ = r.markGatewayRouteDeleteFailed(route.ID, err)
+				}
 				return err
 			}
-			route.DeleteStatus = "deleting"
-		}
-		if err := r.cleanupDeletedGatewayRoute(ctx, route, actorID); err != nil {
-			if resourceCleanupAttemptExhausted(ctx) {
-				_ = r.markGatewayRouteDeleteFailed(route.ID, err)
-			}
-			return err
-		}
-		if err := r.finishGatewayRouteDelete(route); err != nil {
+			return r.finishGatewayRouteDelete(route)
+		}); err != nil {
 			return err
 		}
 	}
@@ -405,20 +407,22 @@ func (r *Runner) cleanupDeploymentTargetGatewayRoutes(ctx context.Context, targe
 }
 
 func (r *Runner) cleanupGatewayRoute(ctx context.Context, payload tasks.ResourceCleanupPayload) error {
-	var route model.GatewayRoute
-	if err := r.db.First(&route, "id = ? and project_id = ?", payload.ResourceID, payload.ProjectID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	return r.withGatewayRouteApplyLock(ctx, payload.ResourceID, func() error {
+		var route model.GatewayRoute
+		if err := r.db.WithContext(ctx).First(&route, "id = ? and project_id = ?", payload.ResourceID, payload.ProjectID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if !resourceCleanupCanRun(route.DeleteStatus) {
 			return nil
 		}
-		return err
-	}
-	if !resourceCleanupCanRun(route.DeleteStatus) {
-		return nil
-	}
-	if err := r.cleanupDeletedGatewayRoute(ctx, route, payload.ActorID); err != nil {
-		return err
-	}
-	return r.finishGatewayRouteDelete(route)
+		if err := r.cleanupDeletedGatewayRoute(ctx, route, payload.ActorID); err != nil {
+			return err
+		}
+		return r.finishGatewayRouteDelete(route)
+	})
 }
 
 func (r *Runner) cleanupRuntimeConfigSet(payload tasks.ResourceCleanupPayload) error {
@@ -582,8 +586,16 @@ func (r *Runner) deleteGatewayHTTPRoute(ctx context.Context, route model.Gateway
 		return gatewayRouteRuntime{}, err
 	}
 	namespace := deploymentNamespace(project)
-	if err := manager.DeleteHTTPRoute(ctx, namespace, gatewayRuntimeName(route)); err != nil && !isKubernetesNotFound(err) {
-		return gatewayRouteRuntime{}, fmt.Errorf("delete HTTPRoute %s/%s: %w", namespace, gatewayRuntimeName(route), err)
+	routeName := gatewayRuntimeName(route)
+	if err := manager.DeleteHTTPRoute(ctx, namespace, routeName); err != nil && !isKubernetesNotFound(err) {
+		return gatewayRouteRuntime{}, fmt.Errorf("delete HTTPRoute %s/%s: %w", namespace, routeName, err)
+	}
+	gatewayClassName := "traefik"
+	if cluster, clusterErr := r.runtimeClusterForDeploymentTarget(ctx, target); clusterErr == nil {
+		gatewayClassName = firstNonEmpty(cluster.GatewayClassName, "traefik")
+	}
+	if err := manager.CleanupGatewayAuth(ctx, gatewayClassName, namespace, routeName, route.ID); err != nil && !isKubernetesNotFound(err) {
+		return gatewayRouteRuntime{}, fmt.Errorf("cleanup gateway auth %s/%s: %w", namespace, routeName, err)
 	}
 	return gatewayRouteRuntime{project: project, target: target, manager: manager}, nil
 }
@@ -762,6 +774,11 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 		if err := tx.Where("target_id = ?", target.ID).Delete(&model.DeploymentTargetHookBinding{}).Error; err != nil {
 			return err
 		}
+		targetRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").
+			Where("project_id = ? and application_id = ? and deployment_target_id = ?", target.ProjectID, target.ApplicationID, target.ID)
+		if err := tx.Where("route_id in (?)", targetRouteIDs).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Model(&model.GatewayRoute{}).
 			Where("project_id = ? and application_id = ? and deployment_target_id = ?", target.ProjectID, target.ApplicationID, target.ID).
 			Updates(map[string]any{
@@ -794,6 +811,9 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 func (r *Runner) finishGatewayRouteDelete(route model.GatewayRoute) error {
 	finishedAt := time.Now()
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("route_id = ?", route.ID).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Updates(map[string]any{
 			"delete_status":      "deleted",
 			"delete_message":     "",

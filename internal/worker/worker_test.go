@@ -1290,6 +1290,10 @@ func (fakeNamespaceManager) DeleteHTTPRoute(context.Context, string, string) err
 	return nil
 }
 
+func (fakeNamespaceManager) CleanupGatewayAuth(context.Context, string, string, string, string) error {
+	return nil
+}
+
 func (fakeNamespaceManager) GetHTTPRouteStatus(context.Context, string, string) (kubeprovider.HTTPRouteStatusSnapshot, error) {
 	return kubeprovider.HTTPRouteStatusSnapshot{}, nil
 }

@@ -37,6 +37,7 @@ type NamespaceManager interface {
 	EnsureGateway(ctx context.Context, spec GatewaySpec) error
 	ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error
 	DeleteHTTPRoute(ctx context.Context, namespace, name string) error
+	CleanupGatewayAuth(ctx context.Context, gatewayClassName, namespace, routeName, routeID string) error
 	GetHTTPRouteStatus(ctx context.Context, namespace, name string) (HTTPRouteStatusSnapshot, error)
 	GetServiceBackendSnapshot(ctx context.Context, namespace, name string, servicePort int32) (ServiceBackendSnapshot, error)
 	ApplyCertificate(ctx context.Context, spec CertificateSpec) error

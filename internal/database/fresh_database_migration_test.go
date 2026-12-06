@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 150
+	latestMigrationVersion   = 151
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -77,6 +77,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000148_add_user_passkeys",
 		"000149_add_scheduled_jobs",
 		"000150_add_deployment_target_previous_replicas",
+		"000151_gateway_route_auth",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {
@@ -941,6 +942,9 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 	if !db.Migrator().HasColumn("repository_bindings", "webhook_enabled") {
 		t.Fatal("fresh database is missing desired-state repository_bindings.webhook_enabled")
 	}
+	if !db.Migrator().HasColumn("gateway_routes", "auth_mode") {
+		t.Fatal("fresh database is missing desired-state gateway_routes.auth_mode")
+	}
 	for _, expected := range []struct {
 		name      string
 		fragments []string
@@ -974,6 +978,10 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 		{name: "idx_notification_deliveries_recipient_user_id"},
 		{name: "idx_platform_events_notification_fanout_status"},
 		{name: "idx_platform_events_resource_owner_user_id"},
+		{
+			name:      "ux_gateway_route_auth_cred_active",
+			fragments: []string{"UNIQUE INDEX", "WHERE (revoked_at IS NULL)"},
+		},
 	} {
 		var definition string
 		if err := db.Raw(`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?`, expected.name).Scan(&definition).Error; err != nil {
@@ -1272,6 +1280,7 @@ func assertStableModelMigrationCoverage(t *testing.T, db *gorm.DB) {
 		&model.ProjectRuntimeConfigSet{},
 		&model.DeploymentTarget{},
 		&model.GatewayRoute{},
+		&model.GatewayRouteAuthCredential{},
 		&model.NotificationChannel{},
 		&model.NotificationTemplate{},
 		&model.NotificationRule{},

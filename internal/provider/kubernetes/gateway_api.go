@@ -58,6 +58,7 @@ type HTTPRouteSpec struct {
 	ServiceName            string
 	URLRewrite             string
 	RequestRedirect        string
+	Auth                   GatewayAuthSpec
 	ServicePort            int32
 	BackendWeight          int32
 }
@@ -106,11 +107,54 @@ func (c *Client) ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error {
 	if err := c.DetectGatewayAPISupport(ctx); err != nil {
 		return err
 	}
-	route, err := httpRouteObject(spec)
+	authSpec := spec.Auth
+	authMode := NormalizeGatewayAuthMode(authSpec.Mode)
+	var authFilters []gatewayv1.HTTPRouteFilter
+	if authMode != GatewayAuthModeNone {
+		adapter, ok := ResolveGatewayAuthAdapter(authSpec.GatewayClassName)
+		if !ok {
+			return fmt.Errorf("gateway auth is not supported for GatewayClass %q", strings.TrimSpace(authSpec.GatewayClassName))
+		}
+		if strings.TrimSpace(authSpec.Namespace) == "" {
+			authSpec.Namespace = spec.Namespace
+		}
+		if strings.TrimSpace(authSpec.RouteName) == "" {
+			authSpec.RouteName = spec.Name
+		}
+		if strings.TrimSpace(authSpec.RouteID) == "" {
+			authSpec.RouteID = spec.RouteID
+		}
+		if strings.TrimSpace(authSpec.ProjectID) == "" {
+			authSpec.ProjectID = spec.ProjectID
+		}
+		if strings.TrimSpace(authSpec.ApplicationID) == "" {
+			authSpec.ApplicationID = spec.ApplicationID
+		}
+		if strings.TrimSpace(authSpec.DeploymentTargetID) == "" {
+			authSpec.DeploymentTargetID = spec.DeploymentTargetID
+		}
+		if strings.TrimSpace(authSpec.ServiceName) == "" {
+			authSpec.ServiceName = spec.ServiceName
+		}
+		var err error
+		authFilters, err = adapter.Apply(ctx, c, authSpec)
+		if err != nil {
+			return err
+		}
+	}
+	route, err := httpRouteObjectWithExtraFilters(spec, authFilters)
 	if err != nil {
 		return err
 	}
-	return c.applyHTTPRouteObject(ctx, route)
+	if err := c.applyHTTPRouteObject(ctx, route); err != nil {
+		return err
+	}
+	if authMode == GatewayAuthModeNone {
+		if err := c.CleanupGatewayAuth(ctx, authSpec.GatewayClassName, spec.Namespace, spec.Name, spec.RouteID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Client) DeleteHTTPRoute(ctx context.Context, namespace, name string) error {
@@ -222,6 +266,10 @@ func gatewayTLSSecretRefs(spec GatewaySpec) []gatewayv1.SecretObjectReference {
 }
 
 func httpRouteObject(spec HTTPRouteSpec) (*gatewayv1.HTTPRoute, error) {
+	return httpRouteObjectWithExtraFilters(spec, nil)
+}
+
+func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewayv1.HTTPRouteFilter) (*gatewayv1.HTTPRoute, error) {
 	pathType := gatewayv1.PathMatchPathPrefix
 	if spec.PathMatchType == "Exact" {
 		pathType = gatewayv1.PathMatchExact
@@ -239,6 +287,12 @@ func httpRouteObject(spec HTTPRouteSpec) (*gatewayv1.HTTPRoute, error) {
 	filters, err := httpRouteFilters(spec)
 	if err != nil {
 		return nil, err
+	}
+	if len(leadingFilters) > 0 {
+		combined := make([]gatewayv1.HTTPRouteFilter, 0, len(leadingFilters)+len(filters))
+		combined = append(combined, leadingFilters...)
+		combined = append(combined, filters...)
+		filters = combined
 	}
 	rule := gatewayv1.HTTPRouteRule{
 		Matches: []gatewayv1.HTTPRouteMatch{{

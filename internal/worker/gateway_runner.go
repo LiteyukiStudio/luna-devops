@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -40,83 +41,88 @@ func (r *Runner) handleGatewayApply(ctx context.Context, task *asynq.Task) (err 
 		return err
 	}
 
-	if err := r.db.First(&route, "id = ? and project_id = ?", payload.GatewayRouteID, payload.ProjectID).Error; err != nil {
-		return err
-	}
-	if !gatewayApplyPayloadMatchesRoute(payload, route) {
-		return fmt.Errorf("%w: %w", asynq.SkipRetry, errGatewayApplyTaskStale)
-	}
-	var project model.Project
-	if err := r.db.First(&project, "id = ?", payload.ProjectID).Error; err != nil {
-		return err
-	}
-	var application model.Application
-	if err := r.db.First(&application, "id = ? and project_id = ?", route.ApplicationID, payload.ProjectID).Error; err != nil {
-		return err
-	}
-	if !applicationRuntimeCanMutate(application) {
-		return nil
-	}
-	var target model.DeploymentTarget
-	if err := r.db.First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, payload.ProjectID).Error; err != nil {
-		return err
-	}
-	if !route.Enabled {
-		operation = "disable"
-		if err := r.cleanupGatewayRuntimeResources(ctx, route); err != nil {
+	return r.withGatewayRouteApplyLock(ctx, payload.GatewayRouteID, func() error {
+		if err := r.db.WithContext(ctx).First(&route, "id = ? and project_id = ?", payload.GatewayRouteID, payload.ProjectID).Error; err != nil {
 			return err
 		}
-		route.Status = "disabled"
-		r.emitGatewayEvent(ctx, route, payload.ActorID, "applied", "Gateway route disabled")
-		return nil
-	}
-
-	namespace := deploymentNamespace(project)
-	if err := workerStage(ctx, "gateway.ensure_namespace", func(stageCtx context.Context) error {
-		return r.ensureProjectNamespace(stageCtx, namespace, project, target)
-	}); err != nil {
-		return err
-	}
-	if err := workerStage(ctx, "gateway.apply_resources", func(stageCtx context.Context) error {
-		return r.applyGatewayAPIResources(stageCtx, route, project, application, target, namespace)
-	}); err != nil {
-		return err
-	}
-	type certificateResult struct {
-		snapshot   kubeprovider.CertificateSnapshot
-		configured bool
-	}
-	certificate, err := workerStageValue(ctx, "gateway.observe_certificate", func(stageCtx context.Context) (certificateResult, error) {
-		snapshot, configured, observeErr := r.gatewayCertificateSnapshot(stageCtx, route, project, target, namespace)
-		return certificateResult{snapshot: snapshot, configured: configured}, observeErr
-	})
-	if err != nil {
-		failedRoute := route
-		failedRoute.CertificateStatus = kubeprovider.CertificateFailed
-		failedRoute.CertificateMessage = err.Error()
-		r.emitCertificateEvent(ctx, failedRoute, payload.ActorID, kubeprovider.CertificateFailed, err.Error())
-		return err
-	}
-	certificateSnapshot := certificate.snapshot
-	certificateConfigured := certificate.configured
-	route.DNSStatus = r.gatewayDNSStatus(ctx, route)
-	if certificateConfigured {
-		cluster, clusterErr := r.runtimeClusterForDeploymentTarget(ctx, target)
-		if clusterErr != nil {
-			return clusterErr
+		if !gatewayApplyPayloadMatchesRoute(payload, route) || !gatewayRouteCanApply(route) {
+			return fmt.Errorf("%w: %w", asynq.SkipRetry, errGatewayApplyTaskStale)
 		}
-		route.CertificateStatus = certificateSnapshot.Phase
-		route.CertificateMessage = certificateSnapshot.Message
-		route.CertificateNotAfter = certificateSnapshot.NotAfter
-		route.CertificateIssuerKind = gatewayCertificateIssuerKind(cluster)
-		route.CertificateIssuerName = gatewayCertificateIssuerName(cluster, r.certManagerClusterIssuer)
-		r.emitCertificateEvent(ctx, route, payload.ActorID, certificateSnapshot.Phase, certificateSnapshot.Message)
-	} else {
-		route.CertificateStatus = "disabled"
-	}
-	route.Status = "active"
-	r.emitGatewayEvent(ctx, route, payload.ActorID, "applied", "Gateway route applied")
-	return nil
+		var project model.Project
+		if err := r.db.WithContext(ctx).First(&project, "id = ?", payload.ProjectID).Error; err != nil {
+			return err
+		}
+		var application model.Application
+		if err := r.db.WithContext(ctx).First(&application, "id = ? and project_id = ?", route.ApplicationID, payload.ProjectID).Error; err != nil {
+			return err
+		}
+		if !applicationRuntimeCanMutate(application) {
+			return nil
+		}
+		var target model.DeploymentTarget
+		if err := r.db.WithContext(ctx).First(&target, "id = ? and project_id = ?", route.DeploymentTargetID, payload.ProjectID).Error; err != nil {
+			return err
+		}
+		if !route.Enabled {
+			operation = "disable"
+			if err := r.verifyGatewayApplyGeneration(ctx, payload); err != nil {
+				return err
+			}
+			if err := r.cleanupGatewayRuntimeResources(ctx, route); err != nil {
+				return err
+			}
+			route.Status = "disabled"
+			r.emitGatewayEvent(ctx, route, payload.ActorID, "applied", "Gateway route disabled")
+			return nil
+		}
+
+		namespace := deploymentNamespace(project)
+		if err := workerStage(ctx, "gateway.ensure_namespace", func(stageCtx context.Context) error {
+			return r.ensureProjectNamespace(stageCtx, namespace, project, target)
+		}); err != nil {
+			return err
+		}
+		if err := workerStage(ctx, "gateway.apply_resources", func(stageCtx context.Context) error {
+			return r.applyGatewayAPIResources(stageCtx, payload, route, project, application, target, namespace)
+		}); err != nil {
+			return err
+		}
+		type certificateResult struct {
+			snapshot   kubeprovider.CertificateSnapshot
+			configured bool
+		}
+		certificate, err := workerStageValue(ctx, "gateway.observe_certificate", func(stageCtx context.Context) (certificateResult, error) {
+			snapshot, configured, observeErr := r.gatewayCertificateSnapshot(stageCtx, route, project, target, namespace)
+			return certificateResult{snapshot: snapshot, configured: configured}, observeErr
+		})
+		if err != nil {
+			failedRoute := route
+			failedRoute.CertificateStatus = kubeprovider.CertificateFailed
+			failedRoute.CertificateMessage = err.Error()
+			r.emitCertificateEvent(ctx, failedRoute, payload.ActorID, kubeprovider.CertificateFailed, err.Error())
+			return err
+		}
+		certificateSnapshot := certificate.snapshot
+		certificateConfigured := certificate.configured
+		route.DNSStatus = r.gatewayDNSStatus(ctx, route)
+		if certificateConfigured {
+			cluster, clusterErr := r.runtimeClusterForDeploymentTarget(ctx, target)
+			if clusterErr != nil {
+				return clusterErr
+			}
+			route.CertificateStatus = certificateSnapshot.Phase
+			route.CertificateMessage = certificateSnapshot.Message
+			route.CertificateNotAfter = certificateSnapshot.NotAfter
+			route.CertificateIssuerKind = gatewayCertificateIssuerKind(cluster)
+			route.CertificateIssuerName = gatewayCertificateIssuerName(cluster, r.certManagerClusterIssuer)
+			r.emitCertificateEvent(ctx, route, payload.ActorID, certificateSnapshot.Phase, certificateSnapshot.Message)
+		} else {
+			route.CertificateStatus = "disabled"
+		}
+		route.Status = "active"
+		r.emitGatewayEvent(ctx, route, payload.ActorID, "applied", "Gateway route applied")
+		return nil
+	})
 }
 
 func gatewayApplyPayloadMatchesRoute(payload tasks.GatewayApplyPayload, route model.GatewayRoute) bool {
@@ -145,7 +151,7 @@ func (r *Runner) ensureProjectNamespace(ctx context.Context, namespace string, p
 	return r.syncProjectNetworkPolicies(ctx, manager, cluster, project.ID, namespace, nodeAddresses)
 }
 
-func (r *Runner) applyGatewayAPIResources(ctx context.Context, route model.GatewayRoute, project model.Project, application model.Application, target model.DeploymentTarget, namespace string) error {
+func (r *Runner) applyGatewayAPIResources(ctx context.Context, payload tasks.GatewayApplyPayload, route model.GatewayRoute, project model.Project, application model.Application, target model.DeploymentTarget, namespace string) error {
 	manager, err := r.kubernetesManager(ctx, target)
 	if err != nil {
 		return err
@@ -180,6 +186,18 @@ func (r *Runner) applyGatewayAPIResources(ctx context.Context, route model.Gatew
 	}
 	if err := manager.EnsureGateway(ctx, gateway); err != nil {
 		return err
+	}
+	// 在真正写入 K8s Auth Secret/Middleware 与 HTTPRoute 前再次核对 generation 并拉取最新凭据，
+	// 防止并发任务乱序覆盖已吊销凭据或降级鉴权配置。
+	if err := r.verifyGatewayApplyGeneration(ctx, payload); err != nil {
+		return err
+	}
+	if kubeprovider.NormalizeGatewayAuthMode(route.AuthMode) == model.GatewayRouteAuthModeBasic {
+		users, err := r.gatewayRouteBasicAuthUsers(ctx, route.ID)
+		if err != nil {
+			return err
+		}
+		spec.Auth.BasicAuthUsers = users
 	}
 	if err := manager.ApplyHTTPRoute(ctx, spec); err != nil {
 		return err
@@ -323,4 +341,77 @@ func (r *Runner) gatewayCertificateSnapshot(ctx context.Context, route model.Gat
 		return kubeprovider.CertificateSnapshot{}, true, err
 	}
 	return snapshot, true, nil
+}
+
+func (r *Runner) gatewayRouteBasicAuthUsers(ctx context.Context, routeID string) ([]string, error) {
+	var creds []model.GatewayRouteAuthCredential
+	now := time.Now().UTC()
+	if err := r.db.WithContext(ctx).
+		Where("route_id = ? AND kind = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+			routeID, model.GatewayRouteAuthCredentialKindBasicUser, now).
+		Order("created_at ASC, id ASC").
+		Find(&creds).Error; err != nil {
+		return nil, fmt.Errorf("load gateway route basic auth credentials: %w", err)
+	}
+	users := make([]string, 0, len(creds))
+	for _, cred := range creds {
+		name := strings.TrimSpace(cred.Name)
+		hash := strings.TrimSpace(cred.SecretHash)
+		if name == "" || hash == "" {
+			continue
+		}
+		users = append(users, name+":"+hash)
+	}
+	return users, nil
+}
+
+var gatewayRouteProcessLocks sync.Map
+
+func (r *Runner) withGatewayRouteApplyLock(ctx context.Context, routeID string, fn func() error) error {
+	trimmed := strings.TrimSpace(routeID)
+	if trimmed == "" {
+		return fn()
+	}
+	lockAny, _ := gatewayRouteProcessLocks.LoadOrStore(trimmed, &sync.Mutex{})
+	mu := lockAny.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+
+	if r.db != nil && r.db.Dialector != nil && r.db.Dialector.Name() == "postgres" {
+		sqlDB, err := r.db.DB()
+		if err != nil {
+			return err
+		}
+		conn, err := sqlDB.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
+		lockKey := "gateway_apply:" + trimmed
+		if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtext($1))", lockKey); err != nil {
+			return err
+		}
+		defer func() {
+			unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_, _ = conn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock(hashtext($1))", lockKey)
+		}()
+	}
+	return fn()
+}
+
+func gatewayRouteCanApply(route model.GatewayRoute) bool {
+	status := strings.TrimSpace(route.DeleteStatus)
+	return status == "" || status == "active"
+}
+
+func (r *Runner) verifyGatewayApplyGeneration(ctx context.Context, payload tasks.GatewayApplyPayload) error {
+	var latest model.GatewayRoute
+	if err := r.db.WithContext(ctx).Select("id", "updated_at", "delete_status").First(&latest, "id = ? and project_id = ?", payload.GatewayRouteID, payload.ProjectID).Error; err != nil {
+		return err
+	}
+	if !gatewayApplyPayloadMatchesRoute(payload, latest) || !gatewayRouteCanApply(latest) {
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, errGatewayApplyTaskStale)
+	}
+	return nil
 }

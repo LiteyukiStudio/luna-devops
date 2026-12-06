@@ -11341,6 +11341,91 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/projects/{projectId}/gateway-routes/{routeId}/auth-credentials:
+    get:
+      operationId: listGatewayRouteAuthCredentials
+      tags: [Gateway]
+      summary: List Gateway Route Auth Credentials
+      x-luna-cli:
+        requiredScopes: ["gateway:read"]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: routeId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Active gateway route authentication credentials (never includes secret hashes).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GatewayRouteAuthCredential" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createGatewayRouteAuthCredential
+      tags: [Gateway]
+      summary: Create Gateway Route Auth Credential
+      x-luna-cli:
+        requiredScopes: ["gateway:manage"]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: routeId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GatewayRouteAuthCredentialInput"
+      responses:
+        "201":
+          description: Created gateway route authentication credential.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GatewayRouteAuthCredential" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /api/v1/projects/{projectId}/gateway-routes/{routeId}/auth-credentials/{credentialId}:
+    delete:
+      operationId: deleteGatewayRouteAuthCredential
+      tags: [Gateway]
+      summary: Delete Gateway Route Auth Credential
+      x-luna-cli:
+        requiredScopes: ["gateway:manage"]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: routeId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: credentialId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Credential revoked and route sync queued if applicable.
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /api/v1/projects/{projectId}/gateway-routes/{routeId}/certificate/trigger:
     post:
       operationId: triggerGatewayRouteExternalCertificate
@@ -18341,6 +18426,8 @@ components:
         applicationId: { type: string }
         deploymentTargetId: { type: string }
         host: { type: string }
+        authMode: { type: string, enum: [none, basic] }
+        authCredentialCount: { type: integer, format: int64, minimum: 0 }
         status: { type: string, enum: [pending, progressing, ready, active, failed, rejected, unavailable] }
         observationCode: { type: string }
         accessUrl: { type: string }
@@ -18824,6 +18911,7 @@ components:
         path: { type: string }
         servicePort: { type: integer, minimum: 1, maximum: 65535 }
         tlsMode: { type: string }
+        authMode: { type: string, enum: [none, basic] }
         dnsStatus: { type: string }
         status: { type: string }
         enabled: { type: boolean }
@@ -18838,6 +18926,29 @@ components:
         requestRedirect: { type: string }
         backendWeight: { type: integer, minimum: 1 }
         hostnameAliases: { type: string }
+    GatewayRouteAuthCredentialInput:
+      type: object
+      required: [name, password]
+      properties:
+        kind: { type: string, enum: [basic_user], default: basic_user }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+    GatewayRouteAuthCredential:
+      type: object
+      required: [id, routeId, projectId, kind, name, tokenPrefix, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        routeId: { type: string }
+        projectId: { type: string }
+        kind: { type: string, enum: [basic_user] }
+        name: { type: string }
+        tokenPrefix: { type: string }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        lastUsedAt: { type: string, format: date-time, nullable: true }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     BillingRateRule:
       type: object
       required: [id, meter, unit, creditsPerUnit, enabled, description, createdAt, updatedAt]

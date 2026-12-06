@@ -124,7 +124,15 @@ const errors = {
   },
   gateway_route: {
     external_cert_mode_required: '仅已启用且 TLS 模式为外部证书桥接的访问入口支持触发证书验证。',
+    delete_in_progress: '该访问入口正在删除中，无法修改配置或访问凭据。',
     target_internal: '该部署配置是内部服务，不能创建访问入口。',
+    auth_mode_invalid: '不支持的访问保护模式，请重新选择。',
+    auth_adapter_unsupported: '当前运行集群的网关控制器暂不支持网关级访问保护。',
+    auth_credential_kind_invalid: '不支持的网关凭据类型。',
+    auth_credential_name_invalid: '用户名格式无效，仅支持 1~64 位字母、数字和 ._@-，且不能以 __luna_ 开头。',
+    auth_credential_password_invalid: '密码长度需在 8 到 72 字节之间且不能为空白。',
+    auth_credential_exists: '该访问入口已存在同名的有效凭据，请换一个名称或先删除旧凭据。',
+    auth_credential_not_found: '该访问凭据不存在或已被删除。',
   },
   deployment_target: {
     internal_has_routes: '该部署配置还有访问入口，请先删除访问入口再设为内部服务。',

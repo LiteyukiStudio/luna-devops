@@ -265,6 +265,17 @@ func httpRouteSpec(route model.GatewayRoute, project model.Project, application 
 		ResponseHeaders:        responseHeaders,
 		URLRewrite:             route.URLRewrite,
 		RequestRedirect:        route.RequestRedirect,
+		Auth: kubeprovider.GatewayAuthSpec{
+			GatewayClassName:   firstNonEmpty(cluster.GatewayClassName, "traefik"),
+			Mode:               kubeprovider.NormalizeGatewayAuthMode(route.AuthMode),
+			RouteID:            route.ID,
+			ProjectID:          project.ID,
+			ApplicationID:      application.ID,
+			DeploymentTargetID: route.DeploymentTargetID,
+			ServiceName:        firstNonEmpty(serviceName, dnsLabel(application.Identifier)),
+			Namespace:          namespace,
+			RouteName:          gatewayRuntimeName(route),
+		},
 	}, nil
 }
 

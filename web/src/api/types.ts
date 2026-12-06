@@ -2363,6 +2363,31 @@ export interface DeploymentTargetEventPage extends PaginatedResponse<DeploymentT
   observedAt: string
 }
 
+export type GatewayRouteAuthMode = 'none' | 'basic'
+
+export type GatewayRouteAuthCredentialKind = 'basic_user'
+
+export interface GatewayRouteAuthCredential {
+  id: string
+  routeId: string
+  projectId: string
+  kind: GatewayRouteAuthCredentialKind
+  name: string
+  tokenPrefix: string
+  expiresAt?: string | null
+  lastUsedAt?: string | null
+  revokedAt?: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GatewayRouteAuthCredentialInput {
+  kind?: GatewayRouteAuthCredentialKind
+  name: string
+  password: string
+}
+
 export interface GatewayRoute {
   id: string
   projectId: string
@@ -2373,6 +2398,8 @@ export interface GatewayRoute {
   path: string
   servicePort: number
   tlsMode: 'http-only' | 'http-challenge' | 'manual-cert' | 'external'
+  authMode?: GatewayRouteAuthMode
+  authCredentialCount?: number
   certificateStatus: 'disabled' | 'pending' | 'issued' | 'ready' | 'degraded' | 'failed' | 'expired' | 'not-configured' | 'unavailable'
   certificateMessage?: string
   certificateNotAfter?: string | null

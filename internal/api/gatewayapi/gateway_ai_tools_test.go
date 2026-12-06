@@ -201,6 +201,7 @@ func TestGatewayAIToolsEndToEndPatchAndAmbiguityFlows(t *testing.T) {
 				&model.Application{},
 				&model.DeploymentTarget{},
 				&model.GatewayRoute{},
+				&model.GatewayRouteAuthCredential{},
 				&model.NetworkEgressException{},
 				&model.NetworkEgressExceptionGrant{},
 			)

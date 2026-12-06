@@ -169,6 +169,7 @@ func TestFinishProjectDeleteSoftDeletesRuntimeDesiredState(t *testing.T) {
 				&model.SecretValue{},
 				&model.DeploymentTargetHookBinding{},
 				&model.GatewayRoute{},
+				&model.GatewayRouteAuthCredential{},
 				&model.RepositoryBinding{},
 			)
 		},
