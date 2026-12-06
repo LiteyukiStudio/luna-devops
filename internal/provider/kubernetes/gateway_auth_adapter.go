@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	GatewayAuthModeNone        = "none"
-	GatewayAuthModeBasic       = "basic"
-	GatewayAuthModeBearer      = "bearer"
-	GatewayAuthModePlatformSSO = "platform_sso"
+	GatewayAuthModeNone         = "none"
+	GatewayAuthModeBasic        = "basic"
+	GatewayAuthModeBearer       = "bearer"
+	GatewayAuthModePlatformSSO  = "platform_sso"
+	GatewayAuthModeExternalOIDC = "external_oidc"
 
 	traefikMiddlewareGroup = "traefik.io"
 	traefikMiddlewareKind  = "Middleware"
@@ -110,7 +111,10 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 	if mode == GatewayAuthModeNone {
 		return nil, nil
 	}
-	if mode != GatewayAuthModeBasic && mode != GatewayAuthModeBearer && mode != GatewayAuthModePlatformSSO {
+	if mode != GatewayAuthModeBasic &&
+		mode != GatewayAuthModeBearer &&
+		mode != GatewayAuthModePlatformSSO &&
+		mode != GatewayAuthModeExternalOIDC {
 		return nil, fmt.Errorf("unsupported gateway auth mode %q for traefik adapter", mode)
 	}
 	if client.client == nil || client.dynamic == nil {
@@ -141,7 +145,7 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 				"removeHeader": true,
 			},
 		}
-	case GatewayAuthModeBearer, GatewayAuthModePlatformSSO:
+	case GatewayAuthModeBearer, GatewayAuthModePlatformSSO, GatewayAuthModeExternalOIDC:
 		forwardAuthURL, err := validateGatewayForwardAuthAddress(spec.ForwardAuthURL)
 		if err != nil {
 			return nil, err
@@ -155,7 +159,7 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 				"Accept",
 			},
 			// 始终声明 Authorization 与 X-Luna-User-* 为 authResponseHeaders，利用 Traefik 先删除再按响应回写的语义：
-			// 1) 防止外部请求在 bypassPaths 或未开启 passUserHeaders 时伪造 X-Luna-User-*；
+			// 1) 防止外部请求在 bypassPaths、软鉴权匿名访问或未开启 passUserHeaders 时伪造 X-Luna-User-*；
 			// 2) 消费路由 Bearer Token 或平台 PAT 时不回写 Authorization，防止凭据泄漏到上游业务容器。
 			"authResponseHeaders": []any{
 				"Authorization",
@@ -164,7 +168,7 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 				"X-Luna-User-Email",
 			},
 		}
-		if mode == GatewayAuthModePlatformSSO {
+		if mode == GatewayAuthModePlatformSSO || mode == GatewayAuthModeExternalOIDC {
 			forwardAuthSpec["addAuthCookiesToResponse"] = []any{gatewaySSOCookieName}
 		}
 		middlewareSpec = map[string]any{

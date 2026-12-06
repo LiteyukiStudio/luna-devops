@@ -369,7 +369,7 @@ func (h *Handlers) reconcileClusterForwardAuthRoutes(ctx context.Context, cluste
 	if err := db.Where(
 		"enabled = ? AND delete_status IN ('', 'active') AND auth_mode IN ? AND deployment_target_id IN (?)",
 		true,
-		[]string{model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO},
+		[]string{model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO, model.GatewayRouteAuthModeExternalOIDC},
 		targetSubquery,
 	).Find(&routes).Error; err != nil {
 		return
@@ -384,7 +384,7 @@ func (h *Handlers) reconcileClusterForwardAuthRoutes(ctx context.Context, cluste
 			deleteStatus := strings.TrimSpace(latest.DeleteStatus)
 			authMode := kubeprovider.NormalizeGatewayAuthMode(latest.AuthMode)
 			if !latest.Enabled || (deleteStatus != "" && deleteStatus != "active") ||
-				(authMode != model.GatewayRouteAuthModeBearer && authMode != model.GatewayRouteAuthModePlatformSSO) {
+				(authMode != model.GatewayRouteAuthModeBearer && authMode != model.GatewayRouteAuthModePlatformSSO && authMode != model.GatewayRouteAuthModeExternalOIDC) {
 				return nil
 			}
 			now := time.Now().UTC().Truncate(time.Microsecond)

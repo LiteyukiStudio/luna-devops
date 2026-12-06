@@ -2366,9 +2366,18 @@ export interface DeploymentTargetEventPage extends PaginatedResponse<DeploymentT
   observedAt: string
 }
 
-export type GatewayRouteAuthMode = 'none' | 'basic' | 'bearer' | 'platform_sso'
+export type GatewayRouteAuthMode = 'none' | 'basic' | 'bearer' | 'platform_sso' | 'external_oidc'
 
 export type GatewayRouteSSOScope = 'project_members' | 'project_admins' | 'platform_users'
+
+export interface GatewayRouteExternalOIDCConfig {
+  issuerUrl?: string
+  clientId?: string
+  clientSecret?: string
+  clearClientSecret?: boolean
+  clientSecretSet?: boolean
+  scopes?: string[]
+}
 
 export interface GatewayRouteAuthConfig {
   ssoScope?: GatewayRouteSSOScope
@@ -2376,6 +2385,8 @@ export interface GatewayRouteAuthConfig {
   passUserHeaders?: boolean
   allowPlatformPAT?: boolean
   allowBearerBypass?: boolean
+  allowAnonymous?: boolean
+  externalOidc?: GatewayRouteExternalOIDCConfig
 }
 
 export type GatewayRouteAuthCredentialKind = 'basic_user' | 'bearer_token'

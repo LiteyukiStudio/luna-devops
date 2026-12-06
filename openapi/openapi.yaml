@@ -18763,7 +18763,7 @@ components:
         applicationId: { type: string }
         deploymentTargetId: { type: string }
         host: { type: string }
-        authMode: { type: string, enum: [none, basic, bearer, platform_sso] }
+        authMode: { type: string, enum: [none, basic, bearer, platform_sso, external_oidc] }
         authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
         authCredentialCount: { type: integer, format: int64, minimum: 0 }
         status: { type: string, enum: [pending, progressing, ready, active, failed, rejected, unavailable] }
@@ -19249,7 +19249,7 @@ components:
         path: { type: string }
         servicePort: { type: integer, minimum: 1, maximum: 65535 }
         tlsMode: { type: string }
-        authMode: { type: string, enum: [none, basic, bearer, platform_sso] }
+        authMode: { type: string, enum: [none, basic, bearer, platform_sso, external_oidc] }
         authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
         dnsStatus: { type: string }
         status: { type: string }
@@ -19265,6 +19265,18 @@ components:
         requestRedirect: { type: string }
         backendWeight: { type: integer, minimum: 1 }
         hostnameAliases: { type: string }
+    GatewayRouteExternalOIDCConfig:
+      type: object
+      properties:
+        issuerUrl: { type: string, format: uri, maxLength: 1024 }
+        clientId: { type: string, minLength: 1, maxLength: 256 }
+        clientSecret: { type: string, maxLength: 1024, writeOnly: true }
+        clearClientSecret: { type: boolean, writeOnly: true }
+        clientSecretSet: { type: boolean, readOnly: true }
+        scopes:
+          type: array
+          maxItems: 16
+          items: { type: string, minLength: 1, maxLength: 64 }
     GatewayRouteAuthConfig:
       type: object
       properties:
@@ -19278,6 +19290,8 @@ components:
         passUserHeaders: { type: boolean }
         allowPlatformPAT: { type: boolean }
         allowBearerBypass: { type: boolean }
+        allowAnonymous: { type: boolean }
+        externalOidc: { $ref: "#/components/schemas/GatewayRouteExternalOIDCConfig" }
     GatewayRouteAuthCredentialInput:
       type: object
       required: [name]

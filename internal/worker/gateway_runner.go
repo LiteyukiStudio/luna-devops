@@ -200,7 +200,7 @@ func (r *Runner) applyGatewayAPIResources(ctx context.Context, payload tasks.Gat
 			return err
 		}
 		spec.Auth.BasicAuthUsers = users
-	case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO:
+	case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO, model.GatewayRouteAuthModeExternalOIDC:
 		forwardAuthURL, err := resolveGatewayForwardAuthURL(cluster, r.publicBaseURL, route.ID)
 		if err != nil {
 			return err

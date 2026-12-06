@@ -14,6 +14,7 @@ import (
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
+	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -521,13 +522,13 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 func TestNormalizeGatewayRouteAuthConfigValidation(t *testing.T) {
 	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModePlatformSSO, &model.GatewayRouteAuthConfig{
 		SSOScope: "invalid_scope",
-	}); code != "gateway_route.auth_sso_scope_invalid" {
+	}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_sso_scope_invalid" {
 		t.Fatalf("expected invalid ssoScope code, got %q", code)
 	}
 	for _, badPath := range []string{"/", "no-leading-slash", "/a/../b", "/.luna-auth/callback", "/a?b=1", "/%2e%2e/x"} {
 		if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeBearer, &model.GatewayRouteAuthConfig{
 			BypassPaths: []string{badPath},
-		}); code != "gateway_route.auth_bypass_path_invalid" {
+		}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_bypass_path_invalid" {
 			t.Fatalf("path %q expected invalid bypass path code, got %q", badPath, code)
 		}
 	}
@@ -535,7 +536,7 @@ func TestNormalizeGatewayRouteAuthConfigValidation(t *testing.T) {
 		AllowBearerBypass: false,
 		AllowPlatformPAT:  true,
 		BypassPaths:       []string{"/healthz", "/healthz", " /metrics "},
-	})
+	}, nil, security.PublicEgressPolicy())
 	if code != "" {
 		t.Fatalf("unexpected error code %q", code)
 	}

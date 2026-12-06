@@ -398,7 +398,7 @@ func (r *Runner) cleanupDeploymentTargetGatewayRoutes(ctx context.Context, targe
 				}
 				return err
 			}
-			return r.finishGatewayRouteDelete(route)
+			return r.finishGatewayRouteDelete(ctx, route)
 		}); err != nil {
 			return err
 		}
@@ -421,7 +421,7 @@ func (r *Runner) cleanupGatewayRoute(ctx context.Context, payload tasks.Resource
 		if err := r.cleanupDeletedGatewayRoute(ctx, route, payload.ActorID); err != nil {
 			return err
 		}
-		return r.finishGatewayRouteDelete(route)
+		return r.finishGatewayRouteDelete(ctx, route)
 	})
 }
 
@@ -774,6 +774,15 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 		if err := tx.Where("target_id = ?", target.ID).Delete(&model.DeploymentTargetHookBinding{}).Error; err != nil {
 			return err
 		}
+		var targetRoutes []model.GatewayRoute
+		if err := tx.Select("id", "auth_config_json").
+			Where("project_id = ? and application_id = ? and deployment_target_id = ?", target.ProjectID, target.ApplicationID, target.ID).
+			Find(&targetRoutes).Error; err != nil {
+			return err
+		}
+		if err := deleteGatewayRouteExternalOIDCSecrets(ctx, tx, r.secrets, targetRoutes); err != nil {
+			return err
+		}
 		targetRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").
 			Where("project_id = ? and application_id = ? and deployment_target_id = ?", target.ProjectID, target.ApplicationID, target.ID)
 		if err := tx.Where("route_id in (?)", targetRouteIDs).Delete(&model.GatewayAuthCode{}).Error; err != nil {
@@ -814,9 +823,12 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 	return nil
 }
 
-func (r *Runner) finishGatewayRouteDelete(route model.GatewayRoute) error {
+func (r *Runner) finishGatewayRouteDelete(ctx context.Context, route model.GatewayRoute) error {
 	finishedAt := time.Now()
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := deleteGatewayRouteExternalOIDCSecrets(ctx, tx, r.secrets, []model.GatewayRoute{route}); err != nil {
+			return err
+		}
 		if err := tx.Where("route_id = ?", route.ID).Delete(&model.GatewayAuthCode{}).Error; err != nil {
 			return err
 		}

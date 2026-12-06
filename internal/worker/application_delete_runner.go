@@ -232,6 +232,13 @@ func (r *Runner) finishApplicationDelete(ctx context.Context, app model.Applicat
 		if err := tx.Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Delete(&model.DeploymentTarget{}).Error; err != nil {
 			return err
 		}
+		var appRoutes []model.GatewayRoute
+		if err := tx.Select("id", "auth_config_json").Where("project_id = ? and application_id = ?", app.ProjectID, app.ID).Find(&appRoutes).Error; err != nil {
+			return err
+		}
+		if err := deleteGatewayRouteExternalOIDCSecrets(ctx, tx, r.secrets, appRoutes); err != nil {
+			return err
+		}
 		appRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").Where("project_id = ? and application_id = ?", app.ProjectID, app.ID)
 		if err := tx.Where("route_id in (?)", appRouteIDs).Delete(&model.GatewayAuthCode{}).Error; err != nil {
 			return err

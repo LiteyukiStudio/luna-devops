@@ -29,17 +29,24 @@ import { gatewayDeploymentTargetLabel } from '../application-config-utils'
 import { AccessUrlLink } from './access-url-link'
 import { GatewayRouteFormFields } from './application-gateway-form-fields'
 import { GatewayRouteAuthCredentialsDialog } from './gateway-route-auth-credentials-dialog'
-import { parseGatewayBypassPathsText } from './gateway-route-auth-utils'
+import { DEFAULT_GATEWAY_OIDC_SCOPES, parseGatewayBypassPathsText, parseGatewayOidcScopesText } from './gateway-route-auth-utils'
 import { gatewayRouteAccessUrl } from './gateway-route-url'
 
 type RouteForm = GatewayRouteFormValues
 
 const routeDefaults: RouteForm = {
   applicationId: '',
+  authAllowAnonymous: false,
   authAllowBearerBypass: false,
   authAllowPlatformPAT: false,
   authBypassPathsText: '',
   authMode: 'none',
+  authOidcClearClientSecret: false,
+  authOidcClientId: '',
+  authOidcClientSecret: '',
+  authOidcClientSecretSet: false,
+  authOidcIssuerUrl: '',
+  authOidcScopesText: DEFAULT_GATEWAY_OIDC_SCOPES.join(' '),
   authPassUserHeaders: false,
   authSsoScope: 'project_members',
   backendWeight: 1,
@@ -82,6 +89,22 @@ function buildGatewayAuthConfigPayload(values: RouteForm): GatewayRouteAuthConfi
       passUserHeaders: Boolean(values.authAllowPlatformPAT && values.authPassUserHeaders),
     }
   }
+  if (mode === 'external_oidc') {
+    const clientSecret = (values.authOidcClientSecret || '').trim()
+    return {
+      allowAnonymous: Boolean(values.authAllowAnonymous),
+      allowBearerBypass: Boolean(values.authAllowBearerBypass),
+      bypassPaths,
+      externalOidc: {
+        ...(clientSecret ? { clientSecret } : {}),
+        ...(values.authOidcClearClientSecret && !clientSecret ? { clearClientSecret: true } : {}),
+        clientId: (values.authOidcClientId || '').trim(),
+        issuerUrl: (values.authOidcIssuerUrl || '').trim(),
+        scopes: parseGatewayOidcScopesText(values.authOidcScopesText || ''),
+      },
+      passUserHeaders: Boolean(values.authPassUserHeaders),
+    }
+  }
   const allowBearerBypass = Boolean(values.authAllowBearerBypass)
   return {
     allowBearerBypass,
@@ -97,7 +120,7 @@ function routeSupportsManagedCredentials(route: GatewayRoute | null | undefined)
     return false
   if (route.authMode === 'basic' || route.authMode === 'bearer')
     return true
-  return route.authMode === 'platform_sso' && Boolean(route.authConfig?.allowBearerBypass)
+  return (route.authMode === 'platform_sso' || route.authMode === 'external_oidc') && Boolean(route.authConfig?.allowBearerBypass)
 }
 
 export interface ApplicationGatewayPanelHandle {
@@ -167,11 +190,18 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     if (!dialogOpen)
       return
     if (selectedAuthMode === 'none' || selectedAuthMode === 'basic') {
-      form.clearErrors('authBypassPathsText')
+      form.clearErrors(['authBypassPathsText', 'authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
       void form.trigger('authBypassPathsText')
     }
-    else if (form.getValues('authBypassPathsText')) {
-      void form.trigger('authBypassPathsText')
+    else {
+      if (form.getValues('authBypassPathsText'))
+        void form.trigger('authBypassPathsText')
+      if (selectedAuthMode === 'external_oidc') {
+        void form.trigger(['authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
+      }
+      else {
+        form.clearErrors(['authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
+      }
     }
     if (!gatewayAuthLoading && selectedAuthMode !== 'none')
       void form.trigger('authMode')
@@ -181,9 +211,16 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
       const target = deploymentTargets.find(item => item.id === values.deploymentTargetId)
       const domainSuffix = values.domainSuffix || firstGatewayDomainSuffix(target, runtimeClusters.data ?? [])
       const {
+        authAllowAnonymous: _aa,
         authAllowBearerBypass: _ab,
         authAllowPlatformPAT: _ap,
         authBypassPathsText: _bp,
+        authOidcClearClientSecret: _ocs,
+        authOidcClientId: _oci,
+        authOidcClientSecret: _ocsec,
+        authOidcClientSecretSet: _ocset,
+        authOidcIssuerUrl: _oiu,
+        authOidcScopesText: _ost,
         authPassUserHeaders: _pu,
         authSsoScope: _ss,
         ...rest
@@ -262,10 +299,17 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     form.reset(route
       ? {
           ...route,
+          authAllowAnonymous: Boolean(route.authConfig?.allowAnonymous),
           authAllowBearerBypass: Boolean(route.authConfig?.allowBearerBypass),
           authAllowPlatformPAT: Boolean(route.authConfig?.allowPlatformPAT),
           authBypassPathsText: (route.authConfig?.bypassPaths ?? []).join('\n'),
           authMode: route.authMode || 'none',
+          authOidcClearClientSecret: false,
+          authOidcClientId: route.authConfig?.externalOidc?.clientId || '',
+          authOidcClientSecret: '',
+          authOidcClientSecretSet: Boolean(route.authConfig?.externalOidc?.clientSecretSet),
+          authOidcIssuerUrl: route.authConfig?.externalOidc?.issuerUrl || '',
+          authOidcScopesText: (route.authConfig?.externalOidc?.scopes?.length ? route.authConfig.externalOidc.scopes : DEFAULT_GATEWAY_OIDC_SCOPES).join(' '),
           authPassUserHeaders: Boolean(route.authConfig?.passUserHeaders),
           authSsoScope: route.authConfig?.ssoScope || 'project_members',
           deploymentTargetId: route.deploymentTargetId || target?.id || '',
@@ -283,10 +327,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
       (selectedAuthMode === 'basic' && activeEditingRoute.authMode === 'basic')
       || (selectedAuthMode === 'bearer' && activeEditingRoute.authMode === 'bearer')
       || (selectedAuthMode === 'platform_sso' && activeEditingRoute.authMode === 'platform_sso' && selectedAllowBearerBypass && Boolean(activeEditingRoute.authConfig?.allowBearerBypass))
+      || (selectedAuthMode === 'external_oidc' && activeEditingRoute.authMode === 'external_oidc' && selectedAllowBearerBypass && Boolean(activeEditingRoute.authConfig?.allowBearerBypass))
     ),
   )
   const inlineCredentialCount = activeEditingRoute?.authCredentialCount ?? 0
   const inlineCredentialsWarn = selectedAuthMode !== 'platform_sso'
+    && selectedAuthMode !== 'external_oidc'
     && !(selectedAuthMode === 'bearer' && selectedAllowPlatformPAT)
     && inlineCredentialCount === 0
 
@@ -389,6 +435,7 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                   errors={form.formState.errors}
                   gatewayAuthLoading={gatewayAuthLoading}
                   gatewayAuthSupported={gatewayAuthSupported}
+                  gatewayPublicScheme={selectedRuntimeCluster?.gatewayPublicScheme}
                   hostField={form.register('host')}
                   hostPlaceholder={defaultHostPlaceholder}
                   pathField={form.register('path')}
@@ -646,6 +693,14 @@ function GatewayRouteSummary({ item }: { item: GatewayRoute }) {
               : ssoScope === 'platform_users'
                 ? t('gatewayRoutesPage.authBadgeSsoUsers')
                 : t('gatewayRoutesPage.authBadgeSsoMembers')}
+          </StatusBadge>
+        )}
+        {authMode === 'external_oidc' && (
+          <StatusBadge tone="info">
+            <ShieldCheck aria-hidden="true" className="size-3" />
+            {item.authConfig?.allowAnonymous
+              ? t('gatewayRoutesPage.authBadgeExternalOidcAnonymous')
+              : t('gatewayRoutesPage.authBadgeExternalOidcRequired')}
           </StatusBadge>
         )}
       </div>

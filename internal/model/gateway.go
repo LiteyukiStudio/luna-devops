@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	GatewayRouteAuthModeNone        = "none"
-	GatewayRouteAuthModeBasic       = "basic"
-	GatewayRouteAuthModeBearer      = "bearer"
-	GatewayRouteAuthModePlatformSSO = "platform_sso"
+	GatewayRouteAuthModeNone         = "none"
+	GatewayRouteAuthModeBasic        = "basic"
+	GatewayRouteAuthModeBearer       = "bearer"
+	GatewayRouteAuthModePlatformSSO  = "platform_sso"
+	GatewayRouteAuthModeExternalOIDC = "external_oidc"
 
 	GatewayRouteAuthCredentialKindBasicUser   = "basic_user"
 	GatewayRouteAuthCredentialKindBearerToken = "bearer_token"
@@ -22,12 +23,41 @@ const (
 	GatewayRouteSSOScopePlatformUsers  = "platform_users"
 )
 
+type GatewayRouteExternalOIDCConfig struct {
+	IssuerURL         string   `json:"issuerUrl,omitempty"`
+	ClientID          string   `json:"clientId,omitempty"`
+	ClientSecretRef   string   `json:"-"`
+	ClientSecret      string   `json:"clientSecret,omitempty"`
+	ClearClientSecret bool     `json:"clearClientSecret,omitempty"`
+	ClientSecretSet   bool     `json:"clientSecretSet,omitempty"`
+	Scopes            []string `json:"scopes,omitempty"`
+}
+
 type GatewayRouteAuthConfig struct {
-	SSOScope          string   `json:"ssoScope,omitempty"`
-	BypassPaths       []string `json:"bypassPaths,omitempty"`
-	PassUserHeaders   bool     `json:"passUserHeaders,omitempty"`
-	AllowPlatformPAT  bool     `json:"allowPlatformPAT,omitempty"`
-	AllowBearerBypass bool     `json:"allowBearerBypass,omitempty"`
+	SSOScope          string                          `json:"ssoScope,omitempty"`
+	BypassPaths       []string                        `json:"bypassPaths,omitempty"`
+	PassUserHeaders   bool                            `json:"passUserHeaders,omitempty"`
+	AllowPlatformPAT  bool                            `json:"allowPlatformPAT,omitempty"`
+	AllowBearerBypass bool                            `json:"allowBearerBypass,omitempty"`
+	AllowAnonymous    bool                            `json:"allowAnonymous,omitempty"`
+	ExternalOIDC      *GatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
+}
+
+type persistedGatewayRouteExternalOIDCConfig struct {
+	IssuerURL       string   `json:"issuerUrl,omitempty"`
+	ClientID        string   `json:"clientId,omitempty"`
+	ClientSecretRef string   `json:"clientSecretRef,omitempty"`
+	Scopes          []string `json:"scopes,omitempty"`
+}
+
+type persistedGatewayRouteAuthConfig struct {
+	SSOScope          string                                   `json:"ssoScope,omitempty"`
+	BypassPaths       []string                                 `json:"bypassPaths,omitempty"`
+	PassUserHeaders   bool                                     `json:"passUserHeaders,omitempty"`
+	AllowPlatformPAT  bool                                     `json:"allowPlatformPAT,omitempty"`
+	AllowBearerBypass bool                                     `json:"allowBearerBypass,omitempty"`
+	AllowAnonymous    bool                                     `json:"allowAnonymous,omitempty"`
+	ExternalOIDC      *persistedGatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
 }
 
 func DecodeGatewayRouteAuthConfig(raw string) GatewayRouteAuthConfig {
@@ -35,26 +65,81 @@ func DecodeGatewayRouteAuthConfig(raw string) GatewayRouteAuthConfig {
 	if trimmed == "" || trimmed == "{}" {
 		return GatewayRouteAuthConfig{}
 	}
-	var cfg GatewayRouteAuthConfig
-	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+	var persisted persistedGatewayRouteAuthConfig
+	if err := json.Unmarshal([]byte(trimmed), &persisted); err != nil {
 		return GatewayRouteAuthConfig{}
+	}
+	cfg := GatewayRouteAuthConfig{
+		SSOScope:          persisted.SSOScope,
+		BypassPaths:       persisted.BypassPaths,
+		PassUserHeaders:   persisted.PassUserHeaders,
+		AllowPlatformPAT:  persisted.AllowPlatformPAT,
+		AllowBearerBypass: persisted.AllowBearerBypass,
+		AllowAnonymous:    persisted.AllowAnonymous,
+	}
+	if persisted.ExternalOIDC != nil {
+		secretRef := strings.TrimSpace(persisted.ExternalOIDC.ClientSecretRef)
+		cfg.ExternalOIDC = &GatewayRouteExternalOIDCConfig{
+			IssuerURL:       strings.TrimSpace(persisted.ExternalOIDC.IssuerURL),
+			ClientID:        strings.TrimSpace(persisted.ExternalOIDC.ClientID),
+			ClientSecretRef: secretRef,
+			ClientSecretSet: strings.HasPrefix(secretRef, "secret-id:"),
+			Scopes:          persisted.ExternalOIDC.Scopes,
+		}
 	}
 	return cfg
 }
 
 func EncodeGatewayRouteAuthConfig(cfg GatewayRouteAuthConfig) string {
+	var externalOIDC *persistedGatewayRouteExternalOIDCConfig
+	if cfg.ExternalOIDC != nil {
+		issuerURL := strings.TrimSpace(cfg.ExternalOIDC.IssuerURL)
+		clientID := strings.TrimSpace(cfg.ExternalOIDC.ClientID)
+		secretRef := strings.TrimSpace(cfg.ExternalOIDC.ClientSecretRef)
+		if issuerURL != "" || clientID != "" || secretRef != "" || len(cfg.ExternalOIDC.Scopes) > 0 {
+			externalOIDC = &persistedGatewayRouteExternalOIDCConfig{
+				IssuerURL:       issuerURL,
+				ClientID:        clientID,
+				ClientSecretRef: secretRef,
+				Scopes:          cfg.ExternalOIDC.Scopes,
+			}
+		}
+	}
 	if len(cfg.BypassPaths) == 0 &&
 		strings.TrimSpace(cfg.SSOScope) == "" &&
 		!cfg.PassUserHeaders &&
 		!cfg.AllowPlatformPAT &&
-		!cfg.AllowBearerBypass {
+		!cfg.AllowBearerBypass &&
+		!cfg.AllowAnonymous &&
+		externalOIDC == nil {
 		return "{}"
 	}
-	data, err := json.Marshal(cfg)
+	persisted := persistedGatewayRouteAuthConfig{
+		SSOScope:          strings.TrimSpace(cfg.SSOScope),
+		BypassPaths:       cfg.BypassPaths,
+		PassUserHeaders:   cfg.PassUserHeaders,
+		AllowPlatformPAT:  cfg.AllowPlatformPAT,
+		AllowBearerBypass: cfg.AllowBearerBypass,
+		AllowAnonymous:    cfg.AllowAnonymous,
+		ExternalOIDC:      externalOIDC,
+	}
+	data, err := json.Marshal(persisted)
 	if err != nil {
 		return "{}"
 	}
 	return string(data)
+}
+
+// SanitizeGatewayRouteAuthConfigForResponse 清除任何仅用于输入的敏感字段并同步只读状态位，防止密钥回显。
+func SanitizeGatewayRouteAuthConfigForResponse(cfg GatewayRouteAuthConfig) GatewayRouteAuthConfig {
+	if cfg.ExternalOIDC != nil {
+		copyOIDC := *cfg.ExternalOIDC
+		copyOIDC.ClientSecret = ""
+		copyOIDC.ClearClientSecret = false
+		copyOIDC.ClientSecretSet = strings.HasPrefix(strings.TrimSpace(copyOIDC.ClientSecretRef), "secret-id:")
+		cfg.ExternalOIDC = &copyOIDC
+	}
+	return cfg
 }
 
 type GatewayRoute struct {

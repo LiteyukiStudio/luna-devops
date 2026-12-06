@@ -80,7 +80,9 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	}
 
 	authMode := kubeprovider.NormalizeGatewayAuthMode(route.AuthMode)
-	if authMode != model.GatewayRouteAuthModeBearer && authMode != model.GatewayRouteAuthModePlatformSSO {
+	if authMode != model.GatewayRouteAuthModeBearer &&
+		authMode != model.GatewayRouteAuthModePlatformSSO &&
+		authMode != model.GatewayRouteAuthModeExternalOIDC {
 		writeForwardAuthUnauthorized(ctx, false)
 		return
 	}
@@ -117,6 +119,12 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	}
 	isHTTPS := forwardedProtoIsHTTPS(ctx, endpointPolicy)
 	authConfig := model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON)
+
+	// 0. 外部 OIDC 模式走独立协议分支（内置 login/logout/callback -> bypassPaths -> 可选 lgwt_* Bearer -> Cookie -> allowAnonymous）。
+	if authMode == model.GatewayRouteAuthModeExternalOIDC {
+		h.handleGatewayForwardAuthExternalOIDC(ctx, route, authConfig, rawForwardedHost, forwardedHost, rawForwardedURI, parsedURI, reqPath, endpointPolicy, isHTTPS)
+		return
+	}
 
 	// 1. 免鉴权路径（不透传任何 X-Luna-User-* 头，由 Traefik authResponseHeaders 自动剥离客户端伪造头；
 	//    非网关 lgwt_* 的业务自身 Authorization 头原样保留）。
@@ -644,8 +652,8 @@ func preserveUpstreamAuthorizationIfNotGatewayToken(ctx *gin.Context) {
 	}
 	if token, ok := extractBearerToken(rawAuth); ok {
 		lower := strings.ToLower(token)
-		// 禁止任何网关或平台高权限令牌（路由 Token/SSO 凭据/平台 PAT lyd_ / 平台 OAuth lyo_）透传给业务容器。
-		for _, prefix := range []string{"lgwt_", "lgws_", "lgwc_", "lgwst_", "lyd_", "lyo_", "pat_"} {
+		// 禁止任何网关或平台高权限令牌（路由 Token/SSO 凭据/外部 OIDC Cookie/平台 PAT lyd_ / 平台 OAuth lyo_）透传给业务容器。
+		for _, prefix := range []string{"lgwt_", "lgws_", "lgwc_", "lgwst_", "lgwo_", "lgwotx_", "lyd_", "lyo_", "pat_"} {
 			if strings.HasPrefix(lower, prefix) {
 				return
 			}

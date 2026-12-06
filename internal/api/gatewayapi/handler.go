@@ -11,6 +11,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/secret"
+	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,6 +28,7 @@ type Host interface {
 	EnqueueGatewayApply(ctx context.Context, route model.GatewayRoute, actorID string) bool
 	ProjectMemberActionAllowed(ctx *gin.Context, projectID, userID string, action authz.Action) (bool, bool)
 	SecretStore() secret.Store
+	EgressPolicyForUser(user model.User, ctx context.Context) security.EgressPolicy
 	NormalizeStage(value string) string
 	NormalizeGatewayPublicScheme(value string) string
 	NormalizePort(value, fallbackValue int) int

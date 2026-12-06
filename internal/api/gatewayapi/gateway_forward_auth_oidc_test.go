@@ -1,0 +1,755 @@
+package gatewayapi
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
+	"github.com/LiteyukiStudio/devops/internal/model"
+	"github.com/LiteyukiStudio/devops/internal/secret"
+	"github.com/LiteyukiStudio/devops/internal/security"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type mockOIDCProvider struct {
+	server           *httptest.Server
+	privKey          *rsa.PrivateKey
+	kid              string
+	expectedClientID string
+	expectedSecret   string
+
+	mu            sync.Mutex
+	lastVerifier  string
+	nextNonce     string
+	nextSub       string
+	nextName      string
+	nextPreferred string
+	nextEmail     string
+	forceBadNonce bool
+}
+
+func newMockOIDCProvider(t *testing.T, clientID, clientSecret string) *mockOIDCProvider {
+	t.Helper()
+	privKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate rsa key: %v", err)
+	}
+	mock := &mockOIDCProvider{
+		privKey:          privKey,
+		kid:              "test-kid-1",
+		expectedClientID: clientID,
+		expectedSecret:   clientSecret,
+		nextSub:          "oidc-user-42",
+		nextName:         "Alice External",
+		nextPreferred:    "alice_ext",
+		nextEmail:        "alice@external.example",
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		issuer := mock.server.URL
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                                issuer,
+			"authorization_endpoint":                issuer + "/authorize",
+			"token_endpoint":                        issuer + "/token",
+			"jwks_uri":                              issuer + "/jwks",
+			"id_token_signing_alg_values_supported": []string{"RS256"},
+		})
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
+		pub := mock.privKey.PublicKey
+		n := base64.RawURLEncoding.EncodeToString(pub.N.Bytes())
+		eBytes := big.NewInt(int64(pub.E)).Bytes()
+		e := base64.RawURLEncoding.EncodeToString(eBytes)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"keys": []map[string]any{{
+				"kty": "RSA",
+				"kid": mock.kid,
+				"use": "sig",
+				"alg": "RS256",
+				"n":   n,
+				"e":   e,
+			}},
+		})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		cid, csec, ok := r.BasicAuth()
+		if !ok {
+			cid = r.FormValue("client_id")
+			csec = r.FormValue("client_secret")
+		}
+		if cid != mock.expectedClientID || csec != mock.expectedSecret {
+			http.Error(w, "invalid client credentials", http.StatusUnauthorized)
+			return
+		}
+		if r.FormValue("grant_type") != "authorization_code" || r.FormValue("code") == "" {
+			http.Error(w, "invalid grant", http.StatusBadRequest)
+			return
+		}
+		verifier := r.FormValue("code_verifier")
+		if verifier == "" {
+			http.Error(w, "missing code_verifier", http.StatusBadRequest)
+			return
+		}
+
+		mock.mu.Lock()
+		mock.lastVerifier = verifier
+		nonce := mock.nextNonce
+		if mock.forceBadNonce {
+			nonce = "wrong-nonce-value"
+		}
+		sub := mock.nextSub
+		name := mock.nextName
+		preferred := mock.nextPreferred
+		email := mock.nextEmail
+		mock.mu.Unlock()
+
+		now := time.Now().UTC()
+		claims := map[string]any{
+			"iss":                mock.server.URL,
+			"sub":                sub,
+			"aud":                mock.expectedClientID,
+			"exp":                now.Add(10 * time.Minute).Unix(),
+			"iat":                now.Unix(),
+			"nonce":              nonce,
+			"name":               name,
+			"preferred_username": preferred,
+			"email":              email,
+		}
+		idToken := mock.signJWT(t, claims)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token":  "ext_access_secret_should_never_leak",
+			"refresh_token": "ext_refresh_secret_should_never_leak",
+			"token_type":    "Bearer",
+			"expires_in":    600,
+			"id_token":      idToken,
+		})
+	})
+
+	mock.server = httptest.NewServer(mux)
+	t.Cleanup(mock.server.Close)
+	return mock
+}
+
+func (m *mockOIDCProvider) signJWT(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	headerJSON, _ := json.Marshal(map[string]any{
+		"alg": "RS256",
+		"typ": "JWT",
+		"kid": m.kid,
+	})
+	claimsJSON, _ := json.Marshal(claims)
+	signingInput := base64.RawURLEncoding.EncodeToString(headerJSON) + "." + base64.RawURLEncoding.EncodeToString(claimsJSON)
+	sum := sha256.Sum256([]byte(signingInput))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, m.privKey, crypto.SHA256, sum[:])
+	if err != nil {
+		t.Fatalf("sign jwt: %v", err)
+	}
+	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+func newExternalOIDCForwardAuthTestEnv(t *testing.T) (*Handler, *aiGatewayTestHost, *gorm.DB, *gin.Engine, secret.Store) {
+	t.Helper()
+	handler, host, db, router := newForwardAuthTestEnv(t)
+	if err := db.AutoMigrate(&model.SecretValue{}); err != nil {
+		t.Fatalf("migrate secret_values: %v", err)
+	}
+	codec, err := secret.NewCodec("test-gateway-external-oidc-master-key-32bytes")
+	if err != nil {
+		t.Fatalf("new codec: %v", err)
+	}
+	store := secret.NewStore(db, nil, codec)
+	handler.secrets = store
+	return handler, host, db, router, store
+}
+
+func TestExternalOIDCConfigValidationAndSecretLifecycle(t *testing.T) {
+	handler, _, db, _, store := newExternalOIDCForwardAuthTestEnv(t)
+
+	// 1. SSRF / Egress 拦截私网与元数据地址
+	for _, blocked := range []string{"http://127.0.0.1:8080", "http://169.254.169.254/latest", "http://10.0.0.1/oidc"} {
+		_, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+			ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+				IssuerURL:    blocked,
+				ClientID:     "cli_1",
+				ClientSecret: "sec_1",
+			},
+		}, nil, security.PublicEgressPolicy())
+		if code != "gateway_route.auth_oidc_issuer_blocked" {
+			t.Fatalf("issuer %q expected egress blocked code, got %q", blocked, code)
+		}
+	}
+
+	// 2. 非法 Issuer URL（带 query / fragment / 嵌入凭据）
+	for _, invalid := range []string{"", "ftp://idp.example.com", "https://user:pass@idp.example.com", "https://idp.example.com?foo=1", "https://idp.example.com#frag"} {
+		_, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+			ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+				IssuerURL:    invalid,
+				ClientID:     "cli_1",
+				ClientSecret: "sec_1",
+			},
+		}, nil, security.PublicEgressPolicy())
+		if code != "gateway_route.auth_oidc_issuer_invalid" {
+			t.Fatalf("issuer %q expected invalid code, got %q", invalid, code)
+		}
+	}
+
+	// 3. clientId / clientSecret 必填校验
+	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:    "https://idp.example.com",
+			ClientSecret: "sec_1",
+		},
+	}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_oidc_client_id_invalid" {
+		t.Fatalf("expected client_id_invalid, got %q", code)
+	}
+	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL: "https://idp.example.com",
+			ClientID:  "cli_1",
+		},
+	}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_oidc_client_secret_required" {
+		t.Fatalf("expected client_secret_required, got %q", code)
+	}
+
+	// 4. 正常规范化：scopes 默认 + 强制 openid + AllowPlatformPAT 强制 false
+	cfg, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		AllowPlatformPAT:  true,
+		AllowBearerBypass: true,
+		AllowAnonymous:    true,
+		PassUserHeaders:   true,
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:    "https://idp.example.com/realms/main",
+			ClientID:     "cli_1",
+			ClientSecret: "super-secret-value",
+			Scopes:       []string{"email", "profile", "email"},
+		},
+	}, nil, security.PublicEgressPolicy())
+	if code != "" {
+		t.Fatalf("unexpected error code %q", code)
+	}
+	if cfg.AllowPlatformPAT {
+		t.Fatal("external_oidc must never enable AllowPlatformPAT")
+	}
+	if len(cfg.ExternalOIDC.Scopes) != 3 || cfg.ExternalOIDC.Scopes[0] != "openid" {
+		t.Fatalf("unexpected normalized scopes: %#v", cfg.ExternalOIDC.Scopes)
+	}
+
+	// 5. 密钥加密存储、不明文落业务表、DTO 不回显、编辑态留空保留、显式清除校验与切离清理
+	route := model.GatewayRoute{
+		ID:                 "gwr_oidc_lifecycle",
+		ProjectID:          "prj_1",
+		ApplicationID:      "app_1",
+		DeploymentTargetID: "tgt_1",
+		Host:               "oidc-life.example.test",
+		AuthMode:           model.GatewayRouteAuthModeExternalOIDC,
+		AuthConfig:         cfg,
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := handler.syncExternalOIDCSecretTx(context.Background(), tx, &route, false, "usr_owner"); err != nil {
+			return err
+		}
+		return tx.Create(&route).Error
+	}); err != nil {
+		t.Fatalf("syncExternalOIDCSecretTx(create): %v", err)
+	}
+	if strings.Contains(route.AuthConfigJSON, "super-secret-value") {
+		t.Fatal("plaintext clientSecret must never be stored in auth_config_json")
+	}
+	if route.AuthConfig.ExternalOIDC.ClientSecret != "" || !route.AuthConfig.ExternalOIDC.ClientSecretSet {
+		t.Fatalf("DTO should not echo clientSecret and must set clientSecretSet=true: %+v", route.AuthConfig.ExternalOIDC)
+	}
+	rawJSON, _ := json.Marshal(route.AuthConfig)
+	if strings.Contains(string(rawJSON), "super-secret-value") || strings.Contains(string(rawJSON), "secret-id:") {
+		t.Fatalf("serialized response AuthConfig leaked secret or secretRef: %s", string(rawJSON))
+	}
+	firstSecretRef := route.AuthConfig.ExternalOIDC.ClientSecretRef
+	if resolved := store.ResolveContext(context.Background(), firstSecretRef); resolved != "super-secret-value" {
+		t.Fatalf("resolved secret = %q, want super-secret-value", resolved)
+	}
+
+	// 编辑态留空保留原密钥
+	keptCfg, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL: "https://idp.example.com/realms/main",
+			ClientID:  "cli_1",
+		},
+	}, route.AuthConfig.ExternalOIDC, security.PublicEgressPolicy())
+	if code != "" || keptCfg.ExternalOIDC.ClientSecretRef != firstSecretRef || !keptCfg.ExternalOIDC.ClientSecretSet {
+		t.Fatalf("expected blank edit to preserve secret ref, code=%q cfg=%+v", code, keptCfg.ExternalOIDC)
+	}
+
+	// 显式 clearClientSecret=true 且无新密钥 -> 拒绝（必填）
+	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:         "https://idp.example.com/realms/main",
+			ClientID:          "cli_1",
+			ClearClientSecret: true,
+		},
+	}, route.AuthConfig.ExternalOIDC, security.PublicEgressPolicy()); code != "gateway_route.auth_oidc_client_secret_required" {
+		t.Fatalf("expected client_secret_required on clearClientSecret, got %q", code)
+	}
+
+	// 切离 external_oidc -> 清理关联 secret_values（事务内基于权威行读取当前 secretRef）
+	route.AuthMode = model.GatewayRouteAuthModeNone
+	route.AuthConfig = model.GatewayRouteAuthConfig{}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := handler.syncExternalOIDCSecretTx(context.Background(), tx, &route, true, "usr_owner"); err != nil {
+			return err
+		}
+		return tx.Save(&route).Error
+	}); err != nil {
+		t.Fatalf("syncExternalOIDCSecretTx(switch away): %v", err)
+	}
+	if resolved := store.ResolveContext(context.Background(), firstSecretRef); resolved != "" {
+		t.Fatalf("expected secret deleted after switching away from external_oidc, got %q", resolved)
+	}
+}
+
+func TestForwardAuthExternalOIDCFullFlowHardAndSoftModes(t *testing.T) {
+	handler, host, db, router, store := newExternalOIDCForwardAuthTestEnv(t)
+	mockIDP := newMockOIDCProvider(t, "app-client-id", "app-client-secret")
+
+	routeID := "gwr_ext_oidc_1"
+	secretRef := store.StoreContext(context.Background(), "app-client-secret", "usr_owner", externalOIDCSecretResource(routeID))
+	if secretRef == "" {
+		t.Fatal("failed to store external OIDC client secret")
+	}
+
+	authCfg := model.GatewayRouteAuthConfig{
+		BypassPaths:       []string{"/healthz", "/public/"},
+		PassUserHeaders:   true,
+		AllowBearerBypass: true,
+		AllowAnonymous:    false,
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:       mockIDP.server.URL,
+			ClientID:        "app-client-id",
+			ClientSecretRef: secretRef,
+			Scopes:          []string{"openid", "profile", "email"},
+		},
+	}
+	route := model.GatewayRoute{
+		ID:                 routeID,
+		ProjectID:          "prj_1",
+		ApplicationID:      "app_1",
+		DeploymentTargetID: "tgt_1",
+		Host:               "app.external.test",
+		Path:               "/",
+		TLSMode:            "http-challenge",
+		AuthMode:           model.GatewayRouteAuthModeExternalOIDC,
+		AuthConfigJSON:     model.EncodeGatewayRouteAuthConfig(authCfg),
+		Enabled:            true,
+		DeleteStatus:       "active",
+	}
+	db.Create(&route)
+
+	// 创建一条路由专用 lgwt_* Bearer Token
+	plainBearer := "lgwt_route_bypass_token_123456"
+	db.Create(&model.GatewayRouteAuthCredential{
+		ID:          "gwac_oidc_bearer",
+		RouteID:     route.ID,
+		ProjectID:   "prj_1",
+		Kind:        model.GatewayRouteAuthCredentialKindBearerToken,
+		Name:        "ci-probe",
+		SecretHash:  transportapi.HashToken(plainBearer),
+		TokenPrefix: plainBearer[:12],
+	})
+
+	// 1. bypassPaths 放行 200 且不写 X-Luna-User-*，同时保留业务 Authorization 头
+	bypassReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	bypassReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	bypassReq.Header.Set("X-Forwarded-Proto", "https")
+	bypassReq.Header.Set("X-Forwarded-Uri", "/healthz")
+	bypassReq.Header.Set("X-Luna-User-Id", "spoofed-user")
+	bypassReq.Header.Set("Authorization", "Bearer upstream-app-jwt")
+	bypassRec := httptest.NewRecorder()
+	router.ServeHTTP(bypassRec, bypassReq)
+	if bypassRec.Code != http.StatusOK || bypassRec.Header().Get("X-Luna-User-Id") != "" || bypassRec.Header().Get("Authorization") != "Bearer upstream-app-jwt" {
+		t.Fatalf("bypass path unexpected response: status=%d uid=%q auth=%q", bypassRec.Code, bypassRec.Header().Get("X-Luna-User-Id"), bypassRec.Header().Get("Authorization"))
+	}
+
+	// 2. allowBearerBypass：路由专用 lgwt_* 放行并剥离 Authorization；无效 lgwt_* 返回 401
+	bearerReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	bearerReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	bearerReq.Header.Set("X-Forwarded-Proto", "https")
+	bearerReq.Header.Set("X-Forwarded-Uri", "/api/data")
+	bearerReq.Header.Set("Authorization", "Bearer "+plainBearer)
+	bearerRec := httptest.NewRecorder()
+	router.ServeHTTP(bearerRec, bearerReq)
+	if bearerRec.Code != http.StatusOK || bearerRec.Header().Get("Authorization") != "" {
+		t.Fatalf("bearer bypass expected 200 with stripped Authorization, got status=%d auth=%q", bearerRec.Code, bearerRec.Header().Get("Authorization"))
+	}
+
+	badBearerReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	badBearerReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	badBearerReq.Header.Set("X-Forwarded-Proto", "https")
+	badBearerReq.Header.Set("X-Forwarded-Uri", "/api/data")
+	badBearerReq.Header.Set("Authorization", "Bearer lgwt_invalid_token")
+	badBearerRec := httptest.NewRecorder()
+	router.ServeHTTP(badBearerRec, badBearerReq)
+	if badBearerRec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid lgwt_* token expected 401, got %d", badBearerRec.Code)
+	}
+
+	// 3. 硬鉴权未登录：非 HTML 返回 401
+	apiReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	apiReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	apiReq.Header.Set("X-Forwarded-Proto", "https")
+	apiReq.Header.Set("X-Forwarded-Uri", "/api/items")
+	apiReq.Header.Set("Accept", "application/json")
+	apiRec := httptest.NewRecorder()
+	router.ServeHTTP(apiRec, apiReq)
+	if apiRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated API request expected 401, got %d", apiRec.Code)
+	}
+
+	// 4. 硬鉴权未登录：浏览器 HTML 导航 -> 302 到外部 IdP（带 PKCE S256 + state + nonce + redirect_uri）
+	navReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	navReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	navReq.Header.Set("X-Forwarded-Proto", "https")
+	navReq.Header.Set("X-Forwarded-Method", "GET")
+	navReq.Header.Set("X-Forwarded-Uri", "/dashboard?tab=overview")
+	navReq.Header.Set("Accept", "text/html,application/xhtml+xml")
+	navRec := httptest.NewRecorder()
+	router.ServeHTTP(navRec, navReq)
+	if navRec.Code != http.StatusFound {
+		t.Fatalf("HTML navigation expected 302, got %d body=%s", navRec.Code, navRec.Body.String())
+	}
+	authLoc, err := url.Parse(navRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse redirect location: %v", err)
+	}
+	if authLoc.Path != "/authorize" {
+		t.Fatalf("expected /authorize redirect, got %s", authLoc.String())
+	}
+	q := authLoc.Query()
+	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" || q.Get("nonce") == "" {
+		t.Fatalf("missing PKCE/state/nonce params: %v", q)
+	}
+	if q.Get("redirect_uri") != "https://app.external.test/.luna-auth/oidc/callback" {
+		t.Fatalf("unexpected redirect_uri: %q", q.Get("redirect_uri"))
+	}
+	var txCookie *http.Cookie
+	for _, c := range navRec.Result().Cookies() {
+		if c.Name == gatewayOIDCTxCookieName {
+			txCookie = c
+		}
+	}
+	if txCookie == nil || !txCookie.HttpOnly || txCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("expected HttpOnly SameSite=Lax tx cookie, got %#v", txCookie)
+	}
+
+	// 5. 回调防 Login CSRF：state 不匹配 -> 401
+	badStateReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	badStateReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	badStateReq.Header.Set("X-Forwarded-Proto", "https")
+	badStateReq.Header.Set("X-Forwarded-Method", "GET")
+	badStateReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/oidc/callback?code=abc&state=tampered-state")
+	badStateReq.AddCookie(txCookie)
+	badStateRec := httptest.NewRecorder()
+	router.ServeHTTP(badStateRec, badStateReq)
+	if badStateRec.Code != http.StatusUnauthorized {
+		t.Fatalf("mismatched state expected 401, got %d", badStateRec.Code)
+	}
+
+	// 6. 回调防 nonce 重放：nonce 不匹配 -> 401
+	mockIDP.mu.Lock()
+	mockIDP.nextNonce = q.Get("nonce")
+	mockIDP.forceBadNonce = true
+	mockIDP.mu.Unlock()
+	badNonceReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	badNonceReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	badNonceReq.Header.Set("X-Forwarded-Proto", "https")
+	badNonceReq.Header.Set("X-Forwarded-Method", "GET")
+	badNonceReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/oidc/callback?code=valid-code&state="+url.QueryEscape(q.Get("state")))
+	badNonceReq.AddCookie(txCookie)
+	badNonceRec := httptest.NewRecorder()
+	router.ServeHTTP(badNonceRec, badNonceReq)
+	if badNonceRec.Code != http.StatusUnauthorized {
+		t.Fatalf("mismatched nonce expected 401, got %d", badNonceRec.Code)
+	}
+
+	// 7. 完整有效回调：PKCE S256 校验通过 + JWKS 验签通过 -> 签发域隔离会话 Cookie、清理 tx Cookie、302 回原路径
+	mockIDP.mu.Lock()
+	mockIDP.forceBadNonce = false
+	mockIDP.mu.Unlock()
+	cbReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	cbReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	cbReq.Header.Set("X-Forwarded-Proto", "https")
+	cbReq.Header.Set("X-Forwarded-Method", "GET")
+	cbReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/oidc/callback?code=valid-code&state="+url.QueryEscape(q.Get("state")))
+	cbReq.AddCookie(txCookie)
+	cbRec := httptest.NewRecorder()
+	router.ServeHTTP(cbRec, cbReq)
+	if cbRec.Code != http.StatusFound {
+		t.Fatalf("valid callback expected 302, got %d body=%s", cbRec.Code, cbRec.Body.String())
+	}
+	if cbRec.Header().Get("Location") != "/dashboard?tab=overview" {
+		t.Fatalf("callback redirect = %q, want /dashboard?tab=overview", cbRec.Header().Get("Location"))
+	}
+	// 验证 PKCE code_verifier 与 code_challenge(S256) 匹配
+	mockIDP.mu.Lock()
+	verHash := sha256.Sum256([]byte(mockIDP.lastVerifier))
+	mockIDP.mu.Unlock()
+	if base64.RawURLEncoding.EncodeToString(verHash[:]) != q.Get("code_challenge") {
+		t.Fatal("PKCE S256 code_verifier did not match code_challenge")
+	}
+	// 确认外部 OIDC token 绝未泄露到响应头或响应体
+	if strings.Contains(cbRec.Body.String(), "ext_access_secret") || strings.Contains(cbRec.Body.String(), "ext_refresh_secret") {
+		t.Fatal("external OIDC tokens leaked in callback response")
+	}
+	var sessionCookie *http.Cookie
+	txCleared := false
+	for _, c := range cbRec.Result().Cookies() {
+		if c.Name == gatewaySSOCookieName && c.MaxAge > 0 {
+			sessionCookie = c
+		}
+		if c.Name == gatewayOIDCTxCookieName && c.MaxAge < 0 {
+			txCleared = true
+		}
+	}
+	if sessionCookie == nil || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode || !strings.HasPrefix(sessionCookie.Value, gatewayOIDCSessionPrefix) {
+		t.Fatalf("expected signed external_oidc session cookie, got %#v", sessionCookie)
+	}
+	if !txCleared {
+		t.Fatal("expected one-time tx cookie cleared on callback")
+	}
+
+	// 8. 携带有效会话 Cookie 访问 -> 200 且注入 X-Luna-User-*，并保留非 lgwt_* 业务 Authorization
+	okReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	okReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	okReq.Header.Set("X-Forwarded-Proto", "https")
+	okReq.Header.Set("X-Forwarded-Uri", "/dashboard")
+	okReq.Header.Set("Authorization", "Bearer app-own-jwt")
+	okReq.AddCookie(sessionCookie)
+	okRec := httptest.NewRecorder()
+	router.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("authenticated request expected 200, got %d", okRec.Code)
+	}
+	if okRec.Header().Get("X-Luna-User-Id") != "oidc-user-42" ||
+		okRec.Header().Get("X-Luna-User-Name") != "Alice External" ||
+		okRec.Header().Get("X-Luna-User-Email") != "alice@external.example" ||
+		okRec.Header().Get("Authorization") != "Bearer app-own-jwt" {
+		t.Fatalf("unexpected headers: uid=%q name=%q email=%q auth=%q",
+			okRec.Header().Get("X-Luna-User-Id"),
+			okRec.Header().Get("X-Luna-User-Name"),
+			okRec.Header().Get("X-Luna-User-Email"),
+			okRec.Header().Get("Authorization"),
+		)
+	}
+
+	// 9. 模式切换隔离：platform_sso 的 lgws_* Cookie 在 external_oidc 被拒；external_oidc 的 lgwo_* Cookie 切到 platform_sso 后也被拒
+	ssoCookieReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	ssoCookieReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	ssoCookieReq.Header.Set("X-Forwarded-Proto", "https")
+	ssoCookieReq.Header.Set("X-Forwarded-Uri", "/api/private")
+	ssoCookieReq.AddCookie(&http.Cookie{Name: gatewaySSOCookieName, Value: "lgws_from_platform_sso"})
+	ssoCookieRec := httptest.NewRecorder()
+	router.ServeHTTP(ssoCookieRec, ssoCookieReq)
+	if ssoCookieRec.Code != http.StatusUnauthorized {
+		t.Fatalf("platform_sso cookie must be rejected in external_oidc mode, got %d", ssoCookieRec.Code)
+	}
+
+	// 切换路由到 platform_sso，验证 external_oidc 的 lgwo_* Cookie 自动失效
+	db.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Update("auth_mode", model.GatewayRouteAuthModePlatformSSO)
+	switchReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	switchReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	switchReq.Header.Set("X-Forwarded-Proto", "https")
+	switchReq.Header.Set("X-Forwarded-Uri", "/api/private")
+	switchReq.AddCookie(sessionCookie)
+	switchRec := httptest.NewRecorder()
+	router.ServeHTTP(switchRec, switchReq)
+	if switchRec.Code != http.StatusUnauthorized {
+		t.Fatalf("external_oidc cookie must be rejected after switching to platform_sso, got %d", switchRec.Code)
+	}
+	// 切回 external_oidc
+	db.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Update("auth_mode", model.GatewayRouteAuthModeExternalOIDC)
+
+	// 10. 软鉴权（allowAnonymous=true）：未登录/无效 Cookie 放行 200 且不写任何 X-Luna-User-*（清空伪造头）；已登录正常注入
+	authCfg.AllowAnonymous = true
+	db.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).Update("auth_config_json", model.EncodeGatewayRouteAuthConfig(authCfg))
+
+	anonReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	anonReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	anonReq.Header.Set("X-Forwarded-Proto", "https")
+	anonReq.Header.Set("X-Forwarded-Uri", "/posts/1")
+	anonReq.Header.Set("Accept", "text/html")
+	anonReq.Header.Set("X-Luna-User-Id", "spoofed-admin")
+	anonReq.Header.Set("X-Luna-User-Name", "Spoofed")
+	anonReq.Header.Set("X-Luna-User-Email", "spoof@evil.test")
+	anonReq.Header.Set("Authorization", "Bearer guest-app-token")
+	anonReq.AddCookie(&http.Cookie{Name: gatewaySSOCookieName, Value: "lgwo_tampered.invalid"})
+	anonRec := httptest.NewRecorder()
+	router.ServeHTTP(anonRec, anonReq)
+	if anonRec.Code != http.StatusOK {
+		t.Fatalf("soft-auth anonymous request expected 200, got %d", anonRec.Code)
+	}
+	if anonRec.Header().Get("X-Luna-User-Id") != "" || anonRec.Header().Get("X-Luna-User-Name") != "" || anonRec.Header().Get("X-Luna-User-Email") != "" {
+		t.Fatalf("soft-auth anonymous request must not write any X-Luna-User-* headers")
+	}
+	if anonRec.Header().Get("Authorization") != "Bearer guest-app-token" {
+		t.Fatalf("soft-auth anonymous request should preserve non-gateway Authorization, got %q", anonRec.Header().Get("Authorization"))
+	}
+
+	softLoggedInReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	softLoggedInReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	softLoggedInReq.Header.Set("X-Forwarded-Proto", "https")
+	softLoggedInReq.Header.Set("X-Forwarded-Uri", "/posts/1")
+	softLoggedInReq.AddCookie(sessionCookie)
+	softLoggedInRec := httptest.NewRecorder()
+	router.ServeHTTP(softLoggedInRec, softLoggedInReq)
+	if softLoggedInRec.Code != http.StatusOK || softLoggedInRec.Header().Get("X-Luna-User-Id") != "oidc-user-42" {
+		t.Fatalf("soft-auth logged-in request expected 200 with user headers, got status=%d uid=%q", softLoggedInRec.Code, softLoggedInRec.Header().Get("X-Luna-User-Id"))
+	}
+
+	// 11. 主动登录 /.luna-auth/login（含 Open Redirect 防护与 name 回退 preferred_username）
+	mockIDP.mu.Lock()
+	mockIDP.nextName = ""
+	mockIDP.nextPreferred = "alice_fallback"
+	mockIDP.mu.Unlock()
+
+	loginReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	loginReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	loginReq.Header.Set("X-Forwarded-Proto", "https")
+	loginReq.Header.Set("X-Forwarded-Method", "GET")
+	loginReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/login?redirect="+url.QueryEscape("https://evil.example/steal"))
+	loginRec := httptest.NewRecorder()
+	router.ServeHTTP(loginRec, loginReq)
+	if loginRec.Code != http.StatusFound {
+		t.Fatalf("explicit login expected 302, got %d", loginRec.Code)
+	}
+	loginLoc, _ := url.Parse(loginRec.Header().Get("Location"))
+	var loginTxCookie *http.Cookie
+	for _, c := range loginRec.Result().Cookies() {
+		if c.Name == gatewayOIDCTxCookieName {
+			loginTxCookie = c
+		}
+	}
+	txData, ok := handler.openExternalOIDCTx(loginTxCookie.Value)
+	if !ok || txData.RedirectPath != "/" {
+		t.Fatalf("open redirect in /.luna-auth/login must sanitize to /, got %+v", txData)
+	}
+	// 完成此次回调验证 preferred_username 回退
+	mockIDP.mu.Lock()
+	mockIDP.nextNonce = loginLoc.Query().Get("nonce")
+	mockIDP.mu.Unlock()
+	cb2Req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	cb2Req.Header.Set("X-Forwarded-Host", "app.external.test")
+	cb2Req.Header.Set("X-Forwarded-Proto", "https")
+	cb2Req.Header.Set("X-Forwarded-Method", "GET")
+	cb2Req.Header.Set("X-Forwarded-Uri", "/.luna-auth/oidc/callback?code=c2&state="+url.QueryEscape(loginLoc.Query().Get("state")))
+	cb2Req.AddCookie(loginTxCookie)
+	cb2Rec := httptest.NewRecorder()
+	router.ServeHTTP(cb2Rec, cb2Req)
+	if cb2Rec.Code != http.StatusFound || cb2Rec.Header().Get("Location") != "/" {
+		t.Fatalf("second callback expected 302 to /, got %d loc=%q", cb2Rec.Code, cb2Rec.Header().Get("Location"))
+	}
+	var sessionCookie2 *http.Cookie
+	for _, c := range cb2Rec.Result().Cookies() {
+		if c.Name == gatewaySSOCookieName && c.MaxAge > 0 {
+			sessionCookie2 = c
+		}
+	}
+	fallbackReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	fallbackReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	fallbackReq.Header.Set("X-Forwarded-Proto", "https")
+	fallbackReq.Header.Set("X-Forwarded-Uri", "/me")
+	fallbackReq.AddCookie(sessionCookie2)
+	fallbackRec := httptest.NewRecorder()
+	router.ServeHTTP(fallbackRec, fallbackReq)
+	if fallbackRec.Header().Get("X-Luna-User-Name") != "alice_fallback" {
+		t.Fatalf("expected preferred_username fallback, got %q", fallbackRec.Header().Get("X-Luna-User-Name"))
+	}
+
+	// 12. 主动登出 /.luna-auth/logout（清除 Cookie + 合法相对路径跳转 + Open Redirect 防护）
+	// 同时验证 /.luna-auth/login 触发限流时返回 429，防止外发 OIDC Discovery 洪泛。
+	host.rateAllowFn = func(string, int, time.Duration) (bool, error) { return false, nil }
+	rateLimitedLoginReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	rateLimitedLoginReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	rateLimitedLoginReq.Header.Set("X-Forwarded-Proto", "https")
+	rateLimitedLoginReq.Header.Set("X-Forwarded-Method", "GET")
+	rateLimitedLoginReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/login?redirect=/")
+	rateLimitedLoginRec := httptest.NewRecorder()
+	router.ServeHTTP(rateLimitedLoginRec, rateLimitedLoginReq)
+	if rateLimitedLoginRec.Code != http.StatusTooManyRequests {
+		t.Fatalf("rate-limited login expected 429, got %d", rateLimitedLoginRec.Code)
+	}
+	host.rateAllowFn = nil
+
+	logoutReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+	logoutReq.Header.Set("X-Forwarded-Host", "app.external.test")
+	logoutReq.Header.Set("X-Forwarded-Proto", "https")
+	logoutReq.Header.Set("X-Forwarded-Method", "GET")
+	logoutReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect="+url.QueryEscape("/goodbye?from=1"))
+	logoutReq.AddCookie(sessionCookie2)
+	logoutRec := httptest.NewRecorder()
+	router.ServeHTTP(logoutRec, logoutReq)
+	if logoutRec.Code != http.StatusFound || logoutRec.Header().Get("Location") != "/goodbye?from=1" {
+		t.Fatalf("logout expected 302 to /goodbye?from=1, got %d loc=%q", logoutRec.Code, logoutRec.Header().Get("Location"))
+	}
+	clearedSession := false
+	for _, c := range logoutRec.Result().Cookies() {
+		if c.Name == gatewaySSOCookieName && c.MaxAge < 0 {
+			clearedSession = true
+		}
+	}
+	if !clearedSession {
+		t.Fatal("logout must clear gateway session cookie")
+	}
+
+	for _, badRedirect := range []string{"//evil.com/p", "https://evil.com", `/\evil.com`, "/.luna-auth/login"} {
+		badLogoutReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+		badLogoutReq.Header.Set("X-Forwarded-Host", "app.external.test")
+		badLogoutReq.Header.Set("X-Forwarded-Proto", "https")
+		badLogoutReq.Header.Set("X-Forwarded-Method", "GET")
+		badLogoutReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect="+url.QueryEscape(badRedirect))
+		badLogoutRec := httptest.NewRecorder()
+		router.ServeHTTP(badLogoutRec, badLogoutReq)
+		if badLogoutRec.Code != http.StatusFound || badLogoutRec.Header().Get("Location") != "/" {
+			t.Fatalf("logout redirect %q must sanitize to /, got %d loc=%q", badRedirect, badLogoutRec.Code, badLogoutRec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestSanitizeExternalOIDCRedirectPath(t *testing.T) {
+	cases := map[string]string{
+		"":                          "/",
+		"/":                         "/",
+		"/docs/getting-started":     "/docs/getting-started",
+		"/search?q=1&p=2":           "/search?q=1&p=2",
+		"//evil.com/phish":          "/",
+		"https://evil.com/phish":    "/",
+		"http://app.external.test":  "/",
+		`/\evil.com`:                "/",
+		"/.luna-auth/login":         "/",
+		"/.luna-auth/oidc/callback": "/",
+		"/ok\r\nSet-Cookie: bad":    "/",
+	}
+	for input, want := range cases {
+		if got := sanitizeExternalOIDCRedirectPath(input); got != want {
+			t.Errorf("sanitizeExternalOIDCRedirectPath(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

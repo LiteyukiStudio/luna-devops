@@ -117,6 +117,13 @@ func cleanupProjectReferences(ctx context.Context, tx *gorm.DB, secrets secret.S
 	if err := tx.Where("project_id = ?", projectID).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 		return err
 	}
+	var routes []model.GatewayRoute
+	if err := tx.Select("id", "auth_config_json").Where("project_id = ?", projectID).Find(&routes).Error; err != nil {
+		return err
+	}
+	if err := deleteGatewayRouteExternalOIDCSecrets(ctx, tx, secrets, routes); err != nil {
+		return err
+	}
 	if err := tx.Where("project_id = ?", projectID).Delete(&model.GatewayRoute{}).Error; err != nil {
 		return err
 	}
@@ -426,6 +433,22 @@ func deleteGitAccountSecrets(ctx context.Context, tx *gorm.DB, secrets secret.St
 		return err
 	}
 	return secrets.DeleteRefContextWithDB(ctx, tx, account.RefreshTokenRef, "git_account:"+account.ID+":refresh")
+}
+
+func deleteGatewayRouteExternalOIDCSecrets(ctx context.Context, tx *gorm.DB, secrets secret.Store, routes []model.GatewayRoute) error {
+	if !secrets.Available() {
+		return nil
+	}
+	for _, route := range routes {
+		cfg := model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON)
+		if cfg.ExternalOIDC == nil || strings.TrimSpace(cfg.ExternalOIDC.ClientSecretRef) == "" {
+			continue
+		}
+		if err := secrets.DeleteRefContextWithDB(ctx, tx, cfg.ExternalOIDC.ClientSecretRef, "gateway_route:"+route.ID+":external_oidc_client_secret"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func stringSliceToSet(values []string) map[string]bool {

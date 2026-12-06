@@ -316,10 +316,15 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 		}}
 	}
 	rules := []gatewayv1.HTTPRouteRule{rule}
-	callbackPath := "/.luna-auth/callback"
-	if NormalizeGatewayAuthMode(spec.Auth.Mode) == GatewayAuthModePlatformSSO &&
+	var builtInAuthPaths []string
+	switch NormalizeGatewayAuthMode(spec.Auth.Mode) {
+	case GatewayAuthModePlatformSSO:
+		builtInAuthPaths = []string{"/.luna-auth/callback"}
+	case GatewayAuthModeExternalOIDC:
+		builtInAuthPaths = []string{"/.luna-auth/login", "/.luna-auth/logout", "/.luna-auth/oidc/callback"}
+	}
+	if len(builtInAuthPaths) > 0 &&
 		len(leadingFilters) > 0 &&
-		path != callbackPath &&
 		(path != "/" || pathType == gatewayv1.PathMatchExact) {
 		exactType := gatewayv1.PathMatchExact
 		callbackFilters := append([]gatewayv1.HTTPRouteFilter(nil), leadingFilters...)
@@ -337,14 +342,19 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 				},
 			})
 		}
-		callbackRule := gatewayv1.HTTPRouteRule{
-			Matches: []gatewayv1.HTTPRouteMatch{{
-				Path: &gatewayv1.HTTPPathMatch{Type: &exactType, Value: &callbackPath},
-			}},
-			Filters:     callbackFilters,
-			BackendRefs: callbackBackends,
+		for _, authPath := range builtInAuthPaths {
+			if path == authPath {
+				continue
+			}
+			authPathCopy := authPath
+			rules = append(rules, gatewayv1.HTTPRouteRule{
+				Matches: []gatewayv1.HTTPRouteMatch{{
+					Path: &gatewayv1.HTTPPathMatch{Type: &exactType, Value: &authPathCopy},
+				}},
+				Filters:     append([]gatewayv1.HTTPRouteFilter(nil), callbackFilters...),
+				BackendRefs: append([]gatewayv1.HTTPBackendRef(nil), callbackBackends...),
+			})
 		}
-		rules = append(rules, callbackRule)
 	}
 	return &gatewayv1.HTTPRoute{
 		TypeMeta: metav1.TypeMeta{APIVersion: gatewayv1.GroupVersion.String(), Kind: "HTTPRoute"},

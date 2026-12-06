@@ -321,4 +321,51 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 	if err := client.ApplyHTTPRoute(ctx, badSpec); err == nil || !strings.Contains(err.Error(), "embedded credentials") {
 		t.Fatalf("expected error for embedded credentials in ForwardAuthURL, got %v", err)
 	}
+
+	// 4. 切换为 external_oidc（非根路径 /app）：包含 addAuthCookiesToResponse、authResponseHeaders 与 3 条内置 Exact 规则。
+	oidcSpec := bearerSpec
+	oidcSpec.Path = "/app"
+	oidcSpec.Auth.Mode = GatewayAuthModeExternalOIDC
+	oidcSpec.Auth.PassUserHeaders = true
+	if err := client.ApplyHTTPRoute(ctx, oidcSpec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(external_oidc) error = %v", err)
+	}
+	mw, err = dynamicClient.Resource(traefikMiddlewareGVR).Namespace("ns-demo").Get(ctx, authName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("expected external_oidc Middleware: %v", err)
+	}
+	fa = mw.Object["spec"].(map[string]any)["forwardAuth"].(map[string]any)
+	cookies, _ = fa["addAuthCookiesToResponse"].([]any)
+	if len(cookies) != 1 || cookies[0] != gatewaySSOCookieName {
+		t.Fatalf("expected external_oidc addAuthCookiesToResponse=[%s], got %#v", gatewaySSOCookieName, cookies)
+	}
+	respHeaders, _ = fa["authResponseHeaders"].([]any)
+	if len(respHeaders) != 4 {
+		t.Fatalf("expected 4 authResponseHeaders for external_oidc, got %#v", respHeaders)
+	}
+	oidcRouteObj, err := httpRouteObjectWithExtraFilters(oidcSpec, []gatewayv1.HTTPRouteFilter{{
+		Type: gatewayv1.HTTPRouteFilterExtensionRef,
+		ExtensionRef: &gatewayv1.LocalObjectReference{
+			Group: traefikMiddlewareGroup,
+			Kind:  traefikMiddlewareKind,
+			Name:  gatewayv1.ObjectName(authName),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("httpRouteObjectWithExtraFilters(external_oidc) error = %v", err)
+	}
+	if len(oidcRouteObj.Spec.Rules) != 4 {
+		t.Fatalf("expected 4 HTTPRoute rules for non-root external_oidc route, got %d", len(oidcRouteObj.Spec.Rules))
+	}
+	gotBuiltIn := make([]string, 0, 3)
+	for _, r := range oidcRouteObj.Spec.Rules[1:] {
+		m := r.Matches[0].Path
+		if m == nil || m.Type == nil || *m.Type != gatewayv1.PathMatchExact || m.Value == nil {
+			t.Fatalf("expected Exact built-in path match, got %#v", m)
+		}
+		gotBuiltIn = append(gotBuiltIn, *m.Value)
+	}
+	if gotBuiltIn[0] != "/.luna-auth/login" || gotBuiltIn[1] != "/.luna-auth/logout" || gotBuiltIn[2] != "/.luna-auth/oidc/callback" {
+		t.Fatalf("unexpected external_oidc built-in paths: %#v", gotBuiltIn)
+	}
 }

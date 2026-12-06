@@ -17,6 +17,8 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
+	"github.com/LiteyukiStudio/devops/internal/secret"
+	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
@@ -29,6 +31,12 @@ const (
 	maxGatewayAuthBypassPathLen = 256
 	maxBearerTokenExpiryDays    = 3650
 	gatewayBearerTokenPrefix    = "lgwt_"
+
+	maxGatewayOIDCIssuerURLLen    = 1024
+	maxGatewayOIDCClientIDLen     = 256
+	maxGatewayOIDCClientSecretLen = 1024
+	maxGatewayOIDCScopes          = 16
+	maxGatewayOIDCScopeLen        = 64
 )
 
 var basicAuthUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
@@ -46,14 +54,20 @@ func normalizeGatewayRouteAuthMode(raw string) (string, bool) {
 	case model.GatewayRouteAuthModeNone,
 		model.GatewayRouteAuthModeBasic,
 		model.GatewayRouteAuthModeBearer,
-		model.GatewayRouteAuthModePlatformSSO:
+		model.GatewayRouteAuthModePlatformSSO,
+		model.GatewayRouteAuthModeExternalOIDC:
 		return mode, true
 	default:
 		return "", false
 	}
 }
 
-func normalizeGatewayRouteAuthConfig(mode string, raw *model.GatewayRouteAuthConfig) (model.GatewayRouteAuthConfig, string, string) {
+func normalizeGatewayRouteAuthConfig(
+	mode string,
+	raw *model.GatewayRouteAuthConfig,
+	prevExternalOIDC *model.GatewayRouteExternalOIDCConfig,
+	egressPolicy security.EgressPolicy,
+) (model.GatewayRouteAuthConfig, string, string) {
 	mode = kubeprovider.NormalizeGatewayAuthMode(mode)
 	if mode == model.GatewayRouteAuthModeNone || mode == model.GatewayRouteAuthModeBasic {
 		return model.GatewayRouteAuthConfig{}, "", ""
@@ -98,9 +112,212 @@ func normalizeGatewayRouteAuthConfig(mode string, raw *model.GatewayRouteAuthCon
 			AllowBearerBypass: input.AllowBearerBypass,
 			AllowPlatformPAT:  allowPlatformPAT,
 		}, "", ""
+	case model.GatewayRouteAuthModeExternalOIDC:
+		oidcCfg, errCode, errMsg := normalizeGatewayExternalOIDCConfig(input.ExternalOIDC, prevExternalOIDC, egressPolicy)
+		if errCode != "" {
+			return model.GatewayRouteAuthConfig{}, errCode, errMsg
+		}
+		return model.GatewayRouteAuthConfig{
+			BypassPaths:       bypassPaths,
+			PassUserHeaders:   input.PassUserHeaders,
+			AllowBearerBypass: input.AllowBearerBypass,
+			AllowAnonymous:    input.AllowAnonymous,
+			ExternalOIDC:      oidcCfg,
+		}, "", ""
 	default:
 		return model.GatewayRouteAuthConfig{}, "", ""
 	}
+}
+
+func normalizeGatewayExternalOIDCConfig(
+	input *model.GatewayRouteExternalOIDCConfig,
+	prev *model.GatewayRouteExternalOIDCConfig,
+	egressPolicy security.EgressPolicy,
+) (*model.GatewayRouteExternalOIDCConfig, string, string) {
+	var in model.GatewayRouteExternalOIDCConfig
+	if input != nil {
+		in = *input
+	}
+	issuerURL := strings.TrimSpace(in.IssuerURL)
+	if issuerURL == "" || len(issuerURL) > maxGatewayOIDCIssuerURLLen || strings.ContainsAny(issuerURL, " \t\r\n\x00") {
+		return nil, "gateway_route.auth_oidc_issuer_invalid", "external OIDC issuerUrl is required and must be a valid http/https URL"
+	}
+	parsedIssuer, err := egressPolicy.ValidateURL(issuerURL)
+	if err != nil {
+		if errors.Is(err, security.ErrBlockedByPolicy) {
+			return nil, "gateway_route.auth_oidc_issuer_blocked", "external OIDC issuerUrl is blocked by egress policy"
+		}
+		return nil, "gateway_route.auth_oidc_issuer_invalid", "external OIDC issuerUrl is invalid"
+	}
+	if parsedIssuer.User != nil || parsedIssuer.RawQuery != "" || parsedIssuer.Fragment != "" {
+		return nil, "gateway_route.auth_oidc_issuer_invalid", "external OIDC issuerUrl must not contain credentials, query parameters, or fragments"
+	}
+
+	clientID := strings.TrimSpace(in.ClientID)
+	if clientID == "" || utf8.RuneCountInString(clientID) > maxGatewayOIDCClientIDLen || containsControlRune(clientID) {
+		return nil, "gateway_route.auth_oidc_client_id_invalid", "external OIDC clientId is required"
+	}
+
+	scopes, err := normalizeGatewayOIDCScopes(in.Scopes)
+	if err != nil {
+		return nil, "gateway_route.auth_oidc_scopes_invalid", err.Error()
+	}
+
+	prevSecretRef := ""
+	if prev != nil {
+		prevSecretRef = strings.TrimSpace(prev.ClientSecretRef)
+	}
+	plainSecret := strings.TrimSpace(in.ClientSecret)
+	if plainSecret != "" {
+		if len(plainSecret) > maxGatewayOIDCClientSecretLen || strings.ContainsAny(plainSecret, "\r\n\x00") {
+			return nil, "gateway_route.auth_oidc_client_secret_invalid", "external OIDC clientSecret is invalid"
+		}
+		return &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:       issuerURL,
+			ClientID:        clientID,
+			ClientSecretRef: prevSecretRef,
+			ClientSecret:    plainSecret,
+			ClientSecretSet: true,
+			Scopes:          scopes,
+		}, "", ""
+	}
+	if in.ClearClientSecret || !secret.HasValue(prevSecretRef) {
+		return nil, "gateway_route.auth_oidc_client_secret_required", "external OIDC clientSecret is required"
+	}
+	return &model.GatewayRouteExternalOIDCConfig{
+		IssuerURL:       issuerURL,
+		ClientID:        clientID,
+		ClientSecretRef: prevSecretRef,
+		ClientSecretSet: true,
+		Scopes:          scopes,
+	}, "", ""
+}
+
+func normalizeGatewayOIDCScopes(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{"openid", "profile", "email"}, nil
+	}
+	seen := make(map[string]bool, len(raw)+1)
+	out := make([]string, 0, len(raw)+1)
+	for _, item := range raw {
+		for _, field := range strings.Fields(item) {
+			trimmed := strings.TrimSpace(field)
+			if trimmed == "" {
+				continue
+			}
+			if len(trimmed) > maxGatewayOIDCScopeLen || !validOIDCScopeToken(trimmed) {
+				return nil, fmt.Errorf("invalid OIDC scope %q", trimmed)
+			}
+			if !seen[trimmed] {
+				seen[trimmed] = true
+				out = append(out, trimmed)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []string{"openid", "profile", "email"}, nil
+	}
+	if !seen["openid"] {
+		out = append([]string{"openid"}, out...)
+	}
+	if len(out) > maxGatewayOIDCScopes {
+		return nil, fmt.Errorf("at most %d OIDC scopes are allowed", maxGatewayOIDCScopes)
+	}
+	return out, nil
+}
+
+func validOIDCScopeToken(token string) bool {
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		// RFC 6749 section 3.3 scope-token: %x21 / %x23-5B / %x5D-7E
+		if c < 0x21 || c > 0x7E || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return token != ""
+}
+
+func containsControlRune(value string) bool {
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func externalOIDCSecretResource(routeID string) string {
+	return "gateway_route:" + strings.TrimSpace(routeID) + ":external_oidc_client_secret"
+}
+
+func previousExternalOIDCConfig(route *model.GatewayRoute) *model.GatewayRouteExternalOIDCConfig {
+	if route == nil {
+		return nil
+	}
+	cfg := model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON)
+	return cfg.ExternalOIDC
+}
+
+func previousExternalOIDCSecretRef(route *model.GatewayRoute) string {
+	prev := previousExternalOIDCConfig(route)
+	if prev == nil {
+		return ""
+	}
+	return strings.TrimSpace(prev.ClientSecretRef)
+}
+
+var errExternalOIDCSecretMissing = errors.New("external OIDC client secret is no longer available")
+
+func (h *Handlers) syncExternalOIDCSecretTx(
+	ctx context.Context,
+	tx *gorm.DB,
+	route *model.GatewayRoute,
+	isUpdate bool,
+	actorID string,
+) error {
+	if route == nil {
+		return nil
+	}
+	resource := externalOIDCSecretResource(route.ID)
+	currentSecretRef := ""
+	if isUpdate {
+		var current model.GatewayRoute
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id", "auth_config_json").
+			First(&current, "id = ?", route.ID).Error; err != nil {
+			return err
+		}
+		currentSecretRef = previousExternalOIDCSecretRef(&current)
+	}
+
+	if kubeprovider.NormalizeGatewayAuthMode(route.AuthMode) == model.GatewayRouteAuthModeExternalOIDC &&
+		route.AuthConfig.ExternalOIDC != nil {
+		plainSecret := strings.TrimSpace(route.AuthConfig.ExternalOIDC.ClientSecret)
+		if plainSecret != "" {
+			newRef, err := h.secrets.StoreContextWithDB(ctx, tx, plainSecret, actorID, resource)
+			if err != nil {
+				return err
+			}
+			if currentSecretRef != "" && currentSecretRef != newRef {
+				if err := h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource); err != nil {
+					return err
+				}
+			}
+			route.AuthConfig.ExternalOIDC.ClientSecretRef = newRef
+		} else {
+			if !secret.HasValue(currentSecretRef) {
+				return errExternalOIDCSecretMissing
+			}
+			route.AuthConfig.ExternalOIDC.ClientSecretRef = currentSecretRef
+		}
+		route.AuthConfig = model.SanitizeGatewayRouteAuthConfigForResponse(route.AuthConfig)
+		route.AuthConfigJSON = model.EncodeGatewayRouteAuthConfig(route.AuthConfig)
+		return nil
+	}
+	if currentSecretRef != "" {
+		return h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource)
+	}
+	return nil
 }
 
 func normalizeGatewayAuthBypassPaths(paths []string) ([]string, error) {
@@ -169,7 +386,9 @@ func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, clust
 		)
 		return false
 	}
-	if authMode == model.GatewayRouteAuthModeBearer || authMode == model.GatewayRouteAuthModePlatformSSO {
+	if authMode == model.GatewayRouteAuthModeBearer ||
+		authMode == model.GatewayRouteAuthModePlatformSSO ||
+		authMode == model.GatewayRouteAuthModeExternalOIDC {
 		if firstNonEmpty(cluster.GatewayForwardAuthBaseURL, publicBaseURL) == "" {
 			writeErrorCode(
 				ctx,
@@ -233,7 +452,7 @@ func (h *Handlers) populateGatewayRouteAuthCounts(ctx context.Context, routes []
 		switch routes[i].AuthMode {
 		case model.GatewayRouteAuthModeBasic:
 			routes[i].AuthCredentialCount = countsByRouteKind[routes[i].ID][model.GatewayRouteAuthCredentialKindBasicUser]
-		case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO:
+		case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO, model.GatewayRouteAuthModeExternalOIDC:
 			routes[i].AuthCredentialCount = countsByRouteKind[routes[i].ID][model.GatewayRouteAuthCredentialKindBearerToken]
 		default:
 			routes[i].AuthCredentialCount = 0

@@ -30,3 +30,74 @@ export function validateGatewayBypassPathsText(raw: string): boolean {
   }
   return true
 }
+
+export const DEFAULT_GATEWAY_OIDC_SCOPES = ['openid', 'profile', 'email']
+
+const oidcScopeTokenPattern = /^[\x21\x23-\x5B\x5D-\x7E]{1,64}$/
+
+export function parseGatewayOidcScopesText(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of raw.split(/[\s,]+/)) {
+    const trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed))
+      continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  if (out.length === 0)
+    return [...DEFAULT_GATEWAY_OIDC_SCOPES]
+  if (!seen.has('openid'))
+    out.unshift('openid')
+  return out
+}
+
+export function validateGatewayOidcScopesText(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return true
+  const tokens = parseGatewayOidcScopesText(trimmed)
+  if (tokens.length > 16)
+    return false
+  return tokens.every(token => oidcScopeTokenPattern.test(token))
+}
+
+export function validateGatewayOidcIssuerUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 1024 || /[\s\0]/.test(trimmed))
+    return false
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      return false
+    if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash)
+      return false
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function buildGatewayExternalOidcCallbackUrl(
+  host: string,
+  domainSuffix: string,
+  hostPlaceholder?: string,
+  tlsMode?: string,
+  clusterPublicScheme?: string,
+): string {
+  const trimmedHost = host.trim().toLowerCase().replace(/^\.+|\.+$/g, '')
+  const trimmedSuffix = domainSuffix.trim().toLowerCase().replace(/^\.+|\.+$/g, '')
+  let resolvedHost = trimmedHost
+  if (!resolvedHost) {
+    resolvedHost = (hostPlaceholder || '').trim().toLowerCase()
+  }
+  else if (!resolvedHost.includes('.') && trimmedSuffix) {
+    resolvedHost = `${resolvedHost}.${trimmedSuffix}`
+  }
+  const displayHost = resolvedHost || '<host>'
+  const normalizedTlsMode = (tlsMode || '').trim().toLowerCase()
+  const normalizedPublicScheme = (clusterPublicScheme || '').trim().toLowerCase()
+  const protocol = (normalizedTlsMode === 'http-only' && normalizedPublicScheme !== 'https') ? 'http' : 'https'
+  return `${protocol}://${displayHost}/.luna-auth/oidc/callback`
+}

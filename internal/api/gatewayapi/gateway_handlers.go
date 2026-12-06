@@ -82,7 +82,7 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 	if !bindJSON(ctx, &input) {
 		return
 	}
-	route, ok := h.gatewayRouteFromInput(ctx, project, user, user.ID, input, "")
+	route, ok := h.gatewayRouteFromInput(ctx, project, user, user.ID, input, nil)
 	if !ok {
 		return
 	}
@@ -96,7 +96,12 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 		h.writeGatewayRuntimeClusterError(ctx, err)
 		return
 	}
-	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error { return tx.Create(&route).Error }, route.DeploymentTargetID); err != nil {
+	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error {
+		if err := h.syncExternalOIDCSecretTx(ctx.Request.Context(), tx, &route, false, user.ID); err != nil {
+			return err
+		}
+		return tx.Create(&route).Error
+	}, route.DeploymentTargetID); err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 			return
@@ -142,7 +147,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		existingCfg := model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON)
 		input.AuthConfig = &existingCfg
 	}
-	next, ok := h.gatewayRouteFromInput(ctx, project, user, route.CreatedBy, input, route.ID)
+	next, ok := h.gatewayRouteFromInput(ctx, project, user, route.CreatedBy, input, &route)
 	if !ok {
 		return
 	}
@@ -182,6 +187,9 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.HostnameAliases = next.HostnameAliases
 	route.AccessURL = next.AccessURL
 	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error {
+		if err := h.syncExternalOIDCSecretTx(ctx.Request.Context(), tx, &route, true, user.ID); err != nil {
+			return err
+		}
 		if err := tx.Save(&route).Error; err != nil {
 			return err
 		}
@@ -194,6 +202,10 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	}, route.DeploymentTargetID); err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
+			return
+		}
+		if errors.Is(err, errExternalOIDCSecretMissing) {
+			writeErrorCode(ctx, http.StatusConflict, "gateway_route.auth_oidc_client_secret_required", "external OIDC clientSecret is required")
 			return
 		}
 		writeError(ctx, http.StatusBadRequest, err.Error())

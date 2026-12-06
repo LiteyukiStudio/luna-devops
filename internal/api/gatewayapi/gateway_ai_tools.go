@@ -120,12 +120,22 @@ type aiGatewayRequestRedirect struct {
 	ReplaceFullPath    *string `json:"replaceFullPath,omitempty" desc:"完整路径替换值（与 replacePrefixMatch 互斥）"`
 }
 
+type aiGatewayExternalOIDCConfig struct {
+	IssuerURL         *string  `json:"issuerUrl,omitempty" desc:"外部 OIDC IdP 的 Issuer URL（必须为合法 http/https 地址并通过 Egress 策略校验）"`
+	ClientID          *string  `json:"clientId,omitempty" desc:"外部 OIDC Client ID"`
+	ClientSecret      *string  `json:"clientSecret,omitempty" desc:"外部 OIDC Client Secret（仅写入加密存储，绝不回显；编辑时留空保留原值）"`
+	ClearClientSecret *bool    `json:"clearClientSecret,omitempty" desc:"显式清除外部 OIDC Client Secret"`
+	Scopes            []string `json:"scopes,omitempty" desc:"OIDC Scopes 列表（默认 [\"openid\", \"profile\", \"email\"]）"`
+}
+
 type aiGatewayAuthConfig struct {
-	SSOScope          *string  `json:"ssoScope,omitempty" enum:"project_members|project_admins|platform_users" desc:"platform_sso 访问范围（project_members / project_admins / platform_users）"`
-	PassUserHeaders   *bool    `json:"passUserHeaders,omitempty" desc:"是否向业务 Pod 透传 X-Luna-User-Id / X-Luna-User-Name / X-Luna-User-Email"`
-	AllowPlatformPAT  *bool    `json:"allowPlatformPAT,omitempty" desc:"是否允许具备项目与 gateway:read 权限的平台个人访问令牌（PAT）通过"`
-	AllowBearerBypass *bool    `json:"allowBearerBypass,omitempty" desc:"platform_sso 模式下是否允许路由 Bearer Token 绕过浏览器登录"`
-	BypassPaths       []string `json:"bypassPaths,omitempty" desc:"免鉴权路径前缀列表（最多 20 条，不可包含 .. 或 /.luna-auth）"`
+	SSOScope          *string                      `json:"ssoScope,omitempty" enum:"project_members|project_admins|platform_users" desc:"platform_sso 访问范围（project_members / project_admins / platform_users）"`
+	PassUserHeaders   *bool                        `json:"passUserHeaders,omitempty" desc:"是否向业务 Pod 透传 X-Luna-User-Id / X-Luna-User-Name / X-Luna-User-Email"`
+	AllowPlatformPAT  *bool                        `json:"allowPlatformPAT,omitempty" desc:"是否允许具备项目与 gateway:read 权限的平台个人访问令牌（PAT）通过"`
+	AllowBearerBypass *bool                        `json:"allowBearerBypass,omitempty" desc:"platform_sso / external_oidc 模式下是否允许路由专用 lgwt_* Bearer Token 绕过浏览器登录"`
+	AllowAnonymous    *bool                        `json:"allowAnonymous,omitempty" desc:"external_oidc 模式下是否开启可选匿名访问（软鉴权：未登录直接放行并清空 X-Luna-User-*）"`
+	ExternalOIDC      *aiGatewayExternalOIDCConfig `json:"externalOidc,omitempty" desc:"external_oidc 外部 OIDC 身份源配置"`
+	BypassPaths       []string                     `json:"bypassPaths,omitempty" desc:"免鉴权路径前缀列表（最多 20 条，不可包含 .. 或 /.luna-auth）"`
 }
 
 type aiGatewayRouteDTO struct {
@@ -548,6 +558,10 @@ func mergeAndEncodeRequestRedirect(existingRaw string, patch *aiGatewayRequestRe
 
 func mergeAIGatewayAuthConfig(base model.GatewayRouteAuthConfig, patch *aiGatewayAuthConfig) *model.GatewayRouteAuthConfig {
 	merged := base
+	if base.ExternalOIDC != nil {
+		copyOIDC := *base.ExternalOIDC
+		merged.ExternalOIDC = &copyOIDC
+	}
 	if patch == nil {
 		return &merged
 	}
@@ -566,7 +580,43 @@ func mergeAIGatewayAuthConfig(base model.GatewayRouteAuthConfig, patch *aiGatewa
 	if patch.AllowBearerBypass != nil {
 		merged.AllowBearerBypass = *patch.AllowBearerBypass
 	}
+	if patch.AllowAnonymous != nil {
+		merged.AllowAnonymous = *patch.AllowAnonymous
+	}
+	if patch.ExternalOIDC != nil {
+		if merged.ExternalOIDC == nil {
+			merged.ExternalOIDC = &model.GatewayRouteExternalOIDCConfig{}
+		}
+		if patch.ExternalOIDC.IssuerURL != nil {
+			merged.ExternalOIDC.IssuerURL = strings.TrimSpace(*patch.ExternalOIDC.IssuerURL)
+		}
+		if patch.ExternalOIDC.ClientID != nil {
+			merged.ExternalOIDC.ClientID = strings.TrimSpace(*patch.ExternalOIDC.ClientID)
+		}
+		if patch.ExternalOIDC.ClientSecret != nil {
+			merged.ExternalOIDC.ClientSecret = strings.TrimSpace(*patch.ExternalOIDC.ClientSecret)
+		}
+		if patch.ExternalOIDC.ClearClientSecret != nil {
+			merged.ExternalOIDC.ClearClientSecret = *patch.ExternalOIDC.ClearClientSecret
+		}
+		if patch.ExternalOIDC.Scopes != nil {
+			merged.ExternalOIDC.Scopes = append([]string(nil), patch.ExternalOIDC.Scopes...)
+		}
+	}
 	return &merged
+}
+
+func previewGatewayAuthConfigJSON(cfg model.GatewayRouteAuthConfig) string {
+	hasPendingSecret := cfg.ExternalOIDC != nil && strings.TrimSpace(cfg.ExternalOIDC.ClientSecret) != ""
+	sanitized := model.SanitizeGatewayRouteAuthConfigForResponse(cfg)
+	if sanitized.ExternalOIDC != nil && hasPendingSecret {
+		sanitized.ExternalOIDC.ClientSecretSet = true
+	}
+	data, err := json.Marshal(sanitized)
+	if err != nil {
+		return "{}"
+	}
+	return string(data)
 }
 
 // --- Input Structs for the 5 Gateway AI Tools ---
@@ -598,8 +648,8 @@ type networkCreateGatewayRouteInput struct {
 	PathMatchType          *string              `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort            *int                 `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
 	TLSMode                *string              `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
-	AuthMode               *string              `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso" default:"none" desc:"网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO，仅支持 Traefik 网关）"`
-	AuthConfig             *aiGatewayAuthConfig `json:"authConfig,omitempty" desc:"ForwardAuth 鉴权策略（仅 bearer / platform_sso 模式生效）"`
+	AuthMode               *string              `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso|external_oidc" default:"none" desc:"网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO；external_oidc: 外部 OIDC/IAP，仅支持 Traefik 网关）"`
+	AuthConfig             *aiGatewayAuthConfig `json:"authConfig,omitempty" desc:"ForwardAuth 鉴权策略（仅 bearer / platform_sso / external_oidc 模式生效）"`
 	SectionName            *string              `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
 	ParentGatewayName      *string              `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
 	ParentGatewayNamespace *string              `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
@@ -628,8 +678,8 @@ type networkUpdateGatewayRouteInput struct {
 	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" desc:"修改路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort                 *int                      `json:"servicePort,omitempty" min:"1" max:"65535" desc:"修改后端服务端口"`
 	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" desc:"修改 TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动证书；external: 外部 CDN/证书桥接托管）"`
-	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso" desc:"修改网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO，仅支持 Traefik 网关）"`
-	AuthConfig                  *aiGatewayAuthConfig      `json:"authConfig,omitempty" desc:"增量更新 ForwardAuth 鉴权策略（仅 bearer / platform_sso 模式生效）"`
+	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso|external_oidc" desc:"修改网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO；external_oidc: 外部 OIDC/IAP，仅支持 Traefik 网关）"`
+	AuthConfig                  *aiGatewayAuthConfig      `json:"authConfig,omitempty" desc:"增量更新 ForwardAuth 鉴权策略（仅 bearer / platform_sso / external_oidc 模式生效）"`
 	SectionName                 *string                   `json:"sectionName,omitempty" desc:"指定父 Gateway 监听器名称"`
 	ClearSectionName            *bool                     `json:"clearSectionName,omitempty" desc:"清空自定义监听器名称"`
 	ParentGatewayName           *string                   `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
@@ -800,7 +850,7 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 	}
 
 	c, rec := newGatewayAIGin(tc)
-	route, ok := h.gatewayRouteFromInput(c, project, user, user.ID, gwInput, "")
+	route, ok := h.gatewayRouteFromInput(c, project, user, user.ID, gwInput, nil)
 	if !ok {
 		return model.User{}, model.Project{}, model.Application{}, model.DeploymentTarget{}, model.GatewayRoute{}, createGatewayRouteLockedPayload{},
 			gatewayAIErrorFromRecorder(rec, "gateway_route.invalid", "gateway route validation failed")
@@ -1060,7 +1110,7 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 	}
 
 	c, rec := newGatewayAIGin(tc)
-	next, ok := h.gatewayRouteFromInput(c, project, user, existing.CreatedBy, gwInput, existing.ID)
+	next, ok := h.gatewayRouteFromInput(c, project, user, existing.CreatedBy, gwInput, &existing)
 	if !ok {
 		return model.User{}, model.Project{}, model.GatewayRoute{}, model.GatewayRoute{},
 			gatewayAIErrorFromRecorder(rec, "gateway_route.invalid", "gateway route validation failed")
@@ -1298,6 +1348,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 		ApprovalTier:   aitool.ApprovalTierL2,
 		Effect:         aitool.EffectAsync,
 		RequiredScopes: []string{string(authz.ActionGatewayManage)},
+		SensitivePaths: []string{"authConfig.externalOidc.clientSecret"},
 		Verification: []aitool.OperationVerification{
 			{OperationID: "network_list_gateway_routes", Family: "gateway_route", Expect: "present"},
 		},
@@ -1315,8 +1366,8 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				{Field: "authMode", After: route.AuthMode, Action: "create"},
 				{Field: "enabled", After: route.Enabled, Action: "create"},
 			}
-			if route.AuthConfigJSON != "" && route.AuthConfigJSON != "{}" {
-				changes = append(changes, aitool.PreviewChange{Field: "authConfig", After: route.AuthConfigJSON, Action: "create"})
+			if previewCfg := previewGatewayAuthConfigJSON(route.AuthConfig); previewCfg != "{}" {
+				changes = append(changes, aitool.PreviewChange{Field: "authConfig", After: previewCfg, Action: "create"})
 			}
 			impact := []string{
 				fmt.Sprintf("Exposes %s (%s) externally at %s", app.Identifier, target.Stage, firstNonEmpty(route.AccessURL, route.Host+route.Path)),
@@ -1354,6 +1405,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.ID = id.New("gwr")
 			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error {
 				desiredEnabled := route.Enabled
+				if err := h.syncExternalOIDCSecretTx(tc.Context(), tx, &route, false, user.ID); err != nil {
+					return err
+				}
 				if err := tx.Create(&route).Error; err != nil {
 					return err
 				}
@@ -1393,6 +1447,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 		ApprovalTier:   aitool.ApprovalTierL2,
 		Effect:         aitool.EffectAsync,
 		RequiredScopes: []string{string(authz.ActionGatewayManage)},
+		SensitivePaths: []string{"authConfig.externalOidc.clientSecret"},
 		Verification: []aitool.OperationVerification{
 			{OperationID: "network_list_gateway_routes", Family: "gateway_route", Expect: "present"},
 		},
@@ -1415,7 +1470,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			addDiff("servicePort", existing.ServicePort, next.ServicePort)
 			addDiff("tlsMode", existing.TLSMode, next.TLSMode)
 			addDiff("authMode", fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone), next.AuthMode)
-			addDiff("authConfig", model.EncodeGatewayRouteAuthConfig(model.DecodeGatewayRouteAuthConfig(existing.AuthConfigJSON)), next.AuthConfigJSON)
+			addDiff("authConfig", previewGatewayAuthConfigJSON(model.DecodeGatewayRouteAuthConfig(existing.AuthConfigJSON)), previewGatewayAuthConfigJSON(next.AuthConfig))
 			addDiff("enabled", existing.Enabled, next.Enabled)
 			addDiff("isDefault", existing.IsDefault, next.IsDefault)
 			addDiff("sectionName", existing.SectionName, next.SectionName)
@@ -1489,6 +1544,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.AccessURL = next.AccessURL
 
 			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error {
+				if err := h.syncExternalOIDCSecretTx(tc.Context(), tx, &route, true, user.ID); err != nil {
+					return err
+				}
 				if err := tx.Save(&route).Error; err != nil {
 					return err
 				}
@@ -1501,6 +1559,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			}, route.DeploymentTargetID); err != nil {
 				if errors.Is(err, errGatewayRouteTargetInternal) {
 					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
+				}
+				if errors.Is(err, errExternalOIDCSecretMissing) {
+					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.auth_oidc_client_secret_required", "external OIDC clientSecret is required")
 				}
 				return aiGatewayRouteDTO{}, aitool.BadRequest("gateway_route.update_failed", err.Error())
 			}

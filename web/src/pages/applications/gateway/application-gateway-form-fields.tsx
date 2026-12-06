@@ -1,15 +1,23 @@
 import type { ComponentProps } from 'react'
 import type { Control, FieldErrors, UseFormRegisterReturn } from 'react-hook-form'
 import type { GatewayRoute, GatewayRouteSSOScope } from '@/api'
+import { Check, Copy } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Controller, useController, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { FormField as Field } from '@/components/common/form-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { validateGatewayBypassPathsText } from './gateway-route-auth-utils'
+import {
+  buildGatewayExternalOidcCallbackUrl,
+  validateGatewayBypassPathsText,
+  validateGatewayOidcIssuerUrl,
+  validateGatewayOidcScopesText,
+} from './gateway-route-auth-utils'
 
 export type GatewayRouteFormValues = Omit<
   GatewayRoute,
@@ -20,6 +28,13 @@ export type GatewayRouteFormValues = Omit<
   authPassUserHeaders: boolean
   authAllowPlatformPAT: boolean
   authAllowBearerBypass: boolean
+  authAllowAnonymous: boolean
+  authOidcIssuerUrl: string
+  authOidcClientId: string
+  authOidcClientSecret: string
+  authOidcClearClientSecret: boolean
+  authOidcClientSecretSet: boolean
+  authOidcScopesText: string
 }
 
 export function GatewayRouteFormFields({
@@ -34,6 +49,7 @@ export function GatewayRouteFormFields({
   errors,
   gatewayAuthLoading = false,
   gatewayAuthSupported = true,
+  gatewayPublicScheme,
   hostField,
   hostPlaceholder,
   onAllowBearerBypassChange,
@@ -55,6 +71,7 @@ export function GatewayRouteFormFields({
   errors?: FieldErrors<GatewayRouteFormValues>
   gatewayAuthLoading?: boolean
   gatewayAuthSupported?: boolean
+  gatewayPublicScheme?: string
   hostField: UseFormRegisterReturn<'host'>
   hostPlaceholder?: string
   onAllowBearerBypassChange?: (checked: boolean) => void
@@ -66,12 +83,56 @@ export function GatewayRouteFormFields({
   showApplication?: boolean
 }) {
   const { t } = useTranslation()
+  const [copiedCallbackUrl, setCopiedCallbackUrl] = useState(false)
+  const copyResetTimerRef = useRef<number | null>(null)
   const authMode = useWatch({ control, name: 'authMode' }) || 'none'
+  const watchedHost = useWatch({ control, name: 'host' }) || ''
+  const watchedDomainSuffix = useWatch({ control, name: 'domainSuffix' }) || ''
+  const watchedTlsMode = useWatch({ control, name: 'tlsMode' }) || 'http-only'
   const allowBearerBypass = useWatch({ control, name: 'authAllowBearerBypass' })
   const allowPlatformPAT = useWatch({ control, name: 'authAllowPlatformPAT' })
+  const oidcClientSecretSet = useWatch({ control, name: 'authOidcClientSecretSet' })
+  const oidcClearClientSecret = useWatch({ control, name: 'authOidcClearClientSecret' })
   const allowBearerBypassField = useController({ control, name: 'authAllowBearerBypass' }).field
   const allowPlatformPATField = useController({ control, name: 'authAllowPlatformPAT' }).field
   const passUserHeadersField = useController({ control, name: 'authPassUserHeaders' }).field
+  const allowAnonymousField = useController({ control, name: 'authAllowAnonymous' }).field
+  const oidcClearSecretField = useController({
+    control,
+    name: 'authOidcClearClientSecret',
+    rules: { deps: ['authOidcClientSecret'] },
+  }).field
+  const oidcCallbackUrl = buildGatewayExternalOidcCallbackUrl(
+    watchedHost,
+    watchedDomainSuffix,
+    hostPlaceholder,
+    watchedTlsMode,
+    gatewayPublicScheme,
+  )
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null)
+        window.clearTimeout(copyResetTimerRef.current)
+    }
+  }, [])
+
+  async function handleCopyCallbackUrl() {
+    try {
+      await navigator.clipboard.writeText(oidcCallbackUrl)
+      setCopiedCallbackUrl(true)
+      toast.success(t('gatewayRoutesPage.authOidcCallbackCopied'))
+      if (copyResetTimerRef.current !== null)
+        window.clearTimeout(copyResetTimerRef.current)
+      copyResetTimerRef.current = window.setTimeout(() => {
+        copyResetTimerRef.current = null
+        setCopiedCallbackUrl(false)
+      }, 1800)
+    }
+    catch {
+      toast.error(t('gatewayRoutesPage.bearerTokenCopyFailed'))
+    }
+  }
 
   return (
     <>
@@ -263,6 +324,7 @@ export function GatewayRouteFormFields({
                     <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="basic">{t('gatewayRoutesPage.authModeBasic')}</SelectItem>
                     <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="bearer">{t('gatewayRoutesPage.authModeBearer')}</SelectItem>
                     <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="platform_sso">{t('gatewayRoutesPage.authModePlatformSso')}</SelectItem>
+                    <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="external_oidc">{t('gatewayRoutesPage.authModeExternalOidc')}</SelectItem>
                   </SelectContent>
                 </Select>
               )}
@@ -273,7 +335,7 @@ export function GatewayRouteFormFields({
           </div>
         )}
       </Field>
-      {(authMode === 'bearer' || authMode === 'platform_sso') && (
+      {(authMode === 'bearer' || authMode === 'platform_sso' || authMode === 'external_oidc') && (
         <div className="grid gap-3 rounded-container border border-border bg-surface-subtle p-3.5">
           {authMode === 'platform_sso' && (
             <Field error={errors?.authSsoScope?.message} hint={t('gatewayRoutesPage.authSsoScopeHint')} label={t('gatewayRoutesPage.authSsoScope')}>
@@ -297,7 +359,184 @@ export function GatewayRouteFormFields({
               )}
             </Field>
           )}
-          {authMode === 'platform_sso' && (
+          {authMode === 'external_oidc' && (
+            <>
+              <Field
+                error={errors?.authOidcIssuerUrl?.message}
+                hint={t('gatewayRoutesPage.authOidcIssuerUrlHint')}
+                label={t('gatewayRoutesPage.authOidcIssuerUrl')}
+                required
+              >
+                {fieldControl => (
+                  <Controller
+                    control={control}
+                    name="authOidcIssuerUrl"
+                    rules={{
+                      validate: (value, formValues) =>
+                        formValues.authMode !== 'external_oidc'
+                        || validateGatewayOidcIssuerUrl(value || '')
+                        || t('gatewayRoutesPage.authOidcIssuerUrlInvalid'),
+                    }}
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        {...fieldControl}
+                        aria-invalid={Boolean(errors?.authOidcIssuerUrl)}
+                        placeholder={t('gatewayRoutesPage.authOidcIssuerUrlPlaceholder')}
+                      />
+                    )}
+                  />
+                )}
+              </Field>
+              <Field
+                error={errors?.authOidcClientId?.message}
+                label={t('gatewayRoutesPage.authOidcClientId')}
+                required
+              >
+                {fieldControl => (
+                  <Controller
+                    control={control}
+                    name="authOidcClientId"
+                    rules={{
+                      validate: (value, formValues) =>
+                        formValues.authMode !== 'external_oidc'
+                        || Boolean((value || '').trim())
+                        || t('common.required'),
+                    }}
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        {...fieldControl}
+                        aria-invalid={Boolean(errors?.authOidcClientId)}
+                        placeholder={t('gatewayRoutesPage.authOidcClientIdPlaceholder')}
+                      />
+                    )}
+                  />
+                )}
+              </Field>
+              <Field
+                error={errors?.authOidcClientSecret?.message}
+                hint={
+                  oidcClientSecretSet && !oidcClearClientSecret
+                    ? t('gatewayRoutesPage.authOidcClientSecretKeepHint')
+                    : t('gatewayRoutesPage.authOidcClientSecretHint')
+                }
+                label={t('gatewayRoutesPage.authOidcClientSecret')}
+                required={!oidcClientSecretSet || oidcClearClientSecret}
+              >
+                {fieldControl => (
+                  <div className="grid gap-1.5">
+                    <Controller
+                      control={control}
+                      name="authOidcClientSecret"
+                      rules={{
+                        validate: (value, formValues) => {
+                          if (formValues.authMode !== 'external_oidc')
+                            return true
+                          const hasInput = Boolean((value || '').trim())
+                          if (hasInput)
+                            return true
+                          if (formValues.authOidcClientSecretSet && !formValues.authOidcClearClientSecret)
+                            return true
+                          return t('common.required')
+                        },
+                      }}
+                      render={({ field }) => (
+                        <Input
+                          {...field}
+                          {...fieldControl}
+                          aria-invalid={Boolean(errors?.authOidcClientSecret)}
+                          autoComplete="new-password"
+                          placeholder={
+                            oidcClientSecretSet && !oidcClearClientSecret
+                              ? t('gatewayRoutesPage.authOidcClientSecretConfiguredPlaceholder')
+                              : t('gatewayRoutesPage.authOidcClientSecretPlaceholder')
+                          }
+                          type="password"
+                          onChange={(event) => {
+                            field.onChange(event)
+                            if (event.target.value.trim() && oidcClearClientSecret)
+                              oidcClearSecretField.onChange(false)
+                          }}
+                        />
+                      )}
+                    />
+                    {oidcClientSecretSet && (
+                      <ControlledCheckboxField field={oidcClearSecretField}>
+                        {t('gatewayRoutesPage.authOidcClearClientSecret')}
+                      </ControlledCheckboxField>
+                    )}
+                  </div>
+                )}
+              </Field>
+              <Field
+                error={errors?.authOidcScopesText?.message}
+                hint={t('gatewayRoutesPage.authOidcScopesHint')}
+                label={t('gatewayRoutesPage.authOidcScopes')}
+              >
+                {fieldControl => (
+                  <Controller
+                    control={control}
+                    name="authOidcScopesText"
+                    rules={{
+                      validate: (value, formValues) =>
+                        formValues.authMode !== 'external_oidc'
+                        || validateGatewayOidcScopesText(value || '')
+                        || t('gatewayRoutesPage.authOidcScopesInvalid'),
+                    }}
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        {...fieldControl}
+                        aria-invalid={Boolean(errors?.authOidcScopesText)}
+                        placeholder="openid profile email"
+                      />
+                    )}
+                  />
+                )}
+              </Field>
+              <Field
+                hint={t('gatewayRoutesPage.authOidcCallbackUrlHint')}
+                label={t('gatewayRoutesPage.authOidcCallbackUrl')}
+              >
+                {fieldControl => (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      {...fieldControl}
+                      className="font-mono text-xs"
+                      readOnly
+                      value={oidcCallbackUrl}
+                    />
+                    <Button
+                      aria-label={t('gatewayRoutesPage.authOidcCopyCallbackUrl')}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleCopyCallbackUrl()}
+                    >
+                      {copiedCallbackUrl ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      {copiedCallbackUrl ? t('common.copied') : t('common.copy')}
+                    </Button>
+                  </div>
+                )}
+              </Field>
+              <div className="rounded-control border border-border bg-background/60 px-3 py-2 text-xs text-muted-foreground">
+                <p className="font-medium text-foreground">{t('gatewayRoutesPage.authOidcBuiltInPathsTitle')}</p>
+                <p className="mt-1 font-mono text-[11px]">
+                  {t('gatewayRoutesPage.authOidcBuiltInLoginPath')}
+                  {' · '}
+                  {t('gatewayRoutesPage.authOidcBuiltInLogoutPath')}
+                </p>
+              </div>
+              <ControlledCheckboxField
+                description={t('gatewayRoutesPage.authAllowAnonymousHint')}
+                field={allowAnonymousField}
+              >
+                {t('gatewayRoutesPage.authAllowAnonymous')}
+              </ControlledCheckboxField>
+            </>
+          )}
+          {(authMode === 'platform_sso' || authMode === 'external_oidc') && (
             <ControlledCheckboxField
               description={t('gatewayRoutesPage.authAllowBearerBypassHint')}
               field={{
@@ -311,7 +550,7 @@ export function GatewayRouteFormFields({
               {t('gatewayRoutesPage.authAllowBearerBypass')}
             </ControlledCheckboxField>
           )}
-          {(authMode === 'bearer' || allowBearerBypass) && (
+          {(authMode === 'bearer' || (authMode === 'platform_sso' && allowBearerBypass)) && (
             <ControlledCheckboxField
               description={t('gatewayRoutesPage.authAllowPlatformPatHint')}
               field={{
@@ -325,7 +564,7 @@ export function GatewayRouteFormFields({
               {t('gatewayRoutesPage.authAllowPlatformPat')}
             </ControlledCheckboxField>
           )}
-          {(authMode === 'platform_sso' || allowPlatformPAT) && (
+          {(authMode === 'platform_sso' || authMode === 'external_oidc' || allowPlatformPAT) && (
             <ControlledCheckboxField
               description={t('gatewayRoutesPage.authPassUserHeadersHint')}
               field={passUserHeadersField}
@@ -344,7 +583,7 @@ export function GatewayRouteFormFields({
                 name="authBypassPathsText"
                 rules={{
                   validate: (value, formValues) =>
-                    (formValues.authMode !== 'bearer' && formValues.authMode !== 'platform_sso')
+                    (formValues.authMode !== 'bearer' && formValues.authMode !== 'platform_sso' && formValues.authMode !== 'external_oidc')
                     || validateGatewayBypassPathsText(value || '')
                     || t('gatewayRoutesPage.authBypassPathsInvalid'),
                 }}

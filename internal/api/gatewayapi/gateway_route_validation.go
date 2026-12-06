@@ -53,7 +53,11 @@ type GatewayRouteAdvancedConfig struct {
 
 type gatewayRouteAdvancedConfig = GatewayRouteAdvancedConfig
 
-func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project, user model.User, creatorID string, input gatewayRouteInput, routeID string) (model.GatewayRoute, bool) {
+func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project, user model.User, creatorID string, input gatewayRouteInput, existing *model.GatewayRoute) (model.GatewayRoute, bool) {
+	routeID := ""
+	if existing != nil {
+		routeID = existing.ID
+	}
 	target, application, cluster, ok := h.gatewayRouteTargetContext(ctx, project.ID, input)
 	if !ok {
 		return model.GatewayRoute{}, false
@@ -100,7 +104,8 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 	if !validateGatewayRouteAuthForCluster(ctx, authMode, cluster, h.host.PublicBaseURL()) {
 		return model.GatewayRoute{}, false
 	}
-	authConfig, errCode, errMsg := normalizeGatewayRouteAuthConfig(authMode, input.AuthConfig)
+	egressPolicy := h.gatewayOIDCEgressPolicy(ctx.Request.Context())
+	authConfig, errCode, errMsg := normalizeGatewayRouteAuthConfig(authMode, input.AuthConfig, previousExternalOIDCConfig(existing), egressPolicy)
 	if errCode != "" {
 		writeErrorCode(ctx, http.StatusBadRequest, errCode, errMsg)
 		return model.GatewayRoute{}, false
