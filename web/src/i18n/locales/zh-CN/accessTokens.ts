@@ -24,11 +24,15 @@ const accessTokens = {
     git: '代码仓库',
     registry: '镜像站',
     image: '镜像',
+    volume: '数据卷',
+    scheduled_job: '定时任务',
     billing: '账单',
     event: '事件',
     notification: '通知',
+    dashboard: '看板',
     user: '用户',
     ...{ 'agent-observability': 'Agent 可观测' },
+    retention: '数据保留',
     system: '系统管理',
   },
   scopeLabels: {
@@ -62,6 +66,7 @@ const accessTokens = {
     gateway: {
       read: '读取访问入口',
       manage: '管理访问入口',
+      delete: '删除访问入口',
     },
     secret: {
       'read-summary': '读取配置摘要',
@@ -85,6 +90,18 @@ const accessTokens = {
       read: '读取镜像',
       write: '维护镜像',
     },
+    volume: {
+      read: '读取数据卷',
+      write: '管理数据卷',
+      import: '导入数据卷',
+      export: '导出数据卷',
+      delete: '删除数据卷',
+    },
+    ...{ 'scheduled-job': {
+      read: '读取定时任务',
+      write: '管理定时任务',
+      trigger: '触发定时任务',
+    } },
     billing: {
       read: '读取账单',
       write: '调整账单',
@@ -94,7 +111,14 @@ const accessTokens = {
     },
     notification: {
       read: '读取通知配置与投递记录',
-      write: '管理通知渠道、规则与重投递',
+      manage: '管理通知渠道、规则与重投递',
+    },
+    dashboard: {
+      read: '读取看板',
+    },
+    retention: {
+      read: '读取数据保留策略',
+      manage: '管理数据保留与清理',
     },
     user: {
       read: '读取用户信息',
@@ -145,7 +169,8 @@ const accessTokens = {
     },
     gateway: {
       read: '读取访问入口、域名和 HTTPRoute 状态。',
-      manage: '创建、修改或删除访问入口。',
+      manage: '创建或修改访问入口。',
+      delete: '删除访问入口。',
     },
     secret: {
       'read-summary': '读取配置项和密钥是否已设置的摘要，不返回密钥值。',
@@ -169,6 +194,18 @@ const accessTokens = {
       read: '读取平台记录的镜像版本。',
       write: '创建或维护镜像版本记录。',
     },
+    volume: {
+      read: '读取项目空间数据卷、挂载关系和传输状态。',
+      write: '创建、修改数据卷配置并重试数据卷操作。',
+      import: '向项目空间数据卷导入归档数据。',
+      export: '从项目空间数据卷导出归档数据。',
+      delete: '删除项目空间数据卷或解除卷引用。',
+    },
+    ...{ 'scheduled-job': {
+      read: '读取项目空间定时任务、执行记录和日志。',
+      write: '创建、修改、启停或删除定时任务。',
+      trigger: '手动触发定时任务立即执行。',
+    } },
     billing: {
       read: '读取余额、账单流水和用量记录。',
       write: '创建充值、补偿或外部账单写入。',
@@ -178,7 +215,14 @@ const accessTokens = {
     },
     notification: {
       read: '读取当前用户可访问的通知渠道、规则与投递记录（不含敏感凭据）。',
-      write: '创建、更新、绑定或测试空间级通知渠道与规则，以及重试失败投递。',
+      manage: '创建、更新、绑定或测试空间级通知渠道与规则，以及重试失败投递。',
+    },
+    dashboard: {
+      read: '读取平台与项目空间概览统计数据。',
+    },
+    retention: {
+      read: '读取数据保留目录和自动清理策略。',
+      manage: '修改自动保留策略并执行手动数据清理。',
     },
     user: {
       read: '读取当前用户基础信息。',

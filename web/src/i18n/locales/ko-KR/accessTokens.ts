@@ -24,11 +24,15 @@ const accessTokens = {
     git: '코드 리포지토리',
     registry: '레지스트리',
     image: '이미지',
+    volume: '데이터 볼륨',
+    scheduled_job: '예약 작업',
     billing: '청구',
     event: '이벤트',
     notification: '알림',
+    dashboard: '대시보드',
     user: '사용자',
     ...{ 'agent-observability': 'Agent 관측' },
+    retention: '데이터 보존',
     system: '시스템 관리',
   },
   scopeLabels: {
@@ -62,6 +66,7 @@ const accessTokens = {
     gateway: {
       read: '접근 진입점 읽기',
       manage: '접근 진입점 관리',
+      delete: '접근 진입점 삭제',
     },
     secret: {
       'read-summary': '설정 요약 읽기',
@@ -85,6 +90,18 @@ const accessTokens = {
       read: '이미지 읽기',
       write: '이미지 유지',
     },
+    volume: {
+      read: '데이터 볼륨 읽기',
+      write: '데이터 볼륨 관리',
+      import: '데이터 볼륨 가져오기',
+      export: '데이터 볼륨 내보내기',
+      delete: '데이터 볼륨 삭제',
+    },
+    ...{ 'scheduled-job': {
+      read: '예약 작업 읽기',
+      write: '예약 작업 관리',
+      trigger: '예약 작업 실행',
+    } },
     billing: {
       read: '청구 읽기',
       write: '청구 조정',
@@ -94,7 +111,14 @@ const accessTokens = {
     },
     notification: {
       read: '알림 설정 및 발송 기록 읽기',
-      write: '알림 채널, 규칙 및 재발송 관리',
+      manage: '알림 채널, 규칙 및 재발송 관리',
+    },
+    dashboard: {
+      read: '대시보드 읽기',
+    },
+    retention: {
+      read: '데이터 보존 정책 읽기',
+      manage: '데이터 보존 및 정리 관리',
     },
     user: {
       read: '사용자 정보 읽기',
@@ -145,7 +169,8 @@ const accessTokens = {
     },
     gateway: {
       read: '접근 진입점, 도메인, HTTPRoute 상태를 읽습니다.',
-      manage: '접근 진입점을 생성, 수정, 삭제합니다.',
+      manage: '접근 진입점을 생성하거나 수정합니다.',
+      delete: '접근 진입점을 삭제합니다.',
     },
     secret: {
       'read-summary': '설정 항목과 시크릿 설정 여부의 요약을 읽습니다. 시크릿 값은 반환되지 않습니다.',
@@ -169,6 +194,18 @@ const accessTokens = {
       read: '플랫폼이 기록한 이미지 버전을 읽습니다.',
       write: '이미지 버전 기록을 생성하거나 유지합니다.',
     },
+    volume: {
+      read: '프로젝트 스페이스 데이터 볼륨, 마운트 관계 및 전송 상태를 읽습니다.',
+      write: '데이터 볼륨 구성을 생성·수정하고 데이터 볼륨 작업을 재시도합니다.',
+      import: '프로젝트 스페이스 데이터 볼륨으로 아카이브 데이터를 가져옵니다.',
+      export: '프로젝트 스페이스 데이터 볼륨에서 아카이브 데이터를 내보냅니다.',
+      delete: '프로젝트 스페이스 데이터 볼륨을 삭제하거나 참조를 해제합니다.',
+    },
+    ...{ 'scheduled-job': {
+      read: '프로젝트 스페이스 예약 작업, 실행 기록 및 로그를 읽습니다.',
+      write: '예약 작업을 생성, 수정, 일시 중지·재개 또는 삭제합니다.',
+      trigger: '예약 작업을 수동으로 즉시 실행합니다.',
+    } },
     billing: {
       read: '잔액, 청구 내역, 사용량 기록을 읽습니다.',
       write: '충전, 보상, 외부 청구 기록을 생성합니다.',
@@ -178,7 +215,14 @@ const accessTokens = {
     },
     notification: {
       read: '민감한 자격 증명을 제외하고 접근 가능한 알림 채널, 규칙 및 발송 기록을 읽습니다.',
-      write: '프로젝트 알림 채널과 규칙을 생성, 수정, 바인딩 또는 테스트하고 실패한 발송을 재시도합니다.',
+      manage: '프로젝트 알림 채널과 규칙을 생성, 수정, 바인딩 또는 테스트하고 실패한 발송을 재시도합니다.',
+    },
+    dashboard: {
+      read: '플랫폼 및 프로젝트 스페이스 개요 통계를 읽습니다.',
+    },
+    retention: {
+      read: '데이터 보존 카탈로그와 자동 정리 정책을 읽습니다.',
+      manage: '자동 보존 정책을 수정하고 수동 데이터 정리를 실행합니다.',
     },
     user: {
       read: '현재 사용자의 기본 정보를 읽습니다.',

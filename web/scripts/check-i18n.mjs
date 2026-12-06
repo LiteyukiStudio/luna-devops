@@ -331,6 +331,77 @@ function bundleForPattern(pattern, featureBundles) {
   return featureBundles.has(bundleName) ? bundleName : undefined
 }
 
+async function checkAccessTokenScopeCatalog(catalogs) {
+  const actionPath = path.join(repositoryRoot, 'internal', 'authz', 'action.go')
+  const scopePath = path.join(repositoryRoot, 'internal', 'authz', 'scope.go')
+  let actionSource
+  let scopeSource
+  try {
+    [actionSource, scopeSource] = await Promise.all([
+      readFile(actionPath, 'utf8'),
+      readFile(scopePath, 'utf8'),
+    ])
+  }
+  catch (error) {
+    addIssue('missing-scope-catalog-source', `Failed to read authz scope catalog sources: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+
+  const actions = new Map()
+  for (const match of actionSource.matchAll(/\b(Action\w+)\s+Action\s*=\s*"([^"]+)"/g))
+    actions.set(match[1], match[2])
+
+  const expectedKeys = new Set()
+  let entryCount = 0
+  for (const match of scopeSource.matchAll(/\b(?:scopeDef|oauthOnlyScopeDef)\(\s*(Action\w+)\s*,\s*"([^"]+)"/g)) {
+    const [, actionConst, group] = match
+    const scopeValue = actions.get(actionConst)
+    if (!scopeValue) {
+      addIssue('unresolved-scope-action', `Scope catalog references unknown action constant "${actionConst}" in internal/authz/scope.go.`)
+      continue
+    }
+    entryCount += 1
+    const scopeKey = scopeValue.replaceAll(':', '.').replaceAll('_', '-')
+    expectedKeys.add(`accessTokens.scopeGroups.${group}`)
+    expectedKeys.add(`accessTokens.scopeLabels.${scopeKey}`)
+    expectedKeys.add(`accessTokens.scopeDescriptions.${scopeKey}`)
+  }
+
+  if (entryCount === 0) {
+    addIssue('empty-scope-catalog', 'No scope definitions were parsed from internal/authz/scope.go.')
+    return
+  }
+
+  for (const key of [...expectedKeys].sort()) {
+    const missingLanguages = supportedLanguages.filter(language => !(catalogs.get(language)?.has(key)))
+    if (missingLanguages.length === 0)
+      continue
+    addIssue(
+      'missing-scope-key',
+      `Scope translation key "${key}" required by internal/authz/scope.go is missing from: ${missingLanguages.join(', ')}.`,
+      `missing-scope-key:${key}`,
+    )
+  }
+
+  const baseCatalog = catalogs.get(baseLanguage) ?? new Map()
+  const managedPrefixes = [
+    'accessTokens.scopeGroups.',
+    'accessTokens.scopeLabels.',
+    'accessTokens.scopeDescriptions.',
+  ]
+  for (const key of [...baseCatalog.keys()].sort()) {
+    if (!managedPrefixes.some(prefix => key.startsWith(prefix)))
+      continue
+    if (!expectedKeys.has(key)) {
+      addIssue(
+        'unused-scope-key',
+        `Scope translation key "${key}" does not match any entry in internal/authz/scope.go.`,
+        `unused-scope-key:${key}`,
+      )
+    }
+  }
+}
+
 function checkReferencedKeys(scans, catalogs) {
   const allReferences = [...scans.values()].flatMap(scan => scan.references)
   for (const reference of allReferences) {
@@ -569,6 +640,7 @@ for (const signature of Object.keys(auditedDynamicTranslationCalls)) {
     addIssue('stale-dynamic-key-allowlist', `Remove or update unused dynamic translation audit entry: ${signature}`)
 }
 checkReferencedKeys(scans, catalogs)
+await checkAccessTokenScopeCatalog(catalogs)
 await checkUnusedKeys(scans, catalogs)
 const featureBundles = new Set(baseFiles.filter(bundleName => !coreTranslationBundles.has(bundleName)))
 checkRouteBundles(scans, featureBundles)

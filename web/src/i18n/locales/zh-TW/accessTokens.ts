@@ -24,11 +24,15 @@ const accessTokens = {
     git: '程式碼倉庫',
     registry: '映象站',
     image: '映象',
+    volume: '資料卷',
+    scheduled_job: '排程任務',
     billing: '賬單',
     event: '事件',
     notification: '通知',
+    dashboard: '看板',
     user: '使用者',
     ...{ 'agent-observability': 'Agent 可觀測' },
+    retention: '資料保留',
     system: '系統管理',
   },
   scopeLabels: {
@@ -62,6 +66,7 @@ const accessTokens = {
     gateway: {
       read: '讀取訪問入口',
       manage: '管理訪問入口',
+      delete: '刪除訪問入口',
     },
     secret: {
       'read-summary': '讀取配置摘要',
@@ -85,6 +90,18 @@ const accessTokens = {
       read: '讀取映象',
       write: '維護映象',
     },
+    volume: {
+      read: '讀取資料卷',
+      write: '管理資料卷',
+      import: '匯入資料卷',
+      export: '匯出資料卷',
+      delete: '刪除資料卷',
+    },
+    ...{ 'scheduled-job': {
+      read: '讀取排程任務',
+      write: '管理排程任務',
+      trigger: '觸發排程任務',
+    } },
     billing: {
       read: '讀取賬單',
       write: '調整賬單',
@@ -94,7 +111,14 @@ const accessTokens = {
     },
     notification: {
       read: '讀取通知配置與投遞記錄',
-      write: '管理通知渠道、規則與重投遞',
+      manage: '管理通知渠道、規則與重投遞',
+    },
+    dashboard: {
+      read: '讀取看板',
+    },
+    retention: {
+      read: '讀取資料保留策略',
+      manage: '管理資料保留與清理',
     },
     user: {
       read: '讀取使用者資訊',
@@ -145,7 +169,8 @@ const accessTokens = {
     },
     gateway: {
       read: '讀取訪問入口、域名和 HTTPRoute 狀態。',
-      manage: '建立、修改或刪除訪問入口。',
+      manage: '建立或修改訪問入口。',
+      delete: '刪除訪問入口。',
     },
     secret: {
       'read-summary': '讀取配置項和金鑰是否已設定的摘要，不返回金鑰值。',
@@ -169,6 +194,18 @@ const accessTokens = {
       read: '讀取平臺記錄的映象版本。',
       write: '建立或維護映象版本記錄。',
     },
+    volume: {
+      read: '讀取專案空間資料卷、掛載關係和傳輸狀態。',
+      write: '建立、修改資料卷配置並重試資料卷操作。',
+      import: '向專案空間資料卷匯入歸檔資料。',
+      export: '從專案空間資料卷匯出歸檔資料。',
+      delete: '刪除專案空間資料卷或解除卷引用。',
+    },
+    ...{ 'scheduled-job': {
+      read: '讀取專案空間排程任務、執行記錄和日誌。',
+      write: '建立、修改、啟停或刪除排程任務。',
+      trigger: '手動觸發排程任務立即執行。',
+    } },
     billing: {
       read: '讀取餘額、賬單流水和用量記錄。',
       write: '建立充值、補償或外部賬單寫入。',
@@ -178,7 +215,14 @@ const accessTokens = {
     },
     notification: {
       read: '讀取當前使用者可訪問的通知渠道、規則與投遞記錄（不含敏感憑據）。',
-      write: '建立、更新、繫結或測試空間級通知渠道與規則，以及重試失敗投遞。',
+      manage: '建立、更新、繫結或測試空間級通知渠道與規則，以及重試失敗投遞。',
+    },
+    dashboard: {
+      read: '讀取平臺與專案空間概覽統計資料。',
+    },
+    retention: {
+      read: '讀取資料保留目錄和自動清理策略。',
+      manage: '修改自動保留策略並執行手動資料清理。',
     },
     user: {
       read: '讀取當前使用者基礎資訊。',

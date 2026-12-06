@@ -29,11 +29,15 @@ const accessTokens = {
     git: 'Code repositories',
     registry: 'Registries',
     image: 'Images',
+    volume: 'Volumes',
+    scheduled_job: 'Scheduled jobs',
     billing: 'Billing',
     event: 'Events',
     notification: 'Notifications',
+    dashboard: 'Dashboard',
     user: 'Users',
     ...{ 'agent-observability': 'Agent observability' },
+    retention: 'Data retention',
     system: 'System',
   },
   scopeLabels: {
@@ -67,6 +71,7 @@ const accessTokens = {
     gateway: {
       read: 'Read access routes',
       manage: 'Manage access routes',
+      delete: 'Delete access routes',
     },
     secret: {
       'read-summary': 'Read config summaries',
@@ -90,6 +95,18 @@ const accessTokens = {
       read: 'Read images',
       write: 'Maintain images',
     },
+    volume: {
+      read: 'Read volumes',
+      write: 'Manage volumes',
+      import: 'Import volumes',
+      export: 'Export volumes',
+      delete: 'Delete volumes',
+    },
+    ...{ 'scheduled-job': {
+      read: 'Read scheduled jobs',
+      write: 'Manage scheduled jobs',
+      trigger: 'Trigger scheduled jobs',
+    } },
     billing: {
       read: 'Read billing',
       write: 'Adjust billing',
@@ -99,7 +116,14 @@ const accessTokens = {
     },
     notification: {
       read: 'Read notification configs and deliveries',
-      write: 'Manage notification channels, rules, and retries',
+      manage: 'Manage notification channels, rules, and retries',
+    },
+    dashboard: {
+      read: 'Read dashboard',
+    },
+    retention: {
+      read: 'Read data retention policies',
+      manage: 'Manage data retention and cleanup',
     },
     user: {
       read: 'Read users',
@@ -150,7 +174,8 @@ const accessTokens = {
     },
     gateway: {
       read: 'Read access routes, domains, and HTTPRoute status.',
-      manage: 'Create, update, or delete access routes.',
+      manage: 'Create or update access routes.',
+      delete: 'Delete access routes.',
     },
     secret: {
       'read-summary': 'Read config and secret summary state without returning secret values.',
@@ -174,6 +199,18 @@ const accessTokens = {
       read: 'Read image versions recorded by the platform.',
       write: 'Create or maintain image version records.',
     },
+    volume: {
+      read: 'Read project volumes, mount bindings, and transfer status.',
+      write: 'Create or update volume settings and retry volume operations.',
+      import: 'Import archive data into project volumes.',
+      export: 'Export archive data from project volumes.',
+      delete: 'Delete project volumes or detach volume references.',
+    },
+    ...{ 'scheduled-job': {
+      read: 'Read project scheduled jobs, run history, and logs.',
+      write: 'Create, update, pause, resume, or delete scheduled jobs.',
+      trigger: 'Trigger a scheduled job to run immediately.',
+    } },
     billing: {
       read: 'Read balances, ledger entries, and usage records.',
       write: 'Create top-ups, compensation, or external billing events.',
@@ -183,7 +220,14 @@ const accessTokens = {
     },
     notification: {
       read: 'Read notification channels, rules, and delivery records without exposing secrets.',
-      write: 'Create, update, bind, or test scoped notification channels and rules, and retry deliveries.',
+      manage: 'Create, update, bind, or test scoped notification channels and rules, and retry deliveries.',
+    },
+    dashboard: {
+      read: 'Read platform and project space overview metrics.',
+    },
+    retention: {
+      read: 'Read data retention catalogs and automatic cleanup policies.',
+      manage: 'Update automatic retention policies and run manual data cleanup.',
     },
     user: {
       read: 'Read current user metadata.',
