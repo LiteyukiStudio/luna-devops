@@ -28,19 +28,19 @@ type GatewayRouteExternalOIDCConfig struct {
 	ClientID          string   `json:"clientId,omitempty"`
 	ClientSecretRef   string   `json:"-"`
 	ClientSecret      string   `json:"clientSecret,omitempty"`
+	Scopes            []string `json:"scopes,omitempty"`
 	ClearClientSecret bool     `json:"clearClientSecret,omitempty"`
 	ClientSecretSet   bool     `json:"clientSecretSet,omitempty"`
-	Scopes            []string `json:"scopes,omitempty"`
 }
 
 type GatewayRouteAuthConfig struct {
+	ExternalOIDC      *GatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
 	SSOScope          string                          `json:"ssoScope,omitempty"`
 	BypassPaths       []string                        `json:"bypassPaths,omitempty"`
 	PassUserHeaders   bool                            `json:"passUserHeaders,omitempty"`
 	AllowPlatformPAT  bool                            `json:"allowPlatformPAT,omitempty"`
 	AllowBearerBypass bool                            `json:"allowBearerBypass,omitempty"`
 	AllowAnonymous    bool                            `json:"allowAnonymous,omitempty"`
-	ExternalOIDC      *GatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
 }
 
 type persistedGatewayRouteExternalOIDCConfig struct {
@@ -51,13 +51,13 @@ type persistedGatewayRouteExternalOIDCConfig struct {
 }
 
 type persistedGatewayRouteAuthConfig struct {
+	ExternalOIDC      *persistedGatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
 	SSOScope          string                                   `json:"ssoScope,omitempty"`
 	BypassPaths       []string                                 `json:"bypassPaths,omitempty"`
 	PassUserHeaders   bool                                     `json:"passUserHeaders,omitempty"`
 	AllowPlatformPAT  bool                                     `json:"allowPlatformPAT,omitempty"`
 	AllowBearerBypass bool                                     `json:"allowBearerBypass,omitempty"`
 	AllowAnonymous    bool                                     `json:"allowAnonymous,omitempty"`
-	ExternalOIDC      *persistedGatewayRouteExternalOIDCConfig `json:"externalOidc,omitempty"`
 }
 
 func DecodeGatewayRouteAuthConfig(raw string) GatewayRouteAuthConfig {
