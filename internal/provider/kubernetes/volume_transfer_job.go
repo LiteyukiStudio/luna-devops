@@ -204,6 +204,11 @@ func (c *Client) PrepareVolumeTransfer(ctx context.Context, spec VolumeTransferS
 	if !apierrors.IsNotFound(getErr) {
 		return VolumeTransferReference{}, getErr
 	}
+	// Release any idle read-only browse Pod mounting the same PVC before creating the
+	// transfer Pod so ReadWriteOnce / ReadWriteOncePod direct transfers do not collide.
+	if err := c.cleanupVolumeBrowsePodIfClaimMatches(ctx, spec.Namespace, spec.ProjectVolumeID, spec.ClaimName); err != nil && !errors.Is(err, ErrVolumeBrowseConflict) {
+		return VolumeTransferReference{}, err
+	}
 	policyCreated, err := c.ensureVolumeTransferPolicy(ctx, policy)
 	if err != nil {
 		return VolumeTransferReference{}, err

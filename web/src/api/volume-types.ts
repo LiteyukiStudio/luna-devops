@@ -29,6 +29,9 @@ export type VolumeExportCreateInput = VolumeSchemas['VolumeExportCreateInput']
 export type VolumeTransferDownloadAuthorization = VolumeSchemas['VolumeTransferDownloadAuthorization']
 export type PaginatedProjectVolumes = VolumeSchemas['PaginatedProjectVolumes']
 export type PaginatedProjectVolumeStorageClasses = VolumeSchemas['PaginatedProjectVolumeStorageClasses']
+export type VolumeBrowseEntry = VolumeSchemas['VolumeBrowseEntry']
+export type VolumeBrowseResult = VolumeSchemas['VolumeBrowseResult']
+export type VolumeFilePreviewResult = VolumeSchemas['VolumeFilePreviewResult']
 
 // Console lists always choose a page explicitly, while the HTTP query may omit
 // pagination and use server defaults.

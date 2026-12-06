@@ -3570,6 +3570,178 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "503": { description: Direct transfer is not configured, snapshot support is unavailable, or the runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
 
+  /api/v1/projects/{projectId}/volumes/{volumeId}/files:
+    get:
+      operationId: listProjectVolumeFiles
+      tags: [Volumes]
+      summary: List directory entries inside a Filesystem project volume (read-only)
+      x-luna-cli:
+        command: volume.files
+        classification: business-command
+        risk: low
+        requiredScopes: ["volume:export"]
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/VolumeId"
+        - name: path
+          in: query
+          description: Volume-relative POSIX directory path (defaults to `/`).
+          schema: { type: string, default: "/" }
+        - name: limit
+          in: query
+          description: Maximum entries returned (1-2000, default 500).
+          schema: { type: integer, minimum: 1, maximum: 2000, default: 500 }
+      responses:
+        "200":
+          description: Directory listing from the read-only volume browse session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VolumeBrowseResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: Symlink or unsupported file type, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Volume browse helper or runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /api/v1/projects/{projectId}/volumes/{volumeId}/files/content:
+    get:
+      operationId: previewProjectVolumeFile
+      tags: [Volumes]
+      summary: Preview a small text file inside a Filesystem project volume (read-only)
+      x-luna-cli:
+        command: volume.file-preview
+        classification: business-command
+        risk: low
+        requiredScopes: ["volume:export"]
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/VolumeId"
+        - name: path
+          in: query
+          required: true
+          description: Volume-relative POSIX file path.
+          schema: { type: string, minLength: 1 }
+        - name: maxBytes
+          in: query
+          description: Maximum bytes to read for preview (1-262144, default 262144).
+          schema: { type: integer, format: int64, minimum: 1, maximum: 262144, default: 262144 }
+      responses:
+        "200":
+          description: Bounded UTF-8 preview or binary file metadata.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VolumeFilePreviewResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: Symlink or unsupported file type, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Volume browse helper or runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /api/v1/projects/{projectId}/volumes/{volumeId}/files/download-authorizations:
+    post:
+      operationId: authorizeProjectVolumeFileDownload
+      tags: [Volumes]
+      summary: Issue a one-time browser download ticket after preflighting a regular file inside a Filesystem project volume
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        requiredScopes: ["volume:export"]
+        classification: protocol-adapter
+        hidden: true
+        agentAllowed: false
+        risk: low
+        exclusionReason: The one-time browser download ticket is bound to an interactive cookie session and consumed by the Web file browser download adapter.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/VolumeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties:
+                path: { type: string, minLength: 1 }
+      responses:
+        "201":
+          description: One-time download ticket issued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VolumeTransferDownloadAuthorization" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: File exceeds maximum download size, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "422": { description: Symlink or unsupported file type, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Volume browse helper or runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /api/v1/projects/{projectId}/volumes/{volumeId}/files/download:
+    get:
+      operationId: downloadProjectVolumeFile
+      tags: [Volumes]
+      summary: Stream-download a single regular file from a Filesystem project volume (read-only)
+      x-luna-cli:
+        requiredScopes: ["volume:export"]
+        classification: protocol-adapter
+        hidden: true
+        agentAllowed: false
+        transport: download
+        streaming: true
+        risk: medium
+        exclusionReason: The raw binary file stream is handled by a dedicated Web or CLI download adapter.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/VolumeId"
+        - name: path
+          in: query
+          required: true
+          description: Volume-relative POSIX file path.
+          schema: { type: string, minLength: 1 }
+        - name: ticket
+          in: query
+          required: false
+          description: Single-use ticket issued by authorizeProjectVolumeFileDownload (required for cookie-authenticated browser requests).
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Raw file attachment stream.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: File exceeds maximum download size, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "422": { description: Symlink or unsupported file type, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Volume browse helper or runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /api/v1/projects/{projectId}/volumes/{volumeId}/browse-session:
+    delete:
+      operationId: closeProjectVolumeBrowseSession
+      tags: [Volumes]
+      summary: Immediately release the read-only helper Pod for a project volume
+      x-luna-cli:
+        command: volume.browse-close
+        classification: business-command
+        risk: low
+        requiredScopes: ["volume:export"]
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/VolumeId"
+      responses:
+        "204": { description: Browse session closed or not active. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { description: Runtime cluster is unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
   /api/v1/projects/{projectId}/volume-transfers:
     get:
       operationId: listVolumeTransfers
@@ -15617,6 +15789,42 @@ components:
         sortOrder: { type: string, enum: [asc, desc] }
         total: { type: integer, format: int64, minimum: 0 }
         totalPages: { type: integer, minimum: 0 }
+    VolumeBrowseEntry:
+      type: object
+      additionalProperties: false
+      required: [name, path, type, sizeBytes, modTime, mode, readable]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        type: { type: string, enum: [dir, file, symlink, other] }
+        sizeBytes: { type: integer, format: int64, minimum: 0 }
+        modTime: { type: string, format: date-time }
+        mode: { type: string }
+        symlinkTarget: { type: string }
+        readable: { type: boolean }
+    VolumeBrowseResult:
+      type: object
+      additionalProperties: false
+      required: [path, entries, totalReturned, truncated]
+      properties:
+        path: { type: string }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/VolumeBrowseEntry" }
+        totalReturned: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+    VolumeFilePreviewResult:
+      type: object
+      additionalProperties: false
+      required: [path, name, sizeBytes, truncated, isBinary, contentType, content]
+      properties:
+        path: { type: string }
+        name: { type: string }
+        sizeBytes: { type: integer, format: int64, minimum: 0 }
+        truncated: { type: boolean }
+        isBinary: { type: boolean }
+        contentType: { type: string }
+        content: { type: string }
     VolumeTransferDirection:
       type: string
       enum: [import, export]

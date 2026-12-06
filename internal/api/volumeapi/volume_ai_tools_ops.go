@@ -1061,6 +1061,9 @@ func (h *Handler) execDeleteVolumeAI(tc *aitool.ToolContext, in aiDeleteVolumeIn
 	auditAction := "project_volume.delete"
 	if detached {
 		auditAction = "project_volume.detach"
+		if h.volumeBrowse != nil {
+			_ = h.volumeBrowse.CloseSession(tc.Context(), item)
+		}
 	}
 	h.host.AuditWithContext(user.ID, auditAction, item.ID, true, "", tc.Context())
 

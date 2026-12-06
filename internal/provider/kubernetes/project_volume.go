@@ -319,6 +319,9 @@ func (c *Client) DeleteProjectVolumeClaim(ctx context.Context, namespace, claimN
 	if err := ensureProjectVolumeOwnership(claim.Labels, projectID, volumeID); err != nil {
 		return err
 	}
+	if err := c.cleanupVolumeBrowsePodIfClaimMatches(ctx, namespace, volumeID, claimName); err != nil && !errors.Is(err, ErrVolumeBrowseConflict) {
+		return err
+	}
 	activeReferences, err := c.countActivePodsReferencingClaim(ctx, namespace, claimName)
 	if err != nil {
 		return err
@@ -343,6 +346,9 @@ func (c *Client) InspectExistingProjectVolumeClaim(ctx context.Context, spec Exi
 func (c *Client) AdoptExistingProjectVolumeClaim(ctx context.Context, spec ExistingProjectVolumeClaimSpec) (observation ProjectVolumeClaimObservation, err error) {
 	ctx, end := startKubernetesVolumeOperation(ctx, "volume_claim.adopt", "PersistentVolumeClaim")
 	defer func() { end(err) }()
+	if err := c.cleanupVolumeBrowsePodIfClaimMatches(ctx, spec.Namespace, spec.VolumeID, spec.ClaimName); err != nil && !errors.Is(err, ErrVolumeBrowseConflict) {
+		return ProjectVolumeClaimObservation{}, err
+	}
 	claim, activeReferences, err := c.inspectExistingProjectVolumeClaim(ctx, spec)
 	if err != nil {
 		return ProjectVolumeClaimObservation{}, err

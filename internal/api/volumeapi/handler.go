@@ -10,6 +10,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/volume"
+	"github.com/LiteyukiStudio/devops/internal/volumetransferapi"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -40,6 +41,8 @@ type Dependencies struct {
 	Volumes          *volume.Service
 	Clusters         ProjectVolumeClusterService
 	Content          VolumeTransferContentService
+	Browse           VolumeBrowseService
+	BrowseTickets    volumetransferapi.TicketStore
 	TransferMaxBytes int64
 	TransferEnabled  bool
 }
@@ -49,6 +52,8 @@ type Handler struct {
 	volumes                *volume.Service
 	volumeClusters         ProjectVolumeClusterService
 	volumeContent          VolumeTransferContentService
+	volumeBrowse           VolumeBrowseService
+	volumeBrowseTickets    volumetransferapi.TicketStore
 	volumeTransferMaxBytes int64
 	volumeTransferEnabled  bool
 }
@@ -63,6 +68,8 @@ func New(host Host, dependencies Dependencies) *Handler {
 		volumes:                dependencies.Volumes,
 		volumeClusters:         dependencies.Clusters,
 		volumeContent:          dependencies.Content,
+		volumeBrowse:           dependencies.Browse,
+		volumeBrowseTickets:    dependencies.BrowseTickets,
 		volumeTransferMaxBytes: dependencies.TransferMaxBytes,
 		volumeTransferEnabled:  dependencies.TransferEnabled,
 	}

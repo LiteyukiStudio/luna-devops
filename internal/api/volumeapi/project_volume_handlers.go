@@ -320,6 +320,9 @@ func (h *Handlers) DeleteProjectVolume(ctx *gin.Context) {
 	action := "project_volume.delete"
 	if detached {
 		action = "project_volume.detach"
+		if h.volumeBrowse != nil {
+			_ = h.volumeBrowse.CloseSession(ctx.Request.Context(), item)
+		}
 	}
 	h.host.AuditWithContext(user.ID, action, item.ID, true, "", ctx.Request.Context())
 	ctx.JSON(http.StatusAccepted, projectVolumeResponseFor(item))

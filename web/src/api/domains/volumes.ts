@@ -8,7 +8,9 @@ import type {
   ProjectVolumeListParams,
   ProjectVolumeStorageClass,
   ProjectVolumeUpdateInput,
+  VolumeBrowseResult,
   VolumeExportCreateInput,
+  VolumeFilePreviewResult,
   VolumeImportCreateInput,
   VolumeImportCreateResponse,
   VolumeTransfer,
@@ -196,6 +198,32 @@ export const volumesApi = {
     volumeTransferResourceURLWithTicket(projectId, transferId, 'content', ticket),
   volumeTransferManifestURL: (projectId: string, transferId: string, ticket: string) =>
     volumeTransferResourceURLWithTicket(projectId, transferId, 'manifest', ticket),
+  listProjectVolumeFiles: (projectId: string, volumeId: string, params: { path?: string, limit?: number } = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams()
+    if (params.path)
+      query.set('path', params.path)
+    if (params.limit)
+      query.set('limit', String(params.limit))
+    const suffix = query.size > 0 ? `?${query.toString()}` : ''
+    return request<VolumeBrowseResult>(`${volumePath(projectId, volumeId)}/files${suffix}`, { signal })
+  },
+  previewProjectVolumeFile: (projectId: string, volumeId: string, params: { path: string, maxBytes?: number }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ path: params.path })
+    if (params.maxBytes)
+      query.set('maxBytes', String(params.maxBytes))
+    return request<VolumeFilePreviewResult>(`${volumePath(projectId, volumeId)}/files/content?${query.toString()}`, { signal })
+  },
+  authorizeProjectVolumeFileDownload: (projectId: string, volumeId: string, path: string) =>
+    request<VolumeTransferDownloadAuthorization>(`${volumePath(projectId, volumeId)}/files/download-authorizations`, {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  projectVolumeFileDownloadURL: (projectId: string, volumeId: string, path: string, ticket: string) => {
+    const query = new URLSearchParams({ path, ticket })
+    return `${API_BASE_URL}${volumePath(projectId, volumeId)}/files/download?${query.toString()}`
+  },
+  closeProjectVolumeBrowseSession: (projectId: string, volumeId: string) =>
+    request<void>(`${volumePath(projectId, volumeId)}/browse-session`, { method: 'DELETE' }),
 }
 
 export type ProjectVolumeStorageClassPage = PaginatedProjectVolumeStorageClasses

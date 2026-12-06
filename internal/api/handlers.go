@@ -15,6 +15,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/LiteyukiStudio/devops/internal/telemetry"
 	"github.com/LiteyukiStudio/devops/internal/volume"
+	"github.com/LiteyukiStudio/devops/internal/volumetransferapi"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
 	"gorm.io/gorm"
@@ -32,6 +33,8 @@ type Handlers struct {
 	inbox                           inboxService
 	volumeClusters                  projectVolumeClusterService
 	volumeContent                   volumeTransferContentService
+	volumeBrowse                    volumeBrowseService
+	volumeBrowseTickets             volumetransferapi.TicketStore
 	db                              *gorm.DB
 	configs                         *configCache
 	rateLimiter                     *rateLimiter
@@ -117,6 +120,10 @@ func NewHandlersWithConfig(db *gorm.DB, cfg Config) *Handlers {
 			"provider.request.failed", err)
 	} else {
 		handlers.volumeContent = volumeContent
+	}
+	handlers.volumeBrowse = newVolumeBrowseAdapter(handlers, cfg)
+	if handlers.rateLimiter != nil && handlers.rateLimiter.redis != nil {
+		handlers.volumeBrowseTickets = volumetransferapi.NewRedisTicketStore(handlers.rateLimiter.redis)
 	}
 	aiConfig := cfg.AIAgent
 	handlers.aiDeploymentEnabled = aiConfig.Available

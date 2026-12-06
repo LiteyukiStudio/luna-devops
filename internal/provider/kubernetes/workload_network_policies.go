@@ -166,7 +166,10 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 	for _, cidr := range nodes {
 		ingressFrom = append(ingressFrom, networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: cidr}})
 	}
-	ingress := workloadNetworkPolicy(input.Namespace, workloadIngressPolicyName, metav1.LabelSelector{}, networkingv1.NetworkPolicySpec{
+	ingressSelector := metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+		Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{volumeBrowseScope},
+	}}}
+	ingress := workloadNetworkPolicy(input.Namespace, workloadIngressPolicyName, ingressSelector, networkingv1.NetworkPolicySpec{
 		PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
 		Ingress:     ingressRulesFrom(ingressFrom),
 	})
@@ -199,10 +202,10 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 		}
 		egressRules = append(egressRules, allowRules...)
 	}
-	// 构建与卷迁移 Pod 有各自更严格的出站策略（下方的 luna-build-egress、卷迁移的拒绝全部出站策略）；
+	// 构建、卷迁移与卷浏览 Pod 有各自更严格的出站策略（下方的 luna-build-egress、拒绝全部出站策略）；
 	// NetworkPolicy 放行规则取并集，不能再被工作负载策略选中。
 	workloadPods := metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-		Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope},
+		Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope, volumeBrowseScope},
 	}}}
 	egress := workloadNetworkPolicy(input.Namespace, workloadEgressPolicyName, workloadPods, networkingv1.NetworkPolicySpec{
 		PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
@@ -220,7 +223,7 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 			metav1.LabelSelector{
 				MatchLabels: map[string]string{DeploymentTargetIDLabel: targetID},
 				MatchExpressions: []metav1.LabelSelectorRequirement{
-					{Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope}},
+					{Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope, volumeBrowseScope}},
 					{Key: HookRunIDLabel, Operator: metav1.LabelSelectorOpDoesNotExist},
 				},
 			},
@@ -235,9 +238,13 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 	}
 	policies = append(policies, exceptionPolicies...)
 
-	gatewayPods := metav1.LabelSelector{}
+	gatewayPods := metav1.LabelSelector{
+		MatchExpressions: []metav1.LabelSelectorRequirement{
+			{Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{volumeBrowseScope}},
+		},
+	}
 	if internal := sortedUnique(input.InternalTargetIDs); len(internal) > 0 {
-		gatewayPods.MatchExpressions = []metav1.LabelSelectorRequirement{{Key: DeploymentTargetIDLabel, Operator: metav1.LabelSelectorOpNotIn, Values: internal}}
+		gatewayPods.MatchExpressions = append(gatewayPods.MatchExpressions, metav1.LabelSelectorRequirement{Key: DeploymentTargetIDLabel, Operator: metav1.LabelSelectorOpNotIn, Values: internal})
 	}
 	policies = append(policies, workloadNetworkPolicy(input.Namespace, gatewayIngressPolicyName, gatewayPods, networkingv1.NetworkPolicySpec{
 		PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
@@ -248,6 +255,14 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 		return nil, err
 	}
 	policies = append(policies, shared...)
+	// 卷浏览 Pod 始终处于全拒绝隔离态（无论每卷临时 NetworkPolicy 是否正在回收或重建）。
+	policies = append(policies, workloadNetworkPolicy(input.Namespace, "luna-volume-browse-deny-all",
+		metav1.LabelSelector{MatchLabels: map[string]string{ScopeLabel: volumeBrowseScope}},
+		networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+			Ingress:     []networkingv1.NetworkPolicyIngressRule{},
+			Egress:      []networkingv1.NetworkPolicyEgressRule{},
+		}))
 	if ingressMode == NetworkIngressDependencies {
 		for _, targetID := range sortedUnique(input.DeploymentTargetIDs) {
 			sources := sortedUnique(append([]string{targetID}, input.Dependencies[targetID]...))
@@ -271,7 +286,7 @@ func RenderWorkloadNetworkPolicies(input WorkloadNetworkPolicyInput) ([]networki
 // 可出站访问提供方的这些 Pod。使用方 Hook 用于部署前迁移等场景，与应用同属发布内容，因此放行。
 // Namespace 只按 Kubernetes 自动写入、租户无法修改的 kubernetes.io/metadata.name 标签选择。
 func renderSharedServices(namespace string, ingress map[string][]string, egress []SharedService) ([]networkingv1.NetworkPolicy, error) {
-	notBuild := metav1.LabelSelectorRequirement{Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope}}
+	notBuild := metav1.LabelSelectorRequirement{Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope, volumeBrowseScope}}
 	// sharedTargetPods 只选中提供方部署配置的工作负载 Pod。
 	sharedTargetPods := func(targetID string) *metav1.LabelSelector {
 		return &metav1.LabelSelector{
@@ -361,7 +376,7 @@ func renderEgressExceptions(namespace string, exceptions []EgressException) ([]n
 		spec := networkingv1.NetworkPolicySpec{PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress}, Egress: []networkingv1.NetworkPolicyEgressRule{rule}}
 		targets := sortedUnique(exception.TargetIDs)
 		workloadSelector := metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-			Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope},
+			Key: ScopeLabel, Operator: metav1.LabelSelectorOpNotIn, Values: []string{buildPodScope, volumeTransferScope, volumeBrowseScope},
 		}}}
 		buildSelector := metav1.LabelSelector{MatchLabels: map[string]string{ScopeLabel: buildPodScope}}
 		if len(targets) > 0 {

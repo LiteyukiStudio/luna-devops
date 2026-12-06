@@ -31,12 +31,23 @@ func TestRenderWorkloadNetworkPoliciesIsolatesProjectAndBlocksPrivateEgress(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(policies) != 5 {
+	if len(policies) != 6 {
 		t.Fatalf("policy count = %d", len(policies))
 	}
+	browseDeny := policies[5]
+	if browseDeny.Name != "luna-volume-browse-deny-all" ||
+		browseDeny.Spec.PodSelector.MatchLabels[ScopeLabel] != volumeBrowseScope ||
+		len(browseDeny.Spec.Ingress) != 0 || len(browseDeny.Spec.Egress) != 0 {
+		t.Fatalf("browse deny-all policy = %#v", browseDeny.Spec)
+	}
 	ingress := policies[0]
-	if ingress.Name != workloadIngressPolicyName || len(ingress.Spec.PodSelector.MatchLabels)+len(ingress.Spec.PodSelector.MatchExpressions) != 0 {
-		t.Fatalf("ingress policy must select every pod: %#v", ingress.Spec.PodSelector)
+	if ingress.Name != workloadIngressPolicyName ||
+		len(ingress.Spec.PodSelector.MatchLabels) != 0 ||
+		len(ingress.Spec.PodSelector.MatchExpressions) != 1 ||
+		ingress.Spec.PodSelector.MatchExpressions[0].Key != ScopeLabel ||
+		ingress.Spec.PodSelector.MatchExpressions[0].Operator != metav1.LabelSelectorOpNotIn ||
+		!slices.Equal(ingress.Spec.PodSelector.MatchExpressions[0].Values, []string{volumeBrowseScope}) {
+		t.Fatalf("ingress policy must select non-browse pods: %#v", ingress.Spec.PodSelector)
 	}
 	from := ingress.Spec.Ingress[0].From
 	if from[0].PodSelector == nil || from[0].NamespaceSelector != nil {
@@ -52,8 +63,8 @@ func TestRenderWorkloadNetworkPoliciesIsolatesProjectAndBlocksPrivateEgress(t *t
 
 	egress := policies[1]
 	expr := egress.Spec.PodSelector.MatchExpressions
-	if len(expr) != 1 || expr[0].Operator != metav1.LabelSelectorOpNotIn || !slices.Equal(expr[0].Values, []string{"build", volumeTransferScope}) {
-		t.Fatalf("egress policy must exclude build and volume transfer pods: %#v", expr)
+	if len(expr) != 1 || expr[0].Operator != metav1.LabelSelectorOpNotIn || !slices.Equal(expr[0].Values, []string{"build", volumeTransferScope, volumeBrowseScope}) {
+		t.Fatalf("egress policy must exclude build, volume transfer, and volume browse pods: %#v", expr)
 	}
 	dns := egress.Spec.Egress[0]
 	if len(dns.To) != 1 || dns.To[0].PodSelector.MatchLabels["k8s-app"] != "kube-dns" || dns.To[0].NamespaceSelector.MatchLabels[namespaceNameLabel] != "kube-system" {
@@ -349,8 +360,10 @@ func TestRenderDependenciesIngressAndInternalTargets(t *testing.T) {
 	}
 	gateway := byName[gatewayIngressPolicyName]
 	expr := gateway.Spec.PodSelector.MatchExpressions
-	if len(expr) != 1 || expr[0].Operator != metav1.LabelSelectorOpNotIn || !slices.Equal(expr[0].Values, []string{"dt_db"}) {
-		t.Fatalf("internal targets must not accept gateway traffic: %#v", gateway.Spec.PodSelector)
+	if len(expr) != 2 ||
+		expr[0].Key != ScopeLabel || expr[0].Operator != metav1.LabelSelectorOpNotIn || !slices.Equal(expr[0].Values, []string{volumeBrowseScope}) ||
+		expr[1].Key != DeploymentTargetIDLabel || expr[1].Operator != metav1.LabelSelectorOpNotIn || !slices.Equal(expr[1].Values, []string{"dt_db"}) {
+		t.Fatalf("internal targets and volume browse pods must not accept gateway traffic: %#v", gateway.Spec.PodSelector)
 	}
 }
 

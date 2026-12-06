@@ -44,6 +44,8 @@ type projectVolumeDetailResponse = volumeapi.ProjectVolumeDetailResponse
 type projectVolumeDeletionPreviewResponse = volumeapi.ProjectVolumeDeletionPreviewResponse
 type volumeTransferContentService = volumeapi.VolumeTransferContentService
 type volumeTransferContentAdapter = volumeapi.VolumeTransferContentAdapter
+type volumeBrowseService = volumeapi.VolumeBrowseService
+type volumeBrowseAdapter = volumeapi.VolumeBrowseAdapter
 type volumeImportCreateInput = volumeapi.VolumeImportCreateInput
 type volumeExportCreateInput = volumeapi.VolumeExportCreateInput
 type volumeTransferResponse = volumeapi.VolumeTransferResponse
@@ -77,6 +79,17 @@ func newVolumeTransferContentAdapter(handlers *Handlers, cfg Config) (*volumeTra
 		volumeHost{domainHost: domainHost{handlers: handlers}}, handlers.volumes, clusterAdapter,
 		handlers.rateLimiter.redis, cfg.VolumeTransferMaxBytes,
 	)
+}
+
+func newVolumeBrowseAdapter(handlers *Handlers, cfg Config) *volumeBrowseAdapter {
+	if handlers == nil || !cfg.VolumeTransferEnabled() {
+		return nil
+	}
+	clusterAdapter, ok := handlers.volumeClusters.(*projectVolumeClusterAdapter)
+	if !ok || clusterAdapter == nil {
+		return nil
+	}
+	return volumeapi.NewVolumeBrowseAdapter(clusterAdapter, cfg.VolumeTransferJobImage, cfg.VolumeTransferMaxBytes)
 }
 
 func (h *Handlers) observeProjectVolumeResponses(ctx context.Context, items []model.ProjectVolume) map[string]projectVolumeObservationResponse {

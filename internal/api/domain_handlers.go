@@ -57,6 +57,8 @@ func newDomainHandlers(handlers *Handlers) *domainHandlers {
 			Volumes:          handlers.volumes,
 			Clusters:         handlers.volumeClusters,
 			Content:          handlers.volumeContent,
+			Browse:           handlers.volumeBrowse,
+			BrowseTickets:    handlers.volumeBrowseTickets,
 			TransferMaxBytes: handlers.volumeTransferMaxBytes,
 			TransferEnabled:  handlers.volumeTransferEnabled,
 		}),
