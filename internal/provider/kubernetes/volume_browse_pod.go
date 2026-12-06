@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,9 +23,11 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
@@ -179,8 +180,8 @@ func (c *Client) EnsureVolumeBrowsePod(ctx context.Context, spec VolumeBrowseSpe
 			}
 			return reference, nil
 		}
-		// Existing Pod is terminated, deleting, outdated image, or pinned to a stale node: recycle cleanly.
-		if err := c.CleanupVolumeBrowsePod(ctx, reference.Namespace, spec.ProjectVolumeID); err != nil {
+		// Existing Pod is terminated, deleting, outdated image, or pinned to a stale node: recycle by UID.
+		if err := c.recycleVolumeBrowsePod(ctx, reference, spec.ProjectVolumeID, existing.UID); err != nil {
 			return VolumeBrowseReference{}, err
 		}
 	} else if !apierrors.IsNotFound(getErr) {
@@ -413,6 +414,50 @@ func (c *Client) CleanupVolumeBrowsePod(ctx context.Context, namespace, projectV
 				return cleanupCtx.Err()
 			case <-ticker.C:
 			}
+		}
+	}
+	return c.deleteVolumeBrowsePolicyIfOrphaned(cleanupCtx, reference, strings.TrimSpace(projectVolumeID))
+}
+
+// recycleVolumeBrowsePod deletes a specific stale/terminal browse Pod instance by UID
+// so concurrent API replicas recycling the same idle Pod cannot kill a freshly created
+// replacement Pod or stall waiting for NotFound after another replica recreates it.
+func (c *Client) recycleVolumeBrowsePod(ctx context.Context, reference VolumeBrowseReference, projectVolumeID string, expectedUID types.UID) error {
+	if expectedUID == "" {
+		return c.CleanupVolumeBrowsePod(ctx, reference.Namespace, projectVolumeID)
+	}
+	cleanupCtx, cancel := context.WithTimeout(ctx, volumeBrowseCleanupTimeout)
+	defer cancel()
+	pods := c.client.CoreV1().Pods(reference.Namespace)
+	gracePeriod := int64(0)
+	uid := expectedUID
+	delErr := pods.Delete(cleanupCtx, reference.PodName, metav1.DeleteOptions{
+		GracePeriodSeconds: &gracePeriod,
+		Preconditions:      &metav1.Preconditions{UID: &uid},
+	})
+	if delErr != nil {
+		if apierrors.IsNotFound(delErr) || apierrors.IsConflict(delErr) {
+			return nil
+		}
+		return delErr
+	}
+	ticker := time.NewTicker(volumeTransferCleanupPollInterval)
+	defer ticker.Stop()
+	for {
+		polled, pollErr := pods.Get(cleanupCtx, reference.PodName, metav1.GetOptions{})
+		if apierrors.IsNotFound(pollErr) {
+			break
+		}
+		if pollErr != nil {
+			return pollErr
+		}
+		if polled.UID != expectedUID {
+			return nil
+		}
+		select {
+		case <-cleanupCtx.Done():
+			return cleanupCtx.Err()
+		case <-ticker.C:
 		}
 	}
 	return c.deleteVolumeBrowsePolicyIfOrphaned(cleanupCtx, reference, strings.TrimSpace(projectVolumeID))
@@ -864,7 +909,7 @@ func (c *Client) ensureVolumeBrowsePolicy(ctx context.Context, expected *network
 				continue
 			}
 		}
-		if !volumeTransferResourceMatches(existing.Labels, expected.Labels) || !reflect.DeepEqual(existing.Spec, expected.Spec) {
+		if !volumeTransferResourceMatches(existing.Labels, expected.Labels) || !apiequality.Semantic.DeepEqual(existing.Spec, expected.Spec) {
 			return false, ErrVolumeBrowseConflict
 		}
 		return false, nil
@@ -916,7 +961,7 @@ func (c *Client) ensureVolumeBrowsePolicyOwnedBy(ctx context.Context, reference 
 		if err != nil {
 			return err
 		}
-		if !volumeTransferResourceMatches(policy.Labels, expected.Labels) || !reflect.DeepEqual(policy.Spec, expected.Spec) {
+		if !volumeTransferResourceMatches(policy.Labels, expected.Labels) || !apiequality.Semantic.DeepEqual(policy.Spec, expected.Spec) {
 			return ErrVolumeBrowseConflict
 		}
 		if policy.DeletionTimestamp != nil {

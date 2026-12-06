@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -280,6 +281,50 @@ func TestEnsureVolumeBrowsePodRecyclesStalePendingPod(t *testing.T) {
 	pod, err := clientset.CoreV1().Pods(spec.Namespace).Get(context.Background(), ref.PodName, metav1.GetOptions{})
 	if err != nil || pod.Spec.Containers[0].Image != spec.Image || podPinnedHostname(pod) != "" {
 		t.Fatalf("expected recycled pod with fresh image & affinity, got pod=%+v err=%v", pod, err)
+	}
+}
+
+func TestEnsureVolumeBrowsePodHandlesJSONRoundTrippedNetworkPolicySlices(t *testing.T) {
+	clientset := fake.NewSimpleClientset()
+	makeBrowsePodsReadyOnCreate(clientset)
+	// Simulate real Kubernetes API server omitempty serialization where empty Ingress/Egress
+	// slices come back as nil on NetworkPolicy Get.
+	clientset.PrependReactor("create", "networkpolicies", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		createAction, ok := action.(k8stesting.CreateAction)
+		if !ok {
+			return false, nil, nil
+		}
+		np, ok := createAction.GetObject().(*networkingv1.NetworkPolicy)
+		if !ok {
+			return false, nil, nil
+		}
+		raw, err := json.Marshal(np)
+		if err != nil {
+			return true, nil, err
+		}
+		var decoded networkingv1.NetworkPolicy
+		if err := json.Unmarshal(raw, &decoded); err != nil {
+			return true, nil, err
+		}
+		*np = decoded
+		return false, np, nil
+	})
+
+	client := NewClientForInterface(clientset)
+	spec := testVolumeBrowseSpec()
+	ref, err := client.EnsureVolumeBrowsePod(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("initial EnsureVolumeBrowsePod failed with JSON-round-tripped NetworkPolicy: %v", err)
+	}
+	if _, err := client.EnsureVolumeBrowsePod(context.Background(), spec); err != nil {
+		t.Fatalf("reuse EnsureVolumeBrowsePod failed with JSON-round-tripped NetworkPolicy: %v", err)
+	}
+	policy, err := clientset.NetworkingV1().NetworkPolicies(spec.Namespace).Get(context.Background(), ref.NetworkPolicyName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get policy failed: %v", err)
+	}
+	if policy.Spec.Ingress != nil || policy.Spec.Egress != nil {
+		t.Fatalf("expected JSON round-trip to yield nil empty slices, got ingress=%#v egress=%#v", policy.Spec.Ingress, policy.Spec.Egress)
 	}
 }
 

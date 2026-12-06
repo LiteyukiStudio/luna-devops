@@ -3,7 +3,9 @@ package volumeapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -198,7 +200,7 @@ func (h *Handlers) AuthorizeProjectVolumeFileDownload(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, volumebrowse.CodeFailed, "failed to encode download ticket")
 		return
 	}
-	if err := h.volumeBrowseTickets.Put(ctx.Request.Context(), volumeBrowseDownloadTicketPrefix+ticket, payload, ttl); err != nil {
+	if err := h.volumeBrowseTickets.Put(ctx.Request.Context(), volumeBrowseDownloadTicketKey(ticket), payload, ttl); err != nil {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, volumebrowse.CodeUnavailable, "volume file download authorization is unavailable")
 		return
 	}
@@ -406,7 +408,7 @@ func (h *Handlers) consumeVolumeBrowseDownloadTicket(ctx *gin.Context, binding p
 		writeErrorCode(ctx, http.StatusServiceUnavailable, volumebrowse.CodeUnavailable, "volume file download authorization is unavailable")
 		return false
 	}
-	raw, found, err := h.volumeBrowseTickets.Consume(ctx.Request.Context(), volumeBrowseDownloadTicketPrefix+ticket)
+	raw, found, err := h.volumeBrowseTickets.Consume(ctx.Request.Context(), volumeBrowseDownloadTicketKey(ticket))
 	if err != nil {
 		writeErrorCode(ctx, http.StatusServiceUnavailable, volumebrowse.CodeUnavailable, "volume file download authorization is unavailable")
 		return false
@@ -434,6 +436,11 @@ func (h *Handlers) volumeBrowseDownloadLimit() int64 {
 		return h.volumeTransferMaxBytes
 	}
 	return volumebrowse.DefaultDownloadMaxBytes
+}
+
+func volumeBrowseDownloadTicketKey(ticket string) string {
+	digest := sha256.Sum256([]byte(ticket))
+	return volumeBrowseDownloadTicketPrefix + hex.EncodeToString(digest[:])
 }
 
 func generateVolumeBrowseTicket() (string, error) {
