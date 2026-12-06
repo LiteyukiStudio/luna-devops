@@ -15,21 +15,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) GetDashboard(ctx *gin.Context) {
+func (h *Handlers) resolveDashboardScope(ctx *gin.Context) (model.User, dashboardservice.Scope, bool) {
 	transportapi.MarkLiveObservationResponse(ctx)
 	user, ok := h.host.CurrentUser(ctx)
 	if !ok {
-		return
+		return model.User{}, dashboardservice.Scope{}, false
 	}
 	visibility, ok := h.host.ResolveListVisibility(ctx, user)
 	if !ok {
-		return
+		return model.User{}, dashboardservice.Scope{}, false
 	}
 	platformAdmin := authz.IsPlatformAdmin(user.Role)
 	if platformAdmin {
 		if _, err := h.host.EnsurePlatformSystemProject(user, ctx.Request.Context()); err != nil {
 			writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
-			return
+			return model.User{}, dashboardservice.Scope{}, false
 		}
 	}
 	allProjects := visibility == projectservice.ListVisibilityAll
@@ -37,10 +37,17 @@ func (h *Handlers) GetDashboard(ctx *gin.Context) {
 	if !allProjects {
 		projectIDs = h.host.ProjectIDsForUser(ctx.Request.Context(), user.ID)
 	}
-	scope := dashboardservice.Scope{
+	return user, dashboardservice.Scope{
 		UserID:            user.ID,
 		AllProjects:       allProjects,
 		VisibleProjectIDs: projectIDs,
+	}, true
+}
+
+func (h *Handlers) GetDashboard(ctx *gin.Context) {
+	user, scope, ok := h.resolveDashboardScope(ctx)
+	if !ok {
+		return
 	}
 	service := dashboardservice.NewService(h.host.DBFor(ctx))
 	overview, err := service.Overview(ctx.Request.Context(), scope)
@@ -48,15 +55,32 @@ func (h *Handlers) GetDashboard(ctx *gin.Context) {
 		writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
 		return
 	}
+	if ctx.Query("includeReadiness") != "false" {
+		clusters, registries, err := service.ReadinessResources(ctx.Request.Context(), scope)
+		if err != nil {
+			writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
+			return
+		}
+		overview.Readiness = h.observeDashboardReadiness(ctx.Request.Context(), user, clusters, registries)
+		overview.Summary.HealthyClusters = overview.Readiness.Clusters.Available
+		overview.Summary.TotalClusters = overview.Readiness.Clusters.Total
+	}
+	ctx.JSON(http.StatusOK, overview)
+}
+
+func (h *Handlers) GetDashboardReadiness(ctx *gin.Context) {
+	user, scope, ok := h.resolveDashboardScope(ctx)
+	if !ok {
+		return
+	}
+	service := dashboardservice.NewService(h.host.DBFor(ctx))
 	clusters, registries, err := service.ReadinessResources(ctx.Request.Context(), scope)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusInternalServerError, "dashboard.load_failed", err.Error())
 		return
 	}
-	overview.Readiness = h.observeDashboardReadiness(ctx.Request.Context(), user, clusters, registries)
-	overview.Summary.HealthyClusters = overview.Readiness.Clusters.Available
-	overview.Summary.TotalClusters = overview.Readiness.Clusters.Total
-	ctx.JSON(http.StatusOK, overview)
+	readiness := h.observeDashboardReadiness(ctx.Request.Context(), user, clusters, registries)
+	ctx.JSON(http.StatusOK, readiness)
 }
 
 func (h *Handlers) observeDashboardReadiness(ctx context.Context, user model.User, clusters []model.RuntimeCluster, registries []model.ArtifactRegistry) dashboardservice.Readiness {

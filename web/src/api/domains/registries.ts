@@ -4,9 +4,11 @@ import { selectionItems, selectionPageParams } from '../selection-page'
 
 export const registriesApi = {
   listRegistries: (projectId?: string, visibility?: ResultVisibility) =>
-    request<PaginatedResponse<ArtifactRegistry>>(`/registries?${paginationWithProjectQuery({ ...selectionPageParams, projectId, visibility })}`).then(selectionItems),
-  listRegistriesPage: (params: PaginationParams & { projectId?: string, visibility?: ResultVisibility }) =>
-    request<PaginatedResponse<ArtifactRegistry>>(`/registries?${paginationWithProjectQuery(params)}`),
+    request<PaginatedResponse<ArtifactRegistry>>(`/registries?${paginationWithProjectQuery({ ...selectionPageParams, projectId, visibility })}&includeObservation=false`).then(selectionItems),
+  listRegistriesPage: (params: PaginationParams & { includeObservation?: boolean, projectId?: string, visibility?: ResultVisibility }) => {
+    const { includeObservation = false, ...rest } = params
+    return request<PaginatedResponse<ArtifactRegistry>>(`/registries?${paginationWithProjectQuery(rest)}&includeObservation=${includeObservation}`)
+  },
   createRegistry: (payload: ArtifactRegistryPayload) =>
     request<ArtifactRegistry>('/registries', { method: 'POST', body: JSON.stringify(payload) }),
   updateRegistry: (registryId: string, payload: ArtifactRegistryPayload) =>

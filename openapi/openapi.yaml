@@ -1839,6 +1839,12 @@ paths:
           description: Stronger project-space filter applied within the selected visibility.
           schema:
             type: string
+        - name: includeObservation
+          in: query
+          description: Whether to synchronously probe live upstream reachability for each returned registry. Defaults to true; pass false for fast configuration/selection lists.
+          schema:
+            type: boolean
+            default: true
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/Search"
@@ -2166,6 +2172,12 @@ paths:
         requiredScopes: ["dashboard:read"]
       parameters:
         - $ref: "#/components/parameters/Visibility"
+        - name: includeReadiness
+          in: query
+          description: Whether to synchronously probe live cluster and registry readiness inside the overview response. Defaults to true; pass false and fetch /api/v1/dashboard/readiness concurrently for non-blocking initial renders.
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: Dashboard overview scoped to the current user's visible project spaces and resources.
@@ -2182,6 +2194,36 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "500":
           description: Dashboard aggregation failed (`dashboard.load_failed`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/dashboard/readiness:
+    get:
+      operationId: getDashboardReadiness
+      tags: [Dashboard]
+      summary: Get live platform cluster and registry readiness for the dashboard
+      description: Performs live cluster and artifact registry health probes for the selected visibility without blocking the main dashboard overview response.
+      x-luna-cli:
+        requiredScopes: ["dashboard:read"]
+      parameters:
+        - $ref: "#/components/parameters/Visibility"
+      responses:
+        "200":
+          description: Live cluster and registry readiness summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardReadiness"
+        "401":
+          description: Authentication is required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: Dashboard readiness aggregation failed (`dashboard.load_failed`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -14953,12 +14995,14 @@ components:
           description: Latest event of each application in the returned project shortcuts, newest first. Unlike activities it is not limited to the most recent events, so quiet applications keep their own latest activity. Applications that are being deleted or were deleted are excluded.
           items: { $ref: "#/components/schemas/DashboardActivity" }
         readiness:
-          type: object
-          properties:
-            clusters: { $ref: "#/components/schemas/DashboardReadinessItem" }
-            registries: { $ref: "#/components/schemas/DashboardReadinessItem" }
-          required: [clusters, registries]
+          $ref: "#/components/schemas/DashboardReadiness"
       required: [generatedAt, summary, projects, attention, activities, applicationActivities, readiness]
+    DashboardReadiness:
+      type: object
+      properties:
+        clusters: { $ref: "#/components/schemas/DashboardReadinessItem" }
+        registries: { $ref: "#/components/schemas/DashboardReadinessItem" }
+      required: [clusters, registries]
     AuthSessionResponse:
       type: object
       properties:

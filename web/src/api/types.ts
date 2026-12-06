@@ -1009,6 +1009,11 @@ export interface DashboardReadinessItem {
   total: number
 }
 
+export interface DashboardReadiness {
+  clusters: DashboardReadinessItem
+  registries: DashboardReadinessItem
+}
+
 export interface DashboardOverview {
   generatedAt: string
   summary: {
@@ -1025,10 +1030,7 @@ export interface DashboardOverview {
   activities: DashboardActivity[]
   /** 快捷项目空间内每个应用各自的最近事件，不受全局最近活动条数限制。 */
   applicationActivities: DashboardActivity[]
-  readiness: {
-    clusters: DashboardReadinessItem
-    registries: DashboardReadinessItem
-  }
+  readiness: DashboardReadiness
 }
 
 export interface PlatformEventListParams extends PaginationParams {

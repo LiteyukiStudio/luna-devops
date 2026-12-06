@@ -50,7 +50,9 @@ func (h *Handler) ListArtifactRegistries(ctx *gin.Context) {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
-	h.observeArtifactRegistries(ctx.Request.Context(), user, registries)
+	if ctx.Query("includeObservation") != "false" {
+		h.observeArtifactRegistries(ctx.Request.Context(), user, registries)
+	}
 	responses, err := h.registryResponsesForUser(user, registries, ctx.Request.Context())
 	if err != nil {
 		h.host.WriteProjectAuthorizationError(ctx, err)

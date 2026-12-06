@@ -9,6 +9,7 @@ import { DashboardPage } from './DashboardPage'
 
 const mocks = vi.hoisted(() => ({
   getDashboard: vi.fn(),
+  getDashboardReadiness: vi.fn(),
   listApplicationsPage: vi.fn(),
   role: 'user',
 }))
@@ -24,6 +25,7 @@ vi.mock('@/api', async (importOriginal) => {
     api: {
       ...actual.api,
       getDashboard: mocks.getDashboard,
+      getDashboardReadiness: mocks.getDashboardReadiness,
       listApplicationsPage: mocks.listApplicationsPage,
     },
   }
@@ -35,6 +37,7 @@ describe('dashboard page', () => {
     mocks.role = 'user'
     await i18next.changeLanguage('en-US')
     mocks.getDashboard.mockResolvedValue(dashboardOverviewFixture())
+    mocks.getDashboardReadiness.mockResolvedValue(dashboardOverviewFixture().readiness)
     mocks.listApplicationsPage.mockResolvedValue({
       items: [applicationFixture()],
       page: 1,
@@ -68,7 +71,8 @@ describe('dashboard page', () => {
     expect(within(table).getByText('2/2')).toBeVisible()
     expect(mocks.listApplicationsPage).toHaveBeenCalledWith('prj_1', expect.objectContaining({ includeRuntime: true, page: 1 }))
     expect(mocks.getDashboard).toHaveBeenCalledTimes(1)
-    expect(mocks.getDashboard).toHaveBeenCalledWith('related')
+    expect(mocks.getDashboard).toHaveBeenCalledWith('related', { includeReadiness: false })
+    expect(mocks.getDashboardReadiness).not.toHaveBeenCalled()
 
     await user.click(within(table).getByRole('row', { name: 'Open application API' }))
     expect(await screen.findByText('Application detail route')).toBeInTheDocument()
@@ -157,13 +161,29 @@ describe('dashboard page', () => {
     expect(screen.getByText('Frequent project spaces')).toBeVisible()
   })
 
-  it('shows platform readiness to platform admins', async () => {
+  it('shows platform readiness to platform admins via the dedicated readiness endpoint', async () => {
     mocks.role = 'platform_admin'
     renderPage()
 
     expect(await screen.findByText('Platform readiness')).toBeVisible()
-    expect(screen.getByText('Partially available')).toBeVisible()
+    expect(await screen.findByText('Partially available')).toBeVisible()
     expect(screen.getByRole('link', { name: 'Registries' })).toHaveAttribute('href', '/registries?visibility=related')
+    expect(mocks.getDashboardReadiness).toHaveBeenCalledWith('related')
+  })
+
+  it('shows unavailable readiness with retry when platform readiness fails', async () => {
+    const user = userEvent.setup()
+    mocks.role = 'platform_admin'
+    mocks.getDashboardReadiness
+      .mockRejectedValueOnce(new Error('probe failed'))
+      .mockResolvedValueOnce(dashboardOverviewFixture().readiness)
+    renderPage()
+
+    const heading = await screen.findByText('Platform readiness')
+    const section = heading.closest('[data-slot="surface"]') as HTMLElement
+    expect(await within(section).findAllByText('Unavailable')).toHaveLength(2)
+    await user.click(within(section).getByRole('button', { name: i18next.t('common.retry') }))
+    expect(await within(section).findByText('Partially available')).toBeVisible()
   })
 
   it('keeps empty dashboard sections compact and actionable', async () => {
@@ -185,7 +205,7 @@ describe('dashboard page', () => {
   it('keeps the dashboard related when a legacy all range remains in the URL', async () => {
     renderPage(['/dashboard?visibility=all'])
 
-    await waitFor(() => expect(mocks.getDashboard).toHaveBeenCalledWith('related'))
+    await waitFor(() => expect(mocks.getDashboard).toHaveBeenCalledWith('related', { includeReadiness: false }))
     expect(screen.queryByRole('combobox', { name: 'View range' })).not.toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'View all events' })).toHaveAttribute('href', '/events?visibility=related')
   })

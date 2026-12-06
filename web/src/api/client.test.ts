@@ -47,6 +47,7 @@ describe('api client', () => {
 
     await api.listProjects('all')
     await api.getDashboard('all')
+    await api.getDashboardReadiness('all')
     await api.listPlatformEvents({ page: 1, pageSize: 20, visibility: 'all' })
     await api.listRuntimeClusters(undefined, 'all')
     await api.listRuntimeClusterResourcesPage('cluster-1', { resourceCategory: 'workloads', page: 1, pageSize: 20, visibility: 'all' })
@@ -59,7 +60,7 @@ describe('api client', () => {
     await api.listBuildVariableSets(undefined, 'all')
     await api.searchPlatformResources({ q: 'alpha', visibility: 'all' })
 
-    expect(fetchMock).toHaveBeenCalledTimes(13)
+    expect(fetchMock).toHaveBeenCalledTimes(14)
     for (const [input] of fetchMock.mock.calls) {
       const url = new URL(String(input), 'https://luna.devops.local')
       expect(url.searchParams.get('visibility'), url.pathname).toBe('all')

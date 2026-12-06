@@ -1,4 +1,4 @@
-import type { Application, DashboardActivity, DashboardAttentionItem, DashboardOverview, DashboardProjectShortcut, DashboardReadinessItem, ResultVisibility } from '@/api'
+import type { Application, DashboardActivity, DashboardAttentionItem, DashboardOverview, DashboardProjectShortcut, DashboardReadiness, DashboardReadinessItem, ResultVisibility } from '@/api'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppWindow, LayoutTemplate, Pin, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +20,7 @@ import { formatPreciseDateTime } from '@/components/common/time-format'
 import { TimeText } from '@/components/common/time-text'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { Skeleton } from '@/components/ui/skeleton'
 import { shortImageRef } from '@/lib/image-ref'
 import { liveObservationQueryPolicy } from '@/lib/live-observation-query'
 import { statusRefetchInterval } from '@/lib/polling'
@@ -46,14 +47,21 @@ interface RecentApplicationRow {
 export function DashboardPage() {
   const { t } = useTranslation()
   const { user } = useSession()
+  const canViewPlatformReadiness = isPlatformAdmin(user?.role)
   const dashboard = useQuery({
     ...liveObservationQueryPolicy,
     queryKey: ['dashboard', dashboardVisibility],
-    queryFn: () => api.getDashboard(dashboardVisibility),
+    queryFn: () => api.getDashboard(dashboardVisibility, { includeReadiness: false }),
     refetchInterval: query => statusRefetchInterval(Boolean(
       query.state.data
       && (query.state.data.summary.activeBuilds > 0 || query.state.data.summary.activeReleases > 0),
     )),
+  })
+  const readiness = useQuery({
+    ...liveObservationQueryPolicy,
+    queryKey: ['dashboard-readiness', dashboardVisibility],
+    queryFn: () => api.getDashboardReadiness(dashboardVisibility),
+    enabled: canViewPlatformReadiness,
   })
   const recentProjects = (dashboard.data?.projects ?? []).slice(0, RECENT_APP_PROJECT_LIMIT)
   const applicationQueries = useQueries({
@@ -122,7 +130,16 @@ export function DashboardPage() {
         <div className="grid min-w-0 content-start gap-section">
           <RecentActivity activities={overview.activities} visibility={dashboardVisibility} />
           <ProjectShortcuts hasMore={overview.summary.projects > overview.projects.length} projects={overview.projects} visibility={dashboardVisibility} />
-          {isPlatformAdmin(user?.role) && <PlatformReadiness overview={overview} visibility={dashboardVisibility} />}
+          {canViewPlatformReadiness && (
+            <PlatformReadiness
+              data={readiness.data}
+              error={readiness.isError}
+              loading={readiness.isPending}
+              retrying={readiness.isFetching}
+              visibility={dashboardVisibility}
+              onRetry={() => void readiness.refetch()}
+            />
+          )}
         </div>
       </div>
     </PageShell>
@@ -405,29 +422,71 @@ function ProjectShortcuts({ hasMore, projects, visibility }: { hasMore: boolean,
   )
 }
 
-function PlatformReadiness({ overview, visibility }: { overview: DashboardOverview, visibility: ResultVisibility }) {
+const UNAVAILABLE_READINESS_ITEM: DashboardReadinessItem = {
+  available: 0,
+  status: 'unavailable',
+  total: 0,
+}
+
+function PlatformReadiness({
+  data,
+  error,
+  loading,
+  onRetry,
+  retrying,
+  visibility,
+}: {
+  data?: DashboardReadiness
+  error: boolean
+  loading: boolean
+  onRetry: () => void
+  retrying: boolean
+  visibility: ResultVisibility
+}) {
   const { t } = useTranslation()
+  const registriesItem = error ? UNAVAILABLE_READINESS_ITEM : data?.registries
+  const clustersItem = error ? UNAVAILABLE_READINESS_ITEM : data?.clusters
   return (
-    <Section description={t('dashboardPage.platformReadinessDescription')} title={t('dashboardPage.platformReadiness')} variant="bordered">
+    <Section
+      description={t('dashboardPage.platformReadinessDescription')}
+      title={t('dashboardPage.platformReadiness')}
+      tools={error && (
+        <Button disabled={retrying} size="sm" type="button" variant="outline" onClick={onRetry}>
+          {t('common.retry')}
+        </Button>
+      )}
+      variant="bordered"
+    >
       <dl className="grid gap-2">
-        <ReadinessRow item={overview.readiness.registries} kind="registries" label={t('registries')} to={withResultVisibility('/registries', visibility)} />
-        <ReadinessRow item={overview.readiness.clusters} kind="clusters" label={t('clusters')} to="/clusters" />
+        <ReadinessRow item={registriesItem} kind="registries" label={t('registries')} loading={loading} to={withResultVisibility('/registries', visibility)} />
+        <ReadinessRow item={clustersItem} kind="clusters" label={t('clusters')} loading={loading} to="/clusters" />
       </dl>
     </Section>
   )
 }
 
-function ReadinessRow({ item, kind, label, to }: { item: DashboardReadinessItem, kind: 'clusters' | 'registries', label: string, to: string }) {
+function ReadinessRow({ item, kind, label, loading, to }: { item?: DashboardReadinessItem, kind: 'clusters' | 'registries', label: string, loading: boolean, to: string }) {
   const { t } = useTranslation()
-  const value = item.status === 'unavailable' ? '—' : kind === 'clusters' ? `${item.available}/${item.total}` : item.total
+  const value = !item || item.status === 'unavailable' ? '—' : kind === 'clusters' ? `${item.available}/${item.total}` : item.total
   return (
     <div className="flex items-center justify-between gap-3">
       <dt>
         <Link className="text-sm hover:text-primary-text hover:underline" to={to}>{label}</Link>
       </dt>
       <dd className="flex shrink-0 items-center gap-2">
-        <StatusValueBadge labelKeyPrefix="dashboardPage.readinessStatuses" value={item.status} />
-        <span className="text-sm tabular-nums text-muted-foreground" title={t('dashboardPage.availableCount')}>{value}</span>
+        {loading || !item
+          ? (
+              <>
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-4 w-8" />
+              </>
+            )
+          : (
+              <>
+                <StatusValueBadge labelKeyPrefix="dashboardPage.readinessStatuses" value={item.status} />
+                <span className="text-sm tabular-nums text-muted-foreground" title={t('dashboardPage.availableCount')}>{value}</span>
+              </>
+            )}
       </dd>
     </div>
   )
