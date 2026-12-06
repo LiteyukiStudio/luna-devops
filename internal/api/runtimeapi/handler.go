@@ -54,6 +54,7 @@ type Host interface {
 	CurrentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool)
 	AuditWithSafeMetadata(userID, action, resource string, success bool, message string, metadata any, ctx context.Context)
 	EnqueueDeployRun(ctx context.Context, release model.Release) bool
+	EnqueueGatewayApply(ctx context.Context, route model.GatewayRoute, actorID string) bool
 	EnqueueNetworkPolicyReconcile(ctx context.Context, clusterID string) bool
 	EnqueueNetworkPolicyProbe(ctx context.Context, clusterID string) bool
 	ObserveDeploymentTarget(ctx context.Context, project model.Project, target model.DeploymentTarget) model.DeploymentTarget

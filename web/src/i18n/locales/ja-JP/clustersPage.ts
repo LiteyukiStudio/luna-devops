@@ -271,6 +271,8 @@ const clustersPage = {
   gatewayExternalCertTimeoutSeconds: 'タイムアウト（秒）',
   gatewayExternalCertTimeoutHint: '0 を指定するとプラットフォーム既定のタイムアウトを使用します。',
   gatewayExternalCertClearSecret: '保存済みのクラスター署名シークレットを削除',
+  gatewayForwardAuthBaseUrl: 'ForwardAuth コールバックベース URL（任意）',
+  gatewayForwardAuthBaseUrlHint: '同一クラスター構成ではクラスター内 Service URL（例: http://luna-devops-api.luna-devops.svc.cluster.local:8080）を指定すると低遅延で動作します。空欄時は PUBLIC_BASE_URL を使用します。',
 }
 
 export default clustersPage

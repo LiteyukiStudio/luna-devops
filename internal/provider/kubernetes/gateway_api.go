@@ -315,6 +315,37 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 			},
 		}}
 	}
+	rules := []gatewayv1.HTTPRouteRule{rule}
+	callbackPath := "/.luna-auth/callback"
+	if NormalizeGatewayAuthMode(spec.Auth.Mode) == GatewayAuthModePlatformSSO &&
+		len(leadingFilters) > 0 &&
+		path != callbackPath &&
+		(path != "/" || pathType == gatewayv1.PathMatchExact) {
+		exactType := gatewayv1.PathMatchExact
+		callbackFilters := append([]gatewayv1.HTTPRouteFilter(nil), leadingFilters...)
+		callbackBackends := append([]gatewayv1.HTTPBackendRef(nil), rule.BackendRefs...)
+		if len(callbackBackends) == 0 {
+			// RequestRedirect 路由无 BackendRefs；追加兜底 RequestRedirect 以满足 Gateway API CEL 校验并确保 Traefik 先执行 ForwardAuth。
+			callbackFilters = append(callbackFilters, gatewayv1.HTTPRouteFilter{
+				Type: gatewayv1.HTTPRouteFilterRequestRedirect,
+				RequestRedirect: &gatewayv1.HTTPRequestRedirectFilter{
+					Path: &gatewayv1.HTTPPathModifier{
+						Type:            gatewayv1.FullPathHTTPPathModifier,
+						ReplaceFullPath: ptr("/"),
+					},
+					StatusCode: ptr(302),
+				},
+			})
+		}
+		callbackRule := gatewayv1.HTTPRouteRule{
+			Matches: []gatewayv1.HTTPRouteMatch{{
+				Path: &gatewayv1.HTTPPathMatch{Type: &exactType, Value: &callbackPath},
+			}},
+			Filters:     callbackFilters,
+			BackendRefs: callbackBackends,
+		}
+		rules = append(rules, callbackRule)
+	}
 	return &gatewayv1.HTTPRoute{
 		TypeMeta: metav1.TypeMeta{APIVersion: gatewayv1.GroupVersion.String(), Kind: "HTTPRoute"},
 		ObjectMeta: metav1.ObjectMeta{
@@ -325,7 +356,7 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{parent}},
 			Hostnames:       []gatewayv1.Hostname{gatewayv1.Hostname(spec.Host)},
-			Rules:           []gatewayv1.HTTPRouteRule{rule},
+			Rules:           rules,
 		},
 	}, nil
 }

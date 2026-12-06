@@ -1169,7 +1169,7 @@ func (h *Handler) execSaveClusterAI(tc *aitool.ToolContext, in aiSaveClusterInpu
 		h.host.EnqueueNetworkPolicyProbe(tc.Context(), persisted.ID)
 		saved = persisted
 	} else {
-		previous, updated, grantsPruned, networkChanged, updateErr := h.updateRuntimeClusterWithDefault(
+		previous, updated, grantsPruned, networkChanged, forwardAuthChanged, updateErr := h.updateRuntimeClusterWithDefault(
 			prep.existing.ID,
 			prep.next,
 			prep.flattenedKubeconfig,
@@ -1195,6 +1195,9 @@ func (h *Handler) execSaveClusterAI(tc *aitool.ToolContext, in aiSaveClusterInpu
 		auditWithSafeMetadata(h, user.ID, "runtime_cluster.update", updated.ID, true, "", auditMeta, tc.Context())
 		if networkChanged || grantsPruned {
 			h.host.EnqueueNetworkPolicyReconcile(tc.Context(), updated.ID)
+		}
+		if forwardAuthChanged {
+			h.reconcileClusterForwardAuthRoutes(tc.Context(), updated, user.ID)
 		}
 		if prep.kubeconfigProvided {
 			h.host.EnqueueNetworkPolicyProbe(tc.Context(), updated.ID)

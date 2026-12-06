@@ -91,6 +91,7 @@ func (h *Handlers) runtimeClusterResponseForUser(user model.User, cluster model.
 	if !canInspect {
 		cluster.Endpoint = ""
 		cluster.GatewayExternalCertBaseURL = ""
+		cluster.GatewayForwardAuthBaseURL = ""
 	}
 	return cluster, nil
 }

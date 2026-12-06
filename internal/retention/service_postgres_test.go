@@ -84,6 +84,8 @@ CREATE TABLE oauth_grants (id text PRIMARY KEY, application_id text NOT NULL);
 CREATE TABLE access_tokens (id text PRIMARY KEY, oauth_application_id text NOT NULL);
 CREATE TABLE oauth_authorization_codes (id text PRIMARY KEY, application_id text NOT NULL, expires_at timestamptz NOT NULL);
 CREATE TABLE oauth_refresh_tokens (id text PRIMARY KEY, application_id text NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE gateway_auth_codes (code_hash text PRIMARY KEY, expires_at timestamptz NOT NULL);
+CREATE TABLE gateway_auth_sessions (id text PRIMARY KEY, expires_at timestamptz NOT NULL);
 `).Error; err != nil {
 		t.Fatalf("create auth retention tables: %v", err)
 	}
@@ -120,6 +122,14 @@ CREATE TABLE oauth_refresh_tokens (id text PRIMARY KEY, application_id text NOT 
 		"ortk_old", "oapp_manual", old, "ortk_future", "oapp_manual", future).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec("INSERT INTO gateway_auth_codes(code_hash, expires_at) VALUES (?, ?), (?, ?)",
+		"gwcode_old", old, "gwcode_future", future).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO gateway_auth_sessions(id, expires_at) VALUES (?, ?), (?, ?)",
+		"gwas_old", old, "gwas_future", future).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	service := NewService(db)
 	start := now.AddDate(0, 0, -60)
@@ -128,26 +138,29 @@ CREATE TABLE oauth_refresh_tokens (id text PRIMARY KEY, application_id text NOT 
 	if err != nil {
 		t.Fatalf("preview auth cleanup: %v", err)
 	}
-	if len(preview) != 1 || preview[0].Matched != 5 || preview[0].Deleted != 0 {
-		t.Fatalf("auth preview = %#v, want 5 matched", preview)
+	if len(preview) != 1 || preview[0].Matched != 7 || preview[0].Deleted != 0 {
+		t.Fatalf("auth preview = %#v, want 7 matched", preview)
 	}
 	results, err := service.Cleanup(t.Context(), []string{DatasetExpiredAuthData}, start, end, now)
 	if err != nil {
 		t.Fatalf("cleanup auth data: %v", err)
 	}
-	if len(results) != 1 || results[0].Matched != 5 || results[0].Deleted != 5 {
-		t.Fatalf("auth cleanup = %#v, want 5 matched/deleted", results)
+	if len(results) != 1 || results[0].Matched != 7 || results[0].Deleted != 7 {
+		t.Fatalf("auth cleanup = %#v, want 7 matched/deleted", results)
 	}
 
 	assertRowCount(t, db, "user_sessions", 1)
 	assertRowCount(t, db, "email_registration_challenges", 1)
 	assertRowCount(t, db, "oauth_authorization_codes", 1)
 	assertRowCount(t, db, "oauth_refresh_tokens", 1)
+	assertRowCount(t, db, "gateway_auth_codes", 1)
+	assertRowCount(t, db, "gateway_auth_sessions", 1)
 	assertRowCount(t, db, "oauth_applications", 3)
 	assertIDExists(t, db, "user_sessions", "session_future")
 	assertIDExists(t, db, "email_registration_challenges", "registration_future")
 	assertIDExists(t, db, "oauth_authorization_codes", "ocod_future")
 	assertIDExists(t, db, "oauth_refresh_tokens", "ortk_future")
+	assertIDExists(t, db, "gateway_auth_sessions", "gwas_future")
 	assertIDExists(t, db, "oauth_applications", "oapp_dyn_with_grant")
 	assertIDExists(t, db, "oauth_applications", "oapp_dyn_recent")
 	assertIDExists(t, db, "oauth_applications", "oapp_manual")

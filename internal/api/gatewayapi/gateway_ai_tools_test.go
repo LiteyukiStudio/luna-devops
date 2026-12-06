@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/aitool"
 	"github.com/LiteyukiStudio/devops/internal/api/apihosttest"
@@ -22,6 +23,10 @@ type aiGatewayTestHost struct {
 	*apihosttest.TestHost
 	gatewayHostFallback
 	cluster       model.RuntimeCluster
+	publicBaseURL string
+	cookieSession *model.UserSession
+	rateAllowFn   func(key string, limit int, window time.Duration) (bool, error)
+	ratePeekFn    func(key string, limit int) (bool, error)
 	appliedRoutes []string
 	cleanedRoutes []string
 }
@@ -61,6 +66,27 @@ func (host *aiGatewayTestHost) DeploymentTargetResourceName(target model.Deploym
 }
 func (host *aiGatewayTestHost) RuntimeClusterForDeploymentTarget(context.Context, model.DeploymentTarget) (model.RuntimeCluster, error) {
 	return host.cluster, nil
+}
+func (host *aiGatewayTestHost) PublicBaseURL() string {
+	return host.publicBaseURL
+}
+func (host *aiGatewayTestHost) CurrentSessionFromCookie(*gin.Context) (model.UserSession, bool) {
+	if host.cookieSession == nil {
+		return model.UserSession{}, false
+	}
+	return *host.cookieSession, true
+}
+func (host *aiGatewayTestHost) AllowGatewayForwardAuthAttempt(_ *gin.Context, key string, limit int, window time.Duration) (bool, error) {
+	if host.rateAllowFn != nil {
+		return host.rateAllowFn(key, limit, window)
+	}
+	return true, nil
+}
+func (host *aiGatewayTestHost) PeekGatewayForwardAuthRateLimit(_ *gin.Context, key string, limit int) (bool, error) {
+	if host.ratePeekFn != nil {
+		return host.ratePeekFn(key, limit)
+	}
+	return true, nil
 }
 
 func newGatewayTestToolContext(t *testing.T, db *gorm.DB, user model.User, locked any) *aitool.ToolContext {
@@ -202,6 +228,8 @@ func TestGatewayAIToolsEndToEndPatchAndAmbiguityFlows(t *testing.T) {
 				&model.DeploymentTarget{},
 				&model.GatewayRoute{},
 				&model.GatewayRouteAuthCredential{},
+				&model.GatewayAuthCode{},
+				&model.GatewayAuthSession{},
 				&model.NetworkEgressException{},
 				&model.NetworkEgressExceptionGrant{},
 			)

@@ -108,6 +108,9 @@ func (m *runtimeAITestHost) EnqueueResourceCleanup(_ context.Context, resourceTy
 	m.cleanups = append(m.cleanups, resourceType+":"+resourceID)
 	return true
 }
+func (m *runtimeAITestHost) EnqueueGatewayApply(_ context.Context, _ model.GatewayRoute, _ string) bool {
+	return true
+}
 func (m *runtimeAITestHost) EnqueueNetworkPolicyReconcile(_ context.Context, clusterID string) bool {
 	m.reconciles = append(m.reconciles, clusterID)
 	return true

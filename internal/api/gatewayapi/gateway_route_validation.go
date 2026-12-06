@@ -13,26 +13,27 @@ import (
 )
 
 type GatewayRouteInput struct {
-	Enabled                *bool  `json:"enabled"`
-	ApplicationID          string `json:"applicationId" binding:"required"`
-	DeploymentTargetID     string `json:"deploymentTargetId" binding:"required"`
-	Host                   string `json:"host"`
-	DomainSuffix           string `json:"domainSuffix"`
-	Path                   string `json:"path"`
-	TLSMode                string `json:"tlsMode"`
-	AuthMode               string `json:"authMode"`
-	ParentGatewayName      string `json:"parentGatewayName"`
-	ParentGatewayNamespace string `json:"parentGatewayNamespace"`
-	SectionName            string `json:"sectionName"`
-	PathMatchType          string `json:"pathMatchType"`
-	RequestHeaders         string `json:"requestHeaders"`
-	ResponseHeaders        string `json:"responseHeaders"`
-	URLRewrite             string `json:"urlRewrite"`
-	RequestRedirect        string `json:"requestRedirect"`
-	HostnameAliases        string `json:"hostnameAliases"`
-	ServicePort            int    `json:"servicePort"`
-	BackendWeight          int    `json:"backendWeight"`
-	IsDefault              bool   `json:"isDefault"`
+	Enabled                *bool                         `json:"enabled"`
+	AuthConfig             *model.GatewayRouteAuthConfig `json:"authConfig"`
+	ApplicationID          string                        `json:"applicationId" binding:"required"`
+	DeploymentTargetID     string                        `json:"deploymentTargetId" binding:"required"`
+	Host                   string                        `json:"host"`
+	DomainSuffix           string                        `json:"domainSuffix"`
+	Path                   string                        `json:"path"`
+	TLSMode                string                        `json:"tlsMode"`
+	AuthMode               string                        `json:"authMode"`
+	ParentGatewayName      string                        `json:"parentGatewayName"`
+	ParentGatewayNamespace string                        `json:"parentGatewayNamespace"`
+	SectionName            string                        `json:"sectionName"`
+	PathMatchType          string                        `json:"pathMatchType"`
+	RequestHeaders         string                        `json:"requestHeaders"`
+	ResponseHeaders        string                        `json:"responseHeaders"`
+	URLRewrite             string                        `json:"urlRewrite"`
+	RequestRedirect        string                        `json:"requestRedirect"`
+	HostnameAliases        string                        `json:"hostnameAliases"`
+	ServicePort            int                           `json:"servicePort"`
+	BackendWeight          int                           `json:"backendWeight"`
+	IsDefault              bool                          `json:"isDefault"`
 }
 
 type gatewayRouteInput = GatewayRouteInput
@@ -96,7 +97,12 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_mode_invalid", "unsupported gateway route auth mode")
 		return model.GatewayRoute{}, false
 	}
-	if !validateGatewayRouteAuthForCluster(ctx, authMode, cluster) {
+	if !validateGatewayRouteAuthForCluster(ctx, authMode, cluster, h.host.PublicBaseURL()) {
+		return model.GatewayRoute{}, false
+	}
+	authConfig, errCode, errMsg := normalizeGatewayRouteAuthConfig(authMode, input.AuthConfig)
+	if errCode != "" {
+		writeErrorCode(ctx, http.StatusBadRequest, errCode, errMsg)
 		return model.GatewayRoute{}, false
 	}
 
@@ -111,6 +117,8 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 		ServicePort:            servicePort,
 		TLSMode:                normalizeTLSMode(input.TLSMode),
 		AuthMode:               authMode,
+		AuthConfigJSON:         model.EncodeGatewayRouteAuthConfig(authConfig),
+		AuthConfig:             authConfig,
 		CNAMEName:              host,
 		CNAMETarget:            h.gatewayCNAMETarget(cluster, domainSuffix),
 		Enabled:                gatewayRouteInputEnabled(input.Enabled),

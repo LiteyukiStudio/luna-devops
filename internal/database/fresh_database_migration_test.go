@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 151
+	latestMigrationVersion   = 152
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -78,6 +78,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000149_add_scheduled_jobs",
 		"000150_add_deployment_target_previous_replicas",
 		"000151_gateway_route_auth",
+		"000152_gateway_route_forward_auth",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {
@@ -945,6 +946,12 @@ func assertFreshMigrationState(t *testing.T, db *gorm.DB) {
 	if !db.Migrator().HasColumn("gateway_routes", "auth_mode") {
 		t.Fatal("fresh database is missing desired-state gateway_routes.auth_mode")
 	}
+	if !db.Migrator().HasColumn("gateway_routes", "auth_config_json") {
+		t.Fatal("fresh database is missing desired-state gateway_routes.auth_config_json")
+	}
+	if !db.Migrator().HasColumn("runtime_clusters", "gateway_forward_auth_base_url") {
+		t.Fatal("fresh database is missing desired-state runtime_clusters.gateway_forward_auth_base_url")
+	}
 	for _, expected := range []struct {
 		name      string
 		fragments []string
@@ -1281,6 +1288,8 @@ func assertStableModelMigrationCoverage(t *testing.T, db *gorm.DB) {
 		&model.DeploymentTarget{},
 		&model.GatewayRoute{},
 		&model.GatewayRouteAuthCredential{},
+		&model.GatewayAuthCode{},
+		&model.GatewayAuthSession{},
 		&model.NotificationChannel{},
 		&model.NotificationTemplate{},
 		&model.NotificationRule{},

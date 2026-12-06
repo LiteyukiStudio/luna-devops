@@ -1,7 +1,7 @@
 import type { GatewayRouteFormValues } from './application-gateway-form-fields'
-import type { DeploymentTarget, GatewayRoute, RuntimeCluster } from '@/api'
+import type { DeploymentTarget, GatewayRoute, GatewayRouteAuthConfig, RuntimeCluster } from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2 } from 'lucide-react'
+import { KeyRound, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2, UserCheck } from 'lucide-react'
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Controller, useController, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -29,13 +29,19 @@ import { gatewayDeploymentTargetLabel } from '../application-config-utils'
 import { AccessUrlLink } from './access-url-link'
 import { GatewayRouteFormFields } from './application-gateway-form-fields'
 import { GatewayRouteAuthCredentialsDialog } from './gateway-route-auth-credentials-dialog'
+import { parseGatewayBypassPathsText } from './gateway-route-auth-utils'
 import { gatewayRouteAccessUrl } from './gateway-route-url'
 
 type RouteForm = GatewayRouteFormValues
 
 const routeDefaults: RouteForm = {
   applicationId: '',
+  authAllowBearerBypass: false,
+  authAllowPlatformPAT: false,
+  authBypassPathsText: '',
   authMode: 'none',
+  authPassUserHeaders: false,
+  authSsoScope: 'project_members',
   backendWeight: 1,
   deploymentTargetId: '',
   dnsStatus: 'pending',
@@ -62,6 +68,36 @@ const gatewayRouteTlsModeLabels: Record<GatewayRoute['tlsMode'], string> = {
   'http-only': 'gatewayRoutesPage.tlsHttpOnly',
   'manual-cert': 'gatewayRoutesPage.tlsManualCert',
   'external': 'gatewayRoutesPage.tlsExternal',
+}
+
+function buildGatewayAuthConfigPayload(values: RouteForm): GatewayRouteAuthConfig {
+  const mode = values.authMode || 'none'
+  if (mode === 'none' || mode === 'basic')
+    return {}
+  const bypassPaths = parseGatewayBypassPathsText(values.authBypassPathsText || '')
+  if (mode === 'bearer') {
+    return {
+      allowPlatformPAT: Boolean(values.authAllowPlatformPAT),
+      bypassPaths,
+      passUserHeaders: Boolean(values.authAllowPlatformPAT && values.authPassUserHeaders),
+    }
+  }
+  const allowBearerBypass = Boolean(values.authAllowBearerBypass)
+  return {
+    allowBearerBypass,
+    allowPlatformPAT: Boolean(allowBearerBypass && values.authAllowPlatformPAT),
+    bypassPaths,
+    passUserHeaders: Boolean(values.authPassUserHeaders),
+    ssoScope: values.authSsoScope || 'project_members',
+  }
+}
+
+function routeSupportsManagedCredentials(route: GatewayRoute | null | undefined) {
+  if (!route)
+    return false
+  if (route.authMode === 'basic' || route.authMode === 'bearer')
+    return true
+  return route.authMode === 'platform_sso' && Boolean(route.authConfig?.allowBearerBypass)
 }
 
 export interface ApplicationGatewayPanelHandle {
@@ -111,6 +147,8 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   const selectedDeploymentTargetId = form.watch('deploymentTargetId')
   const selectedDomainSuffix = form.watch('domainSuffix')
   const selectedAuthMode = form.watch('authMode') || 'none'
+  const selectedAllowBearerBypass = form.watch('authAllowBearerBypass')
+  const selectedAllowPlatformPAT = form.watch('authAllowPlatformPAT')
   const selectedDeploymentTarget = deploymentTargets.find(target => target.id === selectedDeploymentTargetId) ?? deploymentTargets[0]
   const selectedRuntimeCluster = runtimeClusterForDeploymentTarget(selectedDeploymentTarget, runtimeClusters.data ?? [])
   const gatewayAuthLoading = runtimeClusters.isPending
@@ -126,17 +164,34 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     form.setValue('domainSuffix', domainSuffixOptions[0].value, { shouldValidate: true })
   }, [dialogOpen, domainSuffixOptions, form, selectedDomainSuffix])
   useEffect(() => {
-    if (!dialogOpen || gatewayAuthLoading || selectedAuthMode !== 'basic')
+    if (!dialogOpen)
       return
-    void form.trigger('authMode')
+    if (selectedAuthMode === 'none' || selectedAuthMode === 'basic') {
+      form.clearErrors('authBypassPathsText')
+      void form.trigger('authBypassPathsText')
+    }
+    else if (form.getValues('authBypassPathsText')) {
+      void form.trigger('authBypassPathsText')
+    }
+    if (!gatewayAuthLoading && selectedAuthMode !== 'none')
+      void form.trigger('authMode')
   }, [dialogOpen, form, gatewayAuthLoading, gatewayAuthSupported, selectedAuthMode])
   const saveRoute = useMutation({
     mutationFn: (values: RouteForm) => {
       const target = deploymentTargets.find(item => item.id === values.deploymentTargetId)
       const domainSuffix = values.domainSuffix || firstGatewayDomainSuffix(target, runtimeClusters.data ?? [])
+      const {
+        authAllowBearerBypass: _ab,
+        authAllowPlatformPAT: _ap,
+        authBypassPathsText: _bp,
+        authPassUserHeaders: _pu,
+        authSsoScope: _ss,
+        ...rest
+      } = values
       const payload = {
-        ...values,
+        ...rest,
         applicationId,
+        authConfig: buildGatewayAuthConfigPayload(values),
         domainSuffix,
         sectionName: '',
         servicePort: Number(values.servicePort) || deploymentTargetPrimaryServicePort(target),
@@ -151,7 +206,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
       setEditingRoute(null)
       form.reset(routeDefaults)
       queryClient.invalidateQueries({ queryKey: ['gateway-routes', projectId] })
-      if (savedRoute.authMode === 'basic' && (wasCreate || (previousAuthMode !== 'basic' && (savedRoute.authCredentialCount ?? 0) === 0)))
+      const needsBasicCreds = savedRoute.authMode === 'basic'
+        && (wasCreate || (previousAuthMode !== 'basic' && (savedRoute.authCredentialCount ?? 0) === 0))
+      const needsBearerTokens = savedRoute.authMode === 'bearer'
+        && !savedRoute.authConfig?.allowPlatformPAT
+        && (wasCreate || (previousAuthMode !== 'bearer' && (savedRoute.authCredentialCount ?? 0) === 0))
+      if (needsBasicCreds || needsBearerTokens)
         openAuthCredentialsDialog(savedRoute)
     },
     onError: error => toast.error(error.message),
@@ -200,11 +260,36 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     const target = matchedTarget ?? defaultTarget
     const domainSuffix = route?.domainSuffix || firstGatewayDomainSuffix(target, runtimeClusters.data ?? [])
     form.reset(route
-      ? { ...route, authMode: route.authMode || 'none', deploymentTargetId: route.deploymentTargetId || target?.id || '', domainSuffix }
+      ? {
+          ...route,
+          authAllowBearerBypass: Boolean(route.authConfig?.allowBearerBypass),
+          authAllowPlatformPAT: Boolean(route.authConfig?.allowPlatformPAT),
+          authBypassPathsText: (route.authConfig?.bypassPaths ?? []).join('\n'),
+          authMode: route.authMode || 'none',
+          authPassUserHeaders: Boolean(route.authConfig?.passUserHeaders),
+          authSsoScope: route.authConfig?.ssoScope || 'project_members',
+          deploymentTargetId: route.deploymentTargetId || target?.id || '',
+          domainSuffix,
+        }
       : { ...routeDefaults, applicationId, deploymentTargetId: defaultTarget?.id ?? '', domainSuffix, servicePort: deploymentTargetPrimaryServicePort(defaultTarget) })
     setDialogOpen(true)
   }
   useImperativeHandle(ref, () => ({ openCreateDialog: () => openRouteDialog() }))
+
+  const inlineShowNewNotice = (selectedAuthMode === 'basic' && (!activeEditingRoute || activeEditingRoute.authMode !== 'basic'))
+    || (selectedAuthMode === 'bearer' && !selectedAllowPlatformPAT && (!activeEditingRoute || activeEditingRoute.authMode !== 'bearer'))
+  const inlineShowManageBar = Boolean(
+    activeEditingRoute && (
+      (selectedAuthMode === 'basic' && activeEditingRoute.authMode === 'basic')
+      || (selectedAuthMode === 'bearer' && activeEditingRoute.authMode === 'bearer')
+      || (selectedAuthMode === 'platform_sso' && activeEditingRoute.authMode === 'platform_sso' && selectedAllowBearerBypass && Boolean(activeEditingRoute.authConfig?.allowBearerBypass))
+    ),
+  )
+  const inlineCredentialCount = activeEditingRoute?.authCredentialCount ?? 0
+  const inlineCredentialsWarn = selectedAuthMode !== 'platform_sso'
+    && !(selectedAuthMode === 'bearer' && selectedAllowPlatformPAT)
+    && inlineCredentialCount === 0
+
   return (
     <div className="grid gap-4">
       <DataList
@@ -236,10 +321,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                       <SearchCheck className="size-4" />
                       {t('gatewayRoutesPage.checkDomain')}
                     </DropdownMenuItem>
-                    {item.authMode === 'basic' && (
+                    {routeSupportsManagedCredentials(item) && (
                       <DropdownMenuItem disabled={Boolean(item.deleteStatus && item.deleteStatus !== 'active')} onSelect={() => openAuthCredentialsDialog(item)}>
                         <KeyRound className="size-4" />
-                        {t('gatewayRoutesPage.manageAuthCredentials')}
+                        {item.authMode === 'basic'
+                          ? t('gatewayRoutesPage.manageAuthCredentials')
+                          : t('gatewayRoutesPage.manageBearerTokens')}
                       </DropdownMenuItem>
                     )}
                     {item.tlsMode === 'external' && (
@@ -306,35 +393,51 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                   hostPlaceholder={defaultHostPlaceholder}
                   pathField={form.register('path')}
                   servicePortOptions={servicePortOptions}
+                  onAllowBearerBypassChange={(checked) => {
+                    if (!checked)
+                      form.setValue('authAllowPlatformPAT', false, { shouldDirty: true })
+                  }}
+                  onAllowPlatformPATChange={(checked) => {
+                    if (!checked && form.getValues('authMode') === 'bearer')
+                      form.setValue('authPassUserHeaders', false, { shouldDirty: true })
+                  }}
                   onDeploymentTargetChange={(targetId) => {
                     const target = deploymentTargets.find(item => item.id === targetId)
                     form.setValue('servicePort', deploymentTargetPrimaryServicePort(target), { shouldDirty: true, shouldValidate: true })
                     form.setValue('domainSuffix', firstGatewayDomainSuffix(target, runtimeClusters.data ?? []), { shouldDirty: true, shouldValidate: true })
                     const nextCluster = runtimeClusterForDeploymentTarget(target, runtimeClusters.data ?? [])
-                    if (!runtimeClusterSupportsGatewayAuth(nextCluster) && form.getValues('authMode') === 'basic') {
+                    if (!runtimeClusterSupportsGatewayAuth(nextCluster) && form.getValues('authMode') !== 'none') {
                       form.setValue('authMode', 'none', { shouldDirty: true, shouldValidate: true })
                       toast.info(t('gatewayRoutesPage.authModeResetToPublicNotice'))
                     }
                   }}
                   onRetryDomainSuffix={() => void runtimeClusters.refetch()}
                 />
-                {selectedAuthMode === 'basic' && (!activeEditingRoute || activeEditingRoute.authMode !== 'basic') && (
+                {inlineShowNewNotice && (
                   <div className="flex items-start gap-2 rounded-control border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
                     <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <span>{t('gatewayRoutesPage.authModeCreateNotice')}</span>
+                    <span>
+                      {selectedAuthMode === 'basic'
+                        ? t('gatewayRoutesPage.authModeCreateNotice')
+                        : t('gatewayRoutesPage.authModeBearerCreateNotice')}
+                    </span>
                   </div>
                 )}
-                {selectedAuthMode === 'basic' && activeEditingRoute?.authMode === 'basic' && (
+                {inlineShowManageBar && activeEditingRoute && (
                   <div
-                    className={(activeEditingRoute.authCredentialCount ?? 0) === 0
+                    className={inlineCredentialsWarn
                       ? 'flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning'
                       : 'flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-3 py-2 text-xs text-muted-foreground'}
                   >
                     <span className="flex items-center gap-1.5">
-                      {(activeEditingRoute.authCredentialCount ?? 0) === 0 && <Lock aria-hidden="true" className="size-3.5 shrink-0" />}
-                      {(activeEditingRoute.authCredentialCount ?? 0) === 0
-                        ? t('gatewayRoutesPage.authCredentialsInlineEmptyHint')
-                        : t('gatewayRoutesPage.authCredentialsInlineHint', { count: activeEditingRoute.authCredentialCount ?? 0 })}
+                      {inlineCredentialsWarn && <Lock aria-hidden="true" className="size-3.5 shrink-0" />}
+                      {selectedAuthMode === 'basic'
+                        ? (inlineCredentialCount === 0
+                            ? t('gatewayRoutesPage.authCredentialsInlineEmptyHint')
+                            : t('gatewayRoutesPage.authCredentialsInlineHint', { count: inlineCredentialCount }))
+                        : (inlineCredentialCount === 0
+                            ? t('gatewayRoutesPage.bearerTokensInlineEmptyHint')
+                            : t('gatewayRoutesPage.bearerTokensInlineHint', { count: inlineCredentialCount }))}
                     </span>
                     <Button
                       disabled={Boolean(activeEditingRoute.deleteStatus && activeEditingRoute.deleteStatus !== 'active')}
@@ -344,7 +447,9 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                       onClick={() => openAuthCredentialsDialog(activeEditingRoute)}
                     >
                       <KeyRound className="size-3.5" />
-                      {t('gatewayRoutesPage.manageAuthCredentials')}
+                      {selectedAuthMode === 'basic'
+                        ? t('gatewayRoutesPage.manageAuthCredentials')
+                        : t('gatewayRoutesPage.manageBearerTokens')}
                     </Button>
                   </div>
                 )}
@@ -508,6 +613,7 @@ function GatewayRouteSummary({ item }: { item: GatewayRoute }) {
   const url = item.enabled ? gatewayRouteAccessUrl(item) : ''
   const authMode = item.authMode || 'none'
   const credentialCount = item.authCredentialCount ?? 0
+  const ssoScope = item.authConfig?.ssoScope || 'project_members'
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
@@ -520,6 +626,26 @@ function GatewayRouteSummary({ item }: { item: GatewayRoute }) {
             {credentialCount > 0
               ? t('gatewayRoutesPage.authBadgeBasicCount', { count: credentialCount })
               : t('gatewayRoutesPage.authBadgeBasicEmpty')}
+          </StatusBadge>
+        )}
+        {authMode === 'bearer' && (
+          <StatusBadge tone={credentialCount > 0 || item.authConfig?.allowPlatformPAT ? 'info' : 'warning'}>
+            <KeyRound aria-hidden="true" className="size-3" />
+            {credentialCount > 0
+              ? t('gatewayRoutesPage.authBadgeBearerCount', { count: credentialCount })
+              : item.authConfig?.allowPlatformPAT
+                ? t('gatewayRoutesPage.authBadgeBearerPat')
+                : t('gatewayRoutesPage.authBadgeBearerEmpty')}
+          </StatusBadge>
+        )}
+        {authMode === 'platform_sso' && (
+          <StatusBadge tone="info">
+            <UserCheck aria-hidden="true" className="size-3" />
+            {ssoScope === 'project_admins'
+              ? t('gatewayRoutesPage.authBadgeSsoAdmins')
+              : ssoScope === 'platform_users'
+                ? t('gatewayRoutesPage.authBadgeSsoUsers')
+                : t('gatewayRoutesPage.authBadgeSsoMembers')}
           </StatusBadge>
         )}
       </div>

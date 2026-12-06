@@ -7,8 +7,10 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/externalcert"
@@ -21,7 +23,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, input runtimeClusterInput, clusterID string) (model.RuntimeCluster, string, bool) {
+func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, input runtimeClusterInput, clusterID string, existing *model.RuntimeCluster) (model.RuntimeCluster, string, bool) {
 	scope, ownerRef, projectIDs, ok := h.host.NormalizeScopedOwnerWithProjects(ctx, user, input.Scope, input.OwnerRef, input.ProjectIDs, "只有平台管理员可以维护全局运行集群")
 	if !ok {
 		return model.RuntimeCluster{}, "", false
@@ -90,9 +92,26 @@ func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, in
 	}
 	extCertScope := externalcert.NormalizeScope(input.GatewayExternalCertScope)
 	extCertBaseURL := externalcert.NormalizeBaseURL(input.GatewayExternalCertBaseURL)
+	forwardAuthBaseURL, err := normalizeGatewayForwardAuthBaseURL(input.GatewayForwardAuthBaseURL)
+	if err != nil {
+		writeErrorCode(ctx, http.StatusBadRequest, "runtime_cluster.forward_auth_base_url_invalid", err.Error())
+		return model.RuntimeCluster{}, "", false
+	}
+	existingForwardAuthBaseURL := ""
+	if existing != nil {
+		existingForwardAuthBaseURL = strings.TrimSpace(existing.GatewayForwardAuthBaseURL)
+	}
+	forwardAuthModifiedByNonAdmin := false
+	if !authz.IsPlatformAdmin(user.Role) {
+		if forwardAuthBaseURL == "" || forwardAuthBaseURL == existingForwardAuthBaseURL {
+			forwardAuthBaseURL = existingForwardAuthBaseURL
+		} else {
+			forwardAuthModifiedByNonAdmin = true
+		}
+	}
 	rawExtCertSecret := strings.TrimSpace(input.GatewayExternalCertSecret)
-	if !authz.IsPlatformAdmin(user.Role) && (extCertScope != externalcert.ScopePlatform || extCertBaseURL != "" || rawExtCertSecret != "" || input.GatewayExternalCertClearSecret || input.GatewayExternalCertTimeoutSeconds != 0) {
-		writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "only platform admins can override cluster external certificate bridge settings")
+	if !authz.IsPlatformAdmin(user.Role) && (extCertScope != externalcert.ScopePlatform || extCertBaseURL != "" || rawExtCertSecret != "" || input.GatewayExternalCertClearSecret || input.GatewayExternalCertTimeoutSeconds != 0 || forwardAuthModifiedByNonAdmin) {
+		writeErrorCode(ctx, http.StatusForbidden, "auth.forbidden", "only platform admins can override cluster external certificate bridge or forward auth settings")
 		return model.RuntimeCluster{}, "", false
 	}
 	if extCertScope != externalcert.ScopeCluster {
@@ -156,6 +175,7 @@ func (h *Handlers) runtimeClusterFromInput(ctx *gin.Context, user model.User, in
 		GatewayExternalCertBaseURL:        extCertBaseURL,
 		GatewayExternalCertSecretRef:      extCertSecretRef,
 		GatewayExternalCertTimeoutSeconds: input.GatewayExternalCertTimeoutSeconds,
+		GatewayForwardAuthBaseURL:         forwardAuthBaseURL,
 		GatewayForwardedHeadersMode:       normalizeGatewayForwardedHeadersMode(input.GatewayForwardedHeadersMode),
 		GatewayTrustedProxyCIDRs:          strings.TrimSpace(input.GatewayTrustedProxyCIDRs),
 		NetworkBlockedCIDRs:               networkBlockedCIDRs,
@@ -205,11 +225,12 @@ func (h *Handlers) createRuntimeClusterWithDefault(cluster model.RuntimeCluster,
 	return cluster, err
 }
 
-func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.RuntimeCluster, flattenedKubeconfig string, resetProbe bool, userID string, ctx context.Context) (model.RuntimeCluster, model.RuntimeCluster, bool, bool, error) {
+func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.RuntimeCluster, flattenedKubeconfig string, resetProbe bool, userID string, ctx context.Context) (model.RuntimeCluster, model.RuntimeCluster, bool, bool, bool, error) {
 	var previous model.RuntimeCluster
 	var updated model.RuntimeCluster
 	grantsPruned := false
 	networkChanged := false
+	forwardAuthChanged := false
 	err := h.host.DBWithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.RuntimeCluster
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", clusterID).Error; err != nil {
@@ -232,6 +253,7 @@ func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.
 			locked.BuildEgressMode != next.BuildEgressMode ||
 			locked.BuildPrivateEgressCIDRs != next.BuildPrivateEgressCIDRs ||
 			locked.BuildPrivateEgressPorts != next.BuildPrivateEgressPorts
+		forwardAuthChanged = strings.TrimSpace(locked.GatewayForwardAuthBaseURL) != strings.TrimSpace(next.GatewayForwardAuthBaseURL)
 		locked.Name = next.Name
 		locked.Endpoint = next.Endpoint
 		locked.Scope = next.Scope
@@ -280,6 +302,7 @@ func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.
 		locked.GatewayExternalCertScope = externalcert.NormalizeScope(next.GatewayExternalCertScope)
 		locked.GatewayExternalCertBaseURL = next.GatewayExternalCertBaseURL
 		locked.GatewayExternalCertTimeoutSeconds = next.GatewayExternalCertTimeoutSeconds
+		locked.GatewayForwardAuthBaseURL = next.GatewayForwardAuthBaseURL
 		extCertResource := "runtime_cluster:" + locked.ID + ":external_cert_secret"
 		if next.GatewayExternalCertSecretRef == "__clear__" {
 			if strings.TrimSpace(previous.GatewayExternalCertSecretRef) != "" {
@@ -323,7 +346,63 @@ func (h *Handlers) updateRuntimeClusterWithDefault(clusterID string, next model.
 		updated = locked
 		return nil
 	})
-	return previous, updated, grantsPruned, networkChanged, err
+	return previous, updated, grantsPruned, networkChanged, forwardAuthChanged, err
+}
+
+func (h *Handlers) reconcileClusterForwardAuthRoutes(ctx context.Context, cluster model.RuntimeCluster, actorID string) {
+	db := h.host.DBWithContext(ctx)
+	includeImplicitDefault := false
+	if resolvedDefault, err := runtimecluster.ResolveForTarget(db, ""); err == nil && resolvedDefault.ID == cluster.ID {
+		includeImplicitDefault = true
+	}
+	targetSubquery := db.Model(&model.DeploymentTarget{}).
+		Select("deployment_targets.id").
+		Joins("JOIN projects ON projects.id = deployment_targets.project_id AND projects.deleted_at IS NULL AND projects.delete_status IN ('', 'active')").
+		Joins("JOIN applications ON applications.id = deployment_targets.application_id AND applications.deleted_at IS NULL AND applications.delete_status IN ('', 'active')").
+		Where("deployment_targets.deleted_at IS NULL AND deployment_targets.delete_status IN ('', 'active')")
+	if includeImplicitDefault {
+		targetSubquery = targetSubquery.Where("deployment_targets.cluster_id = ? OR deployment_targets.cluster_id = ''", cluster.ID)
+	} else {
+		targetSubquery = targetSubquery.Where("deployment_targets.cluster_id = ?", cluster.ID)
+	}
+	var routes []model.GatewayRoute
+	if err := db.Where(
+		"enabled = ? AND delete_status IN ('', 'active') AND auth_mode IN ? AND deployment_target_id IN (?)",
+		true,
+		[]string{model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO},
+		targetSubquery,
+	).Find(&routes).Error; err != nil {
+		return
+	}
+	for _, route := range routes {
+		var latest model.GatewayRoute
+		shouldEnqueue := false
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&latest, "id = ?", route.ID).Error; err != nil {
+				return err
+			}
+			deleteStatus := strings.TrimSpace(latest.DeleteStatus)
+			authMode := kubeprovider.NormalizeGatewayAuthMode(latest.AuthMode)
+			if !latest.Enabled || (deleteStatus != "" && deleteStatus != "active") ||
+				(authMode != model.GatewayRouteAuthModeBearer && authMode != model.GatewayRouteAuthModePlatformSSO) {
+				return nil
+			}
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			prev := latest.UpdatedAt.UTC().Truncate(time.Microsecond)
+			if !now.After(prev) {
+				now = prev.Add(time.Microsecond)
+			}
+			latest.UpdatedAt = now
+			if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", latest.ID).Update("updated_at", now).Error; err != nil {
+				return err
+			}
+			shouldEnqueue = true
+			return nil
+		}); err != nil || !shouldEnqueue {
+			continue
+		}
+		h.host.EnqueueGatewayApply(ctx, latest, actorID)
+	}
 }
 
 func projectCoveredByClusterScope(tx *gorm.DB, cluster model.RuntimeCluster, projectID string) (bool, error) {
@@ -489,6 +568,7 @@ type runtimeClusterInput struct {
 	GatewayExternalCertScope          string   `json:"gatewayExternalCertScope"`
 	GatewayExternalCertBaseURL        string   `json:"gatewayExternalCertBaseUrl"`
 	GatewayExternalCertSecret         string   `json:"gatewayExternalCertSecret"`
+	GatewayForwardAuthBaseURL         string   `json:"gatewayForwardAuthBaseUrl"`
 	GatewayForwardedHeadersMode       string   `json:"gatewayForwardedHeadersMode"`
 	GatewayTrustedProxyCIDRs          string   `json:"gatewayTrustedProxyCIDRs"`
 	NetworkBlockedCIDRs               string   `json:"networkBlockedCIDRs"`
@@ -532,6 +612,33 @@ func normalizeGatewayPublicScheme(value string) string {
 		return "https"
 	}
 	return "http"
+}
+
+func normalizeGatewayForwardAuthBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return "", nil
+	}
+	if len(trimmed) > 512 {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl must be at most 512 characters")
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl is not a valid URL")
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl must use http or https scheme")
+	}
+	if strings.TrimSpace(parsed.Host) == "" {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl must include a host")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl must not contain embedded credentials")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("gatewayForwardAuthBaseUrl must not contain query or fragment")
+	}
+	return trimmed, nil
 }
 
 func normalizePort(value int, fallbackValue int) int {

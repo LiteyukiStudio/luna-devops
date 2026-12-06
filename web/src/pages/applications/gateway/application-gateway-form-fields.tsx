@@ -1,18 +1,26 @@
 import type { ComponentProps } from 'react'
 import type { Control, FieldErrors, UseFormRegisterReturn } from 'react-hook-form'
-import type { GatewayRoute } from '@/api'
-import { Controller } from 'react-hook-form'
+import type { GatewayRoute, GatewayRouteSSOScope } from '@/api'
+import { Controller, useController, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { FormField as Field } from '@/components/common/form-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { validateGatewayBypassPathsText } from './gateway-route-auth-utils'
 
 export type GatewayRouteFormValues = Omit<
   GatewayRoute,
-  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
->
+  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authConfig' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
+> & {
+  authSsoScope: GatewayRouteSSOScope
+  authBypassPathsText: string
+  authPassUserHeaders: boolean
+  authAllowPlatformPAT: boolean
+  authAllowBearerBypass: boolean
+}
 
 export function GatewayRouteFormFields({
   applications = [],
@@ -28,6 +36,8 @@ export function GatewayRouteFormFields({
   gatewayAuthSupported = true,
   hostField,
   hostPlaceholder,
+  onAllowBearerBypassChange,
+  onAllowPlatformPATChange,
   onDeploymentTargetChange,
   onRetryDomainSuffix,
   pathField,
@@ -42,11 +52,13 @@ export function GatewayRouteFormFields({
   domainSuffixOptions?: Array<{ label: string, value: string }>
   domainSuffixRetrying?: boolean
   enabledField: ComponentProps<typeof ControlledCheckboxField>['field']
-  errors?: FieldErrors<Partial<GatewayRoute>>
+  errors?: FieldErrors<GatewayRouteFormValues>
   gatewayAuthLoading?: boolean
   gatewayAuthSupported?: boolean
   hostField: UseFormRegisterReturn<'host'>
   hostPlaceholder?: string
+  onAllowBearerBypassChange?: (checked: boolean) => void
+  onAllowPlatformPATChange?: (checked: boolean) => void
   onDeploymentTargetChange?: (deploymentTargetId: string) => void
   onRetryDomainSuffix?: () => void
   pathField: UseFormRegisterReturn<'path'>
@@ -54,6 +66,12 @@ export function GatewayRouteFormFields({
   showApplication?: boolean
 }) {
   const { t } = useTranslation()
+  const authMode = useWatch({ control, name: 'authMode' }) || 'none'
+  const allowBearerBypass = useWatch({ control, name: 'authAllowBearerBypass' })
+  const allowPlatformPAT = useWatch({ control, name: 'authAllowPlatformPAT' })
+  const allowBearerBypassField = useController({ control, name: 'authAllowBearerBypass' }).field
+  const allowPlatformPATField = useController({ control, name: 'authAllowPlatformPAT' }).field
+  const passUserHeadersField = useController({ control, name: 'authPassUserHeaders' }).field
 
   return (
     <>
@@ -230,7 +248,8 @@ export function GatewayRouteFormFields({
               name="authMode"
               rules={{
                 validate: value =>
-                  value !== 'basic'
+                  !value
+                  || value === 'none'
                   || (!gatewayAuthLoading && gatewayAuthSupported)
                   || t('gatewayRoutesPage.authModeUnsupportedHint'),
               }}
@@ -242,6 +261,8 @@ export function GatewayRouteFormFields({
                   <SelectContent>
                     <SelectItem value="none">{t('gatewayRoutesPage.authModeNone')}</SelectItem>
                     <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="basic">{t('gatewayRoutesPage.authModeBasic')}</SelectItem>
+                    <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="bearer">{t('gatewayRoutesPage.authModeBearer')}</SelectItem>
+                    <SelectItem disabled={gatewayAuthLoading || !gatewayAuthSupported} value="platform_sso">{t('gatewayRoutesPage.authModePlatformSso')}</SelectItem>
                   </SelectContent>
                 </Select>
               )}
@@ -252,6 +273,95 @@ export function GatewayRouteFormFields({
           </div>
         )}
       </Field>
+      {(authMode === 'bearer' || authMode === 'platform_sso') && (
+        <div className="grid gap-3 rounded-container border border-border bg-surface-subtle p-3.5">
+          {authMode === 'platform_sso' && (
+            <Field error={errors?.authSsoScope?.message} hint={t('gatewayRoutesPage.authSsoScopeHint')} label={t('gatewayRoutesPage.authSsoScope')}>
+              {fieldControl => (
+                <Controller
+                  control={control}
+                  name="authSsoScope"
+                  render={({ field }) => (
+                    <Select value={field.value || 'project_members'} onValueChange={field.onChange}>
+                      <SelectTrigger {...fieldControl} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="project_members">{t('gatewayRoutesPage.authSsoScopeProjectMembers')}</SelectItem>
+                        <SelectItem value="project_admins">{t('gatewayRoutesPage.authSsoScopeProjectAdmins')}</SelectItem>
+                        <SelectItem value="platform_users">{t('gatewayRoutesPage.authSsoScopePlatformUsers')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              )}
+            </Field>
+          )}
+          {authMode === 'platform_sso' && (
+            <ControlledCheckboxField
+              description={t('gatewayRoutesPage.authAllowBearerBypassHint')}
+              field={{
+                ...allowBearerBypassField,
+                onChange: (checked: boolean) => {
+                  allowBearerBypassField.onChange(checked)
+                  onAllowBearerBypassChange?.(checked)
+                },
+              }}
+            >
+              {t('gatewayRoutesPage.authAllowBearerBypass')}
+            </ControlledCheckboxField>
+          )}
+          {(authMode === 'bearer' || allowBearerBypass) && (
+            <ControlledCheckboxField
+              description={t('gatewayRoutesPage.authAllowPlatformPatHint')}
+              field={{
+                ...allowPlatformPATField,
+                onChange: (checked: boolean) => {
+                  allowPlatformPATField.onChange(checked)
+                  onAllowPlatformPATChange?.(checked)
+                },
+              }}
+            >
+              {t('gatewayRoutesPage.authAllowPlatformPat')}
+            </ControlledCheckboxField>
+          )}
+          {(authMode === 'platform_sso' || allowPlatformPAT) && (
+            <ControlledCheckboxField
+              description={t('gatewayRoutesPage.authPassUserHeadersHint')}
+              field={passUserHeadersField}
+            >
+              {t('gatewayRoutesPage.authPassUserHeaders')}
+            </ControlledCheckboxField>
+          )}
+          <Field
+            error={errors?.authBypassPathsText?.message}
+            hint={t('gatewayRoutesPage.authBypassPathsHint')}
+            label={t('gatewayRoutesPage.authBypassPaths')}
+          >
+            {fieldControl => (
+              <Controller
+                control={control}
+                name="authBypassPathsText"
+                rules={{
+                  validate: (value, formValues) =>
+                    (formValues.authMode !== 'bearer' && formValues.authMode !== 'platform_sso')
+                    || validateGatewayBypassPathsText(value || '')
+                    || t('gatewayRoutesPage.authBypassPathsInvalid'),
+                }}
+                render={({ field }) => (
+                  <Textarea
+                    {...field}
+                    {...fieldControl}
+                    aria-invalid={Boolean(errors?.authBypassPathsText)}
+                    placeholder="/healthz&#10;/api/webhook/"
+                    rows={3}
+                  />
+                )}
+              />
+            )}
+          </Field>
+        </div>
+      )}
       <ControlledCheckboxField
         description={t('gatewayRoutesPage.enabledHint')}
         field={enabledField}

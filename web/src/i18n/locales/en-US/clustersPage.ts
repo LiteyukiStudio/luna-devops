@@ -271,6 +271,8 @@ const clustersPage = {
   gatewayExternalCertTimeoutSeconds: 'Request timeout (seconds)',
   gatewayExternalCertTimeoutHint: 'Set to 0 to inherit the platform default timeout.',
   gatewayExternalCertClearSecret: 'Clear stored cluster signing secret',
+  gatewayForwardAuthBaseUrl: 'ForwardAuth callback base URL (optional)',
+  gatewayForwardAuthBaseUrlHint: 'Optional cluster-internal Service URL (e.g. http://luna-devops-api.luna-devops.svc.cluster.local:8080) for low-latency Traefik ForwardAuth; empty falls back to PUBLIC_BASE_URL.',
 }
 
 export default clustersPage

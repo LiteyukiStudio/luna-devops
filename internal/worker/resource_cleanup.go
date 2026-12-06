@@ -776,6 +776,12 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 		}
 		targetRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").
 			Where("project_id = ? and application_id = ? and deployment_target_id = ?", target.ProjectID, target.ApplicationID, target.ID)
+		if err := tx.Where("route_id in (?)", targetRouteIDs).Delete(&model.GatewayAuthCode{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("route_id in (?)", targetRouteIDs).Delete(&model.GatewayAuthSession{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("route_id in (?)", targetRouteIDs).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 			return err
 		}
@@ -811,6 +817,12 @@ func (r *Runner) finishDeploymentTargetDelete(ctx context.Context, target model.
 func (r *Runner) finishGatewayRouteDelete(route model.GatewayRoute) error {
 	finishedAt := time.Now()
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("route_id = ?", route.ID).Delete(&model.GatewayAuthCode{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("route_id = ?", route.ID).Delete(&model.GatewayAuthSession{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("route_id = ?", route.ID).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 			return err
 		}

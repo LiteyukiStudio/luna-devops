@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { inspectKubeconfig, selectSingleKubeconfigContext } from '@/lib/kubeconfig'
+import { isPlatformAdmin } from '@/lib/roles'
 import { clusterResourcePolicySchema } from '../resources/cluster-resource-policy-schema'
 import { canInspectClusterKubeconfig, defaultGatewayPublicPort, formatGatewayDomainSuffixes, kubeconfigContextOptionLabel, normalizeFormPort, parseGatewayDomainSuffixes } from './cluster-helpers'
 import { ClusterNetworkPolicyStatus } from './cluster-network-policy-status'
@@ -28,7 +29,7 @@ type ClusterForm = Omit<RuntimeCluster, 'gatewayDomainSuffixes' | 'id' | 'create
   gatewayExternalCertClearSecret?: boolean
 }
 
-const clusterNetworkErrorFields: Partial<Record<string, 'networkBlockedCIDRs' | 'networkGatewayNamespace' | 'buildEgressMode' | 'buildPrivateEgressCIDRs' | 'buildPrivateEgressPorts' | 'gatewayExternalCertBaseUrl' | 'gatewayExternalCertTimeoutSeconds'>> = {
+const clusterNetworkErrorFields: Partial<Record<string, 'networkBlockedCIDRs' | 'networkGatewayNamespace' | 'buildEgressMode' | 'buildPrivateEgressCIDRs' | 'buildPrivateEgressPorts' | 'gatewayExternalCertBaseUrl' | 'gatewayExternalCertTimeoutSeconds' | 'gatewayForwardAuthBaseUrl'>> = {
   'runtime_cluster.network_blocked_cidrs_invalid': 'networkBlockedCIDRs',
   'runtime_cluster.network_gateway_namespace_invalid': 'networkGatewayNamespace',
   'runtime_cluster.build_egress_mode_invalid': 'buildEgressMode',
@@ -36,6 +37,7 @@ const clusterNetworkErrorFields: Partial<Record<string, 'networkBlockedCIDRs' | 
   'runtime_cluster.build_private_egress_ports_invalid': 'buildPrivateEgressPorts',
   'runtime_cluster.external_cert_base_url_invalid': 'gatewayExternalCertBaseUrl',
   'runtime_cluster.external_cert_timeout_invalid': 'gatewayExternalCertTimeoutSeconds',
+  'runtime_cluster.forward_auth_base_url_invalid': 'gatewayForwardAuthBaseUrl',
 }
 
 const clusterDefaults: ClusterForm = {
@@ -52,6 +54,7 @@ const clusterDefaults: ClusterForm = {
   gatewayExternalCertSecret: '',
   gatewayExternalCertClearSecret: false,
   gatewayExternalCertTimeoutSeconds: 0,
+  gatewayForwardAuthBaseUrl: '',
   gatewayForwardedHeadersMode: 'preserve',
   gatewayName: 'luna-gateway',
   gatewayNamespace: 'kube-system',
@@ -201,6 +204,7 @@ export function ClusterFormDialog({ editingCluster, open, projects, projectsErro
       gatewayExternalCertSecret: extCertScope === 'cluster' && !values.gatewayExternalCertClearSecret ? (values.gatewayExternalCertSecret ?? '').trim() : '',
       gatewayExternalCertClearSecret: extCertScope === 'cluster' ? Boolean(values.gatewayExternalCertClearSecret) : false,
       gatewayExternalCertTimeoutSeconds: extCertScope === 'cluster' ? extCertTimeout : 0,
+      gatewayForwardAuthBaseUrl: isPlatformAdmin(user?.role) ? (values.gatewayForwardAuthBaseUrl ?? '').trim() : '',
       gatewayHttpListenerPort: normalizeFormPort(values.gatewayHttpListenerPort, 8080),
       gatewayHttpsListenerPort: normalizeFormPort(values.gatewayHttpsListenerPort, 8443),
       gatewayPublicPort: normalizeFormPort(values.gatewayPublicPort, defaultGatewayPublicPort(values.gatewayPublicScheme)),
@@ -490,6 +494,13 @@ export function ClusterFormDialog({ editingCluster, open, projects, projectsErro
                     )}
                   </Field>
                   <Field hint={t('clustersPage.gatewayClassNameHint')} label={t('clustersPage.gatewayClassName')}><Input {...form.register('gatewayClassName')} placeholder={t('clustersPage.gatewayClassNamePlaceholder')} /></Field>
+                  {isPlatformAdmin(user?.role) && (
+                    <div className="md:col-span-2">
+                      <Field error={form.formState.errors.gatewayForwardAuthBaseUrl?.message} hint={t('clustersPage.gatewayForwardAuthBaseUrlHint')} label={t('clustersPage.gatewayForwardAuthBaseUrl')}>
+                        <Input {...form.register('gatewayForwardAuthBaseUrl')} aria-invalid={Boolean(form.formState.errors.gatewayForwardAuthBaseUrl)} placeholder="http://luna-devops-api.luna-devops.svc.cluster.local:8080" />
+                      </Field>
+                    </div>
+                  )}
                   <Field hint={t('clustersPage.gatewayNameHint')} label={t('clustersPage.gatewayName')}><Input {...form.register('gatewayName')} placeholder={t('clustersPage.gatewayNamePlaceholder')} /></Field>
                   <Field hint={t('clustersPage.gatewayNamespaceHint')} label={t('clustersPage.gatewayNamespace')}><Input {...form.register('gatewayNamespace')} placeholder={t('clustersPage.gatewayNamespacePlaceholder')} /></Field>
                   <Field hint={t('clustersPage.gatewayHttpListenerNameHint')} label={t('clustersPage.gatewayHttpListenerName')}><Input {...form.register('gatewayHttpListenerName')} placeholder={t('clustersPage.gatewayHttpListenerNamePlaceholder')} /></Field>
@@ -596,6 +607,7 @@ function formValuesFromCluster(cluster: RuntimeCluster): ClusterForm {
     gatewayExternalCertSecret: '',
     gatewayExternalCertClearSecret: false,
     gatewayExternalCertTimeoutSeconds: cluster.gatewayExternalCertTimeoutSeconds ?? 0,
+    gatewayForwardAuthBaseUrl: cluster.gatewayForwardAuthBaseUrl || '',
     gatewayForwardedHeadersMode: cluster.gatewayForwardedHeadersMode || 'preserve',
     gatewayName: cluster.gatewayName || 'luna-gateway',
     gatewayNamespace: cluster.gatewayNamespace || 'kube-system',

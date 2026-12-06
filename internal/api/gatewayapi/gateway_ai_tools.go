@@ -120,51 +120,60 @@ type aiGatewayRequestRedirect struct {
 	ReplaceFullPath    *string `json:"replaceFullPath,omitempty" desc:"完整路径替换值（与 replacePrefixMatch 互斥）"`
 }
 
+type aiGatewayAuthConfig struct {
+	SSOScope          *string  `json:"ssoScope,omitempty" enum:"project_members|project_admins|platform_users" desc:"platform_sso 访问范围（project_members / project_admins / platform_users）"`
+	PassUserHeaders   *bool    `json:"passUserHeaders,omitempty" desc:"是否向业务 Pod 透传 X-Luna-User-Id / X-Luna-User-Name / X-Luna-User-Email"`
+	AllowPlatformPAT  *bool    `json:"allowPlatformPAT,omitempty" desc:"是否允许具备项目与 gateway:read 权限的平台个人访问令牌（PAT）通过"`
+	AllowBearerBypass *bool    `json:"allowBearerBypass,omitempty" desc:"platform_sso 模式下是否允许路由 Bearer Token 绕过浏览器登录"`
+	BypassPaths       []string `json:"bypassPaths,omitempty" desc:"免鉴权路径前缀列表（最多 20 条，不可包含 .. 或 /.luna-auth）"`
+}
+
 type aiGatewayRouteDTO struct {
-	CreatedAt              time.Time                 `json:"createdAt"`
-	UpdatedAt              time.Time                 `json:"updatedAt"`
-	RequestHeaders         map[string]string         `json:"requestHeaders"`
-	ResponseHeaders        map[string]string         `json:"responseHeaders"`
-	URLRewrite             *aiGatewayURLRewrite      `json:"urlRewrite,omitempty"`
-	RequestRedirect        *aiGatewayRequestRedirect `json:"requestRedirect,omitempty"`
-	CertificateNotAfter    *time.Time                `json:"certificateNotAfter"`
-	ObservedAt             *time.Time                `json:"observedAt,omitempty"`
-	DeleteStartedAt        *time.Time                `json:"deleteStartedAt"`
-	DeleteFinishedAt       *time.Time                `json:"deleteFinishedAt"`
-	ID                     string                    `json:"id"`
-	RouteID                string                    `json:"routeId"`
-	ProjectID              string                    `json:"projectId"`
-	ApplicationID          string                    `json:"applicationId"`
-	DeploymentTargetID     string                    `json:"deploymentTargetId"`
-	Host                   string                    `json:"host"`
-	DomainSuffix           string                    `json:"domainSuffix"`
-	Path                   string                    `json:"path"`
-	PathMatchType          string                    `json:"pathMatchType"`
-	TLSMode                string                    `json:"tlsMode"`
-	AuthMode               string                    `json:"authMode"`
-	SectionName            string                    `json:"sectionName"`
-	ParentGatewayName      string                    `json:"parentGatewayName"`
-	ParentGatewayNamespace string                    `json:"parentGatewayNamespace"`
-	CertificateStatus      string                    `json:"certificateStatus"`
-	CertificateMessage     string                    `json:"certificateMessage"`
-	CertificateIssuerKind  string                    `json:"certificateIssuerKind"`
-	CertificateIssuerName  string                    `json:"certificateIssuerName"`
-	CNAMEName              string                    `json:"cnameName"`
-	CNAMETarget            string                    `json:"cnameTarget"`
-	DNSStatus              string                    `json:"dnsStatus"`
-	Status                 string                    `json:"status"`
-	ObservationCode        string                    `json:"observationCode,omitempty"`
-	DeleteStatus           string                    `json:"deleteStatus"`
-	DeleteMessage          string                    `json:"deleteMessage"`
-	AccessURL              string                    `json:"accessUrl"`
-	RouteSummary           string                    `json:"routeSummary"`
-	CreatedBy              string                    `json:"createdBy"`
-	Conditions             []model.RouteCondition    `json:"conditions"`
-	AuthCredentialCount    int64                     `json:"authCredentialCount"`
-	ServicePort            int                       `json:"servicePort"`
-	BackendWeight          int                       `json:"backendWeight"`
-	Enabled                bool                      `json:"enabled"`
-	IsDefault              bool                      `json:"isDefault"`
+	CreatedAt              time.Time                    `json:"createdAt"`
+	UpdatedAt              time.Time                    `json:"updatedAt"`
+	RequestHeaders         map[string]string            `json:"requestHeaders"`
+	ResponseHeaders        map[string]string            `json:"responseHeaders"`
+	URLRewrite             *aiGatewayURLRewrite         `json:"urlRewrite,omitempty"`
+	RequestRedirect        *aiGatewayRequestRedirect    `json:"requestRedirect,omitempty"`
+	CertificateNotAfter    *time.Time                   `json:"certificateNotAfter"`
+	ObservedAt             *time.Time                   `json:"observedAt,omitempty"`
+	DeleteStartedAt        *time.Time                   `json:"deleteStartedAt"`
+	DeleteFinishedAt       *time.Time                   `json:"deleteFinishedAt"`
+	ID                     string                       `json:"id"`
+	RouteID                string                       `json:"routeId"`
+	ProjectID              string                       `json:"projectId"`
+	ApplicationID          string                       `json:"applicationId"`
+	DeploymentTargetID     string                       `json:"deploymentTargetId"`
+	Host                   string                       `json:"host"`
+	DomainSuffix           string                       `json:"domainSuffix"`
+	Path                   string                       `json:"path"`
+	PathMatchType          string                       `json:"pathMatchType"`
+	TLSMode                string                       `json:"tlsMode"`
+	AuthMode               string                       `json:"authMode"`
+	SectionName            string                       `json:"sectionName"`
+	ParentGatewayName      string                       `json:"parentGatewayName"`
+	ParentGatewayNamespace string                       `json:"parentGatewayNamespace"`
+	CertificateStatus      string                       `json:"certificateStatus"`
+	CertificateMessage     string                       `json:"certificateMessage"`
+	CertificateIssuerKind  string                       `json:"certificateIssuerKind"`
+	CertificateIssuerName  string                       `json:"certificateIssuerName"`
+	CNAMEName              string                       `json:"cnameName"`
+	CNAMETarget            string                       `json:"cnameTarget"`
+	DNSStatus              string                       `json:"dnsStatus"`
+	Status                 string                       `json:"status"`
+	ObservationCode        string                       `json:"observationCode,omitempty"`
+	DeleteStatus           string                       `json:"deleteStatus"`
+	DeleteMessage          string                       `json:"deleteMessage"`
+	AccessURL              string                       `json:"accessUrl"`
+	RouteSummary           string                       `json:"routeSummary"`
+	CreatedBy              string                       `json:"createdBy"`
+	Conditions             []model.RouteCondition       `json:"conditions"`
+	AuthConfig             model.GatewayRouteAuthConfig `json:"authConfig"`
+	AuthCredentialCount    int64                        `json:"authCredentialCount"`
+	ServicePort            int                          `json:"servicePort"`
+	BackendWeight          int                          `json:"backendWeight"`
+	Enabled                bool                         `json:"enabled"`
+	IsDefault              bool                         `json:"isDefault"`
 }
 
 func decodeGatewayURLRewrite(raw string) *aiGatewayURLRewrite {
@@ -275,6 +284,7 @@ func toAIGatewayRouteDTO(route model.GatewayRoute) aiGatewayRouteDTO {
 		ServicePort:            route.ServicePort,
 		TLSMode:                route.TLSMode,
 		AuthMode:               fallback(strings.TrimSpace(route.AuthMode), model.GatewayRouteAuthModeNone),
+		AuthConfig:             model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON),
 		AuthCredentialCount:    route.AuthCredentialCount,
 		SectionName:            route.SectionName,
 		ParentGatewayName:      route.ParentGatewayName,
@@ -536,6 +546,29 @@ func mergeAndEncodeRequestRedirect(existingRaw string, patch *aiGatewayRequestRe
 	return string(encoded), nil
 }
 
+func mergeAIGatewayAuthConfig(base model.GatewayRouteAuthConfig, patch *aiGatewayAuthConfig) *model.GatewayRouteAuthConfig {
+	merged := base
+	if patch == nil {
+		return &merged
+	}
+	if patch.BypassPaths != nil {
+		merged.BypassPaths = append([]string(nil), patch.BypassPaths...)
+	}
+	if patch.SSOScope != nil {
+		merged.SSOScope = strings.TrimSpace(*patch.SSOScope)
+	}
+	if patch.PassUserHeaders != nil {
+		merged.PassUserHeaders = *patch.PassUserHeaders
+	}
+	if patch.AllowPlatformPAT != nil {
+		merged.AllowPlatformPAT = *patch.AllowPlatformPAT
+	}
+	if patch.AllowBearerBypass != nil {
+		merged.AllowBearerBypass = *patch.AllowBearerBypass
+	}
+	return &merged
+}
+
 // --- Input Structs for the 5 Gateway AI Tools ---
 
 type networkListGatewayRoutesInput struct {
@@ -559,21 +592,22 @@ type networkCheckGatewayDomainInput struct {
 }
 
 type networkCreateGatewayRouteInput struct {
-	Host                   *string `json:"host,omitempty" desc:"自定义域名或子域名前缀（省略自动生成默认域名）"`
-	DomainSuffix           *string `json:"domainSuffix,omitempty" desc:"集群允许的网关域名后缀"`
-	Path                   *string `json:"path,omitempty" default:"/" desc:"路由匹配路径"`
-	PathMatchType          *string `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
-	ServicePort            *int    `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
-	TLSMode                *string `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
-	AuthMode               *string `json:"authMode,omitempty" enum:"none|basic" default:"none" desc:"网关级访问保护模式（none: 公开访问；basic: Basic Auth 账号密码保护，仅支持 Traefik 网关）"`
-	SectionName            *string `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
-	ParentGatewayName      *string `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
-	ParentGatewayNamespace *string `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
-	Enabled                *bool   `json:"enabled,omitempty" default:"true" desc:"是否启用路由"`
-	IsDefault              *bool   `json:"isDefault,omitempty" default:"false" desc:"是否设为应用默认主访问入口"`
-	Project                string  `json:"project" desc:"项目 ID 或 identifier"`
-	Application            string  `json:"application" desc:"应用 ID、identifier 或名称"`
-	Target                 string  `json:"target" desc:"支持 targetId、stage 或唯一 name（须已发布生成 K8s Service 且非 internalOnly）"`
+	Host                   *string              `json:"host,omitempty" desc:"自定义域名或子域名前缀（省略自动生成默认域名）"`
+	DomainSuffix           *string              `json:"domainSuffix,omitempty" desc:"集群允许的网关域名后缀"`
+	Path                   *string              `json:"path,omitempty" default:"/" desc:"路由匹配路径"`
+	PathMatchType          *string              `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
+	ServicePort            *int                 `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
+	TLSMode                *string              `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
+	AuthMode               *string              `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso" default:"none" desc:"网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO，仅支持 Traefik 网关）"`
+	AuthConfig             *aiGatewayAuthConfig `json:"authConfig,omitempty" desc:"ForwardAuth 鉴权策略（仅 bearer / platform_sso 模式生效）"`
+	SectionName            *string              `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
+	ParentGatewayName      *string              `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
+	ParentGatewayNamespace *string              `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
+	Enabled                *bool                `json:"enabled,omitempty" default:"true" desc:"是否启用路由"`
+	IsDefault              *bool                `json:"isDefault,omitempty" default:"false" desc:"是否设为应用默认主访问入口"`
+	Project                string               `json:"project" desc:"项目 ID 或 identifier"`
+	Application            string               `json:"application" desc:"应用 ID、identifier 或名称"`
+	Target                 string               `json:"target" desc:"支持 targetId、stage 或唯一 name（须已发布生成 K8s Service 且非 internalOnly）"`
 }
 
 type createGatewayRouteLockedPayload struct {
@@ -594,7 +628,8 @@ type networkUpdateGatewayRouteInput struct {
 	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" desc:"修改路径匹配类型（Exact 需项目 Owner/Admin）"`
 	ServicePort                 *int                      `json:"servicePort,omitempty" min:"1" max:"65535" desc:"修改后端服务端口"`
 	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" desc:"修改 TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动证书；external: 外部 CDN/证书桥接托管）"`
-	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic" desc:"修改网关级访问保护模式（none: 公开访问；basic: Basic Auth 账号密码保护，仅支持 Traefik 网关）"`
+	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso" desc:"修改网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO，仅支持 Traefik 网关）"`
+	AuthConfig                  *aiGatewayAuthConfig      `json:"authConfig,omitempty" desc:"增量更新 ForwardAuth 鉴权策略（仅 bearer / platform_sso 模式生效）"`
 	SectionName                 *string                   `json:"sectionName,omitempty" desc:"指定父 Gateway 监听器名称"`
 	ClearSectionName            *bool                     `json:"clearSectionName,omitempty" desc:"清空自定义监听器名称"`
 	ParentGatewayName           *string                   `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
@@ -745,6 +780,7 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 	if in.AuthMode != nil && strings.TrimSpace(*in.AuthMode) != "" {
 		authModeVal = strings.TrimSpace(*in.AuthMode)
 	}
+	authCfgPtr := mergeAIGatewayAuthConfig(model.GatewayRouteAuthConfig{}, in.AuthConfig)
 	gwInput := gatewayRouteInput{
 		ApplicationID:          app.ID,
 		DeploymentTargetID:     target.ID,
@@ -755,6 +791,7 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 		ServicePort:            servicePort,
 		TLSMode:                tlsMode,
 		AuthMode:               authModeVal,
+		AuthConfig:             authCfgPtr,
 		Enabled:                in.Enabled,
 		IsDefault:              isDefault,
 		SectionName:            sectionName,
@@ -993,6 +1030,11 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 	if in.AuthMode != nil && strings.TrimSpace(*in.AuthMode) != "" {
 		authModeVal = strings.TrimSpace(*in.AuthMode)
 	}
+	baseAuthCfg := model.DecodeGatewayRouteAuthConfig(existing.AuthConfigJSON)
+	if !strings.EqualFold(authModeVal, fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone)) {
+		baseAuthCfg = model.GatewayRouteAuthConfig{}
+	}
+	authCfgPtr := mergeAIGatewayAuthConfig(baseAuthCfg, in.AuthConfig)
 	gwInput := gatewayRouteInput{
 		ApplicationID:          appID,
 		DeploymentTargetID:     targetID,
@@ -1002,6 +1044,7 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 		ServicePort:            servicePort,
 		TLSMode:                tlsMode,
 		AuthMode:               authModeVal,
+		AuthConfig:             authCfgPtr,
 		Enabled:                &enabled,
 		IsDefault:              isDefault,
 		ParentGatewayName:      parentGwName,
@@ -1272,6 +1315,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				{Field: "authMode", After: route.AuthMode, Action: "create"},
 				{Field: "enabled", After: route.Enabled, Action: "create"},
 			}
+			if route.AuthConfigJSON != "" && route.AuthConfigJSON != "{}" {
+				changes = append(changes, aitool.PreviewChange{Field: "authConfig", After: route.AuthConfigJSON, Action: "create"})
+			}
 			impact := []string{
 				fmt.Sprintf("Exposes %s (%s) externally at %s", app.Identifier, target.Stage, firstNonEmpty(route.AccessURL, route.Host+route.Path)),
 			}
@@ -1369,6 +1415,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			addDiff("servicePort", existing.ServicePort, next.ServicePort)
 			addDiff("tlsMode", existing.TLSMode, next.TLSMode)
 			addDiff("authMode", fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone), next.AuthMode)
+			addDiff("authConfig", model.EncodeGatewayRouteAuthConfig(model.DecodeGatewayRouteAuthConfig(existing.AuthConfigJSON)), next.AuthConfigJSON)
 			addDiff("enabled", existing.Enabled, next.Enabled)
 			addDiff("isDefault", existing.IsDefault, next.IsDefault)
 			addDiff("sectionName", existing.SectionName, next.SectionName)
@@ -1423,6 +1470,8 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.ServicePort = next.ServicePort
 			route.TLSMode = next.TLSMode
 			route.AuthMode = next.AuthMode
+			route.AuthConfigJSON = next.AuthConfigJSON
+			route.AuthConfig = next.AuthConfig
 			route.CNAMEName = next.CNAMEName
 			route.CNAMETarget = next.CNAMETarget
 			route.Enabled = next.Enabled
@@ -1439,7 +1488,17 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.HostnameAliases = next.HostnameAliases
 			route.AccessURL = next.AccessURL
 
-			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error { return tx.Save(&route).Error }, route.DeploymentTargetID); err != nil {
+			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error {
+				if err := tx.Save(&route).Error; err != nil {
+					return err
+				}
+				if shouldRevokeGatewaySSOSessions(previousRoute, route) {
+					if err := revokeGatewayRouteSSOSessionsTx(tx, route.ID, time.Now().UTC()); err != nil {
+						return err
+					}
+				}
+				return nil
+			}, route.DeploymentTargetID); err != nil {
 				if errors.Is(err, errGatewayRouteTargetInternal) {
 					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 				}

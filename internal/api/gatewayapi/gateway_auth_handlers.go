@@ -9,7 +9,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -21,25 +24,135 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const (
+	maxGatewayAuthBypassPaths   = 20
+	maxGatewayAuthBypassPathLen = 256
+	maxBearerTokenExpiryDays    = 3650
+	gatewayBearerTokenPrefix    = "lgwt_"
+)
+
 var basicAuthUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
 
 type GatewayRouteAuthCredentialInput struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name" binding:"required"`
-	Password string `json:"password" binding:"required"`
+	ExpiresInDays *int   `json:"expiresInDays"`
+	Kind          string `json:"kind"`
+	Name          string `json:"name" binding:"required"`
+	Password      string `json:"password"`
 }
 
 func normalizeGatewayRouteAuthMode(raw string) (string, bool) {
 	mode := kubeprovider.NormalizeGatewayAuthMode(raw)
 	switch mode {
-	case model.GatewayRouteAuthModeNone, model.GatewayRouteAuthModeBasic:
+	case model.GatewayRouteAuthModeNone,
+		model.GatewayRouteAuthModeBasic,
+		model.GatewayRouteAuthModeBearer,
+		model.GatewayRouteAuthModePlatformSSO:
 		return mode, true
 	default:
 		return "", false
 	}
 }
 
-func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, cluster model.RuntimeCluster) bool {
+func normalizeGatewayRouteAuthConfig(mode string, raw *model.GatewayRouteAuthConfig) (model.GatewayRouteAuthConfig, string, string) {
+	mode = kubeprovider.NormalizeGatewayAuthMode(mode)
+	if mode == model.GatewayRouteAuthModeNone || mode == model.GatewayRouteAuthModeBasic {
+		return model.GatewayRouteAuthConfig{}, "", ""
+	}
+	var input model.GatewayRouteAuthConfig
+	if raw != nil {
+		input = *raw
+	}
+
+	bypassPaths, err := normalizeGatewayAuthBypassPaths(input.BypassPaths)
+	if err != nil {
+		return model.GatewayRouteAuthConfig{}, "gateway_route.auth_bypass_path_invalid", err.Error()
+	}
+
+	switch mode {
+	case model.GatewayRouteAuthModeBearer:
+		return model.GatewayRouteAuthConfig{
+			BypassPaths:      bypassPaths,
+			AllowPlatformPAT: input.AllowPlatformPAT,
+			PassUserHeaders:  input.PassUserHeaders,
+		}, "", ""
+	case model.GatewayRouteAuthModePlatformSSO:
+		scope := strings.ToLower(strings.TrimSpace(input.SSOScope))
+		if scope == "" {
+			scope = model.GatewayRouteSSOScopeProjectMembers
+		}
+		switch scope {
+		case model.GatewayRouteSSOScopeProjectMembers,
+			model.GatewayRouteSSOScopeProjectAdmins,
+			model.GatewayRouteSSOScopePlatformUsers:
+		default:
+			return model.GatewayRouteAuthConfig{}, "gateway_route.auth_sso_scope_invalid", "ssoScope must be project_members, project_admins, or platform_users"
+		}
+		allowPlatformPAT := input.AllowPlatformPAT
+		if !input.AllowBearerBypass {
+			allowPlatformPAT = false
+		}
+		return model.GatewayRouteAuthConfig{
+			BypassPaths:       bypassPaths,
+			SSOScope:          scope,
+			PassUserHeaders:   input.PassUserHeaders,
+			AllowBearerBypass: input.AllowBearerBypass,
+			AllowPlatformPAT:  allowPlatformPAT,
+		}, "", ""
+	default:
+		return model.GatewayRouteAuthConfig{}, "", ""
+	}
+}
+
+func normalizeGatewayAuthBypassPaths(paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(paths))
+	out := make([]string, 0, len(paths))
+	for _, raw := range paths {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		if len(trimmed) > maxGatewayAuthBypassPathLen {
+			return nil, fmt.Errorf("bypass path %q exceeds %d characters", trimmed, maxGatewayAuthBypassPathLen)
+		}
+		if !strings.HasPrefix(trimmed, "/") {
+			return nil, fmt.Errorf("bypass path %q must start with /", trimmed)
+		}
+		if trimmed == "/" {
+			return nil, fmt.Errorf("bypass path cannot be root /")
+		}
+		if strings.ContainsAny(trimmed, " \t\r\n?#\\") {
+			return nil, fmt.Errorf("bypass path %q contains invalid characters", trimmed)
+		}
+		lower := strings.ToLower(trimmed)
+		if strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+			return nil, fmt.Errorf("bypass path %q must not contain encoded traversal sequences", trimmed)
+		}
+		for _, seg := range strings.Split(trimmed, "/") {
+			if seg == "." || seg == ".." {
+				return nil, fmt.Errorf("bypass path %q must not contain dot segments", trimmed)
+			}
+		}
+		if isLunaAuthPath(trimmed) {
+			return nil, fmt.Errorf("bypass path %q cannot overlap /.luna-auth", trimmed)
+		}
+		if !seen[trimmed] {
+			seen[trimmed] = true
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) > maxGatewayAuthBypassPaths {
+		return nil, fmt.Errorf("at most %d bypass paths are allowed", maxGatewayAuthBypassPaths)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, cluster model.RuntimeCluster, publicBaseURL string) bool {
 	if authMode == model.GatewayRouteAuthModeNone {
 		return true
 	}
@@ -56,6 +169,26 @@ func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, clust
 		)
 		return false
 	}
+	if authMode == model.GatewayRouteAuthModeBearer || authMode == model.GatewayRouteAuthModePlatformSSO {
+		if firstNonEmpty(cluster.GatewayForwardAuthBaseURL, publicBaseURL) == "" {
+			writeErrorCode(
+				ctx,
+				http.StatusBadRequest,
+				"gateway_route.forward_auth_url_missing",
+				"forward auth base URL is not configured (set cluster gatewayForwardAuthBaseUrl or PUBLIC_BASE_URL)",
+			)
+			return false
+		}
+	}
+	if authMode == model.GatewayRouteAuthModePlatformSSO && strings.TrimSpace(publicBaseURL) == "" {
+		writeErrorCode(
+			ctx,
+			http.StatusBadRequest,
+			"gateway_route.sso_public_base_url_missing",
+			"PUBLIC_BASE_URL must be configured to enable platform SSO",
+		)
+		return false
+	}
 	return true
 }
 
@@ -64,9 +197,11 @@ func (h *Handlers) populateGatewayRouteAuthCounts(ctx context.Context, routes []
 		return
 	}
 	routeIDs := make([]string, 0, len(routes))
-	for _, route := range routes {
-		if strings.TrimSpace(route.ID) != "" {
-			routeIDs = append(routeIDs, route.ID)
+	for i := range routes {
+		routes[i].AuthMode = kubeprovider.NormalizeGatewayAuthMode(routes[i].AuthMode)
+		routes[i].AuthConfig = model.DecodeGatewayRouteAuthConfig(routes[i].AuthConfigJSON)
+		if strings.TrimSpace(routes[i].ID) != "" {
+			routeIDs = append(routeIDs, routes[i].ID)
 		}
 	}
 	if len(routeIDs) == 0 {
@@ -95,11 +230,11 @@ func (h *Handlers) populateGatewayRouteAuthCounts(ctx context.Context, routes []
 		countsByRouteKind[row.RouteID][row.Kind] = row.Total
 	}
 	for i := range routes {
-		mode := kubeprovider.NormalizeGatewayAuthMode(routes[i].AuthMode)
-		routes[i].AuthMode = mode
-		switch mode {
+		switch routes[i].AuthMode {
 		case model.GatewayRouteAuthModeBasic:
 			routes[i].AuthCredentialCount = countsByRouteKind[routes[i].ID][model.GatewayRouteAuthCredentialKindBasicUser]
+		case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO:
+			routes[i].AuthCredentialCount = countsByRouteKind[routes[i].ID][model.GatewayRouteAuthCredentialKindBearerToken]
 		default:
 			routes[i].AuthCredentialCount = 0
 		}
@@ -114,11 +249,17 @@ func (h *Handlers) ListGatewayRouteAuthCredentials(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	query := h.host.DBFor(ctx).
+		Where("route_id = ? AND project_id = ? AND revoked_at IS NULL", route.ID, route.ProjectID)
+	if kind := strings.ToLower(strings.TrimSpace(ctx.Query("kind"))); kind != "" {
+		if kind != model.GatewayRouteAuthCredentialKindBasicUser && kind != model.GatewayRouteAuthCredentialKindBearerToken {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_kind_invalid", "unsupported gateway auth credential kind")
+			return
+		}
+		query = query.Where("kind = ?", kind)
+	}
 	var items []model.GatewayRouteAuthCredential
-	if err := h.host.DBFor(ctx).
-		Where("route_id = ? AND project_id = ? AND revoked_at IS NULL", route.ID, route.ProjectID).
-		Order("created_at DESC, id DESC").
-		Find(&items).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Find(&items).Error; err != nil {
 		writeError(ctx, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -149,24 +290,53 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 	if kind == "" {
 		kind = model.GatewayRouteAuthCredentialKindBasicUser
 	}
-	if kind != model.GatewayRouteAuthCredentialKindBasicUser {
+	if kind != model.GatewayRouteAuthCredentialKindBasicUser && kind != model.GatewayRouteAuthCredentialKindBearerToken {
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_kind_invalid", "unsupported gateway auth credential kind")
 		return
 	}
-	name := strings.TrimSpace(input.Name)
-	if !basicAuthUsernamePattern.MatchString(name) || strings.HasPrefix(strings.ToLower(name), "__luna_") {
-		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_name_invalid", "basic auth username must match ^[a-zA-Z0-9._@-]{1,64}$ and must not start with __luna_")
-		return
-	}
-	if strings.TrimSpace(input.Password) == "" || len(input.Password) < 8 || len(input.Password) > 72 {
-		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_password_invalid", "basic auth password must be 8 to 72 bytes")
-		return
-	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
-	if err != nil {
-		writeError(ctx, http.StatusInternalServerError, err.Error())
-		return
+	name := strings.TrimSpace(input.Name)
+	var secretHash string
+	var tokenPrefix string
+	var plainToken string
+	var expiresAt *time.Time
+
+	switch kind {
+	case model.GatewayRouteAuthCredentialKindBasicUser:
+		if !basicAuthUsernamePattern.MatchString(name) || strings.HasPrefix(strings.ToLower(name), "__luna_") {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_name_invalid", "basic auth username must match ^[a-zA-Z0-9._@-]{1,64}$ and must not start with __luna_")
+			return
+		}
+		if strings.TrimSpace(input.Password) == "" || len(input.Password) < 8 || len(input.Password) > 72 {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_password_invalid", "basic auth password must be 8 to 72 bytes")
+			return
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+		if err != nil {
+			writeError(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		secretHash = string(hash)
+
+	case model.GatewayRouteAuthCredentialKindBearerToken:
+		if !validBearerTokenLabel(name) {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_name_invalid", "bearer token name must be 1 to 64 printable characters")
+			return
+		}
+		if input.ExpiresInDays != nil {
+			days := *input.ExpiresInDays
+			if days < 0 || days > maxBearerTokenExpiryDays {
+				writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_expiry_invalid", fmt.Sprintf("expiresInDays must be between 0 and %d", maxBearerTokenExpiryDays))
+				return
+			}
+			if days > 0 {
+				exp := time.Now().UTC().Truncate(time.Microsecond).Add(time.Duration(days) * 24 * time.Hour)
+				expiresAt = &exp
+			}
+		}
+		plainToken = gatewayBearerTokenPrefix + transportapi.RandomHex(32)
+		tokenPrefix = plainToken[:12]
+		secretHash = transportapi.HashToken(plainToken)
 	}
 
 	var cred model.GatewayRouteAuthCredential
@@ -175,7 +345,7 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 	shouldSync := false
 	enqueueFailed := false
 
-	err = withGatewayRouteCredentialLock(ctx.Request.Context(), h.host.DBFor(ctx), route.ID, func() error {
+	err := withGatewayRouteCredentialLock(ctx.Request.Context(), h.host.DBFor(ctx), route.ID, func() error {
 		if txErr := h.host.DBFor(ctx).Transaction(func(tx *gorm.DB) error {
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				First(&lockedRoute, "id = ? AND project_id = ?", route.ID, project.ID).Error; err != nil {
@@ -197,15 +367,17 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 
 			now := time.Now().UTC().Truncate(time.Microsecond)
 			cred = model.GatewayRouteAuthCredential{
-				ID:         id.New("gwac"),
-				RouteID:    lockedRoute.ID,
-				ProjectID:  project.ID,
-				Kind:       kind,
-				Name:       name,
-				SecretHash: string(hash),
-				CreatedBy:  user.ID,
-				CreatedAt:  now,
-				UpdatedAt:  now,
+				ID:          id.New("gwac"),
+				RouteID:     lockedRoute.ID,
+				ProjectID:   project.ID,
+				Kind:        kind,
+				Name:        name,
+				SecretHash:  secretHash,
+				TokenPrefix: tokenPrefix,
+				ExpiresAt:   expiresAt,
+				CreatedBy:   user.ID,
+				CreatedAt:   now,
+				UpdatedAt:   now,
 			}
 			if err := tx.Create(&cred).Error; err != nil {
 				if isGatewayAuthCredentialUniqueViolation(err) {
@@ -214,7 +386,9 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 				return err
 			}
 
-			shouldSync = lockedRoute.Enabled && kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
+			shouldSync = kind == model.GatewayRouteAuthCredentialKindBasicUser &&
+				lockedRoute.Enabled &&
+				kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
 			if shouldSync {
 				syncUpdatedAt = monotonicRouteUpdatedAt(now, lockedRoute.UpdatedAt)
 				lockedRoute.UpdatedAt = syncUpdatedAt
@@ -285,6 +459,7 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 		return
 	}
 
+	cred.PlainToken = plainToken
 	h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.create", lockedRoute.ID, true, fmt.Sprintf("credential=%s kind=%s", cred.ID, cred.Kind), ctx.Request.Context())
 	ctx.JSON(http.StatusCreated, cred)
 }
@@ -340,7 +515,9 @@ func (h *Handlers) DeleteGatewayRouteAuthCredential(ctx *gin.Context) {
 				return err
 			}
 
-			shouldSync = lockedRoute.Enabled && kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
+			shouldSync = cred.Kind == model.GatewayRouteAuthCredentialKindBasicUser &&
+				lockedRoute.Enabled &&
+				kubeprovider.NormalizeGatewayAuthMode(lockedRoute.AuthMode) == model.GatewayRouteAuthModeBasic
 			if shouldSync {
 				syncUpdatedAt = monotonicRouteUpdatedAt(now, lockedRoute.UpdatedAt)
 				lockedRoute.UpdatedAt = syncUpdatedAt
@@ -415,6 +592,43 @@ func (h *Handlers) DeleteGatewayRouteAuthCredential(ctx *gin.Context) {
 
 	h.host.AuditWithContext(user.ID, "gateway_route.auth_credential.delete", lockedRoute.ID, true, fmt.Sprintf("credential=%s kind=%s", cred.ID, cred.Kind), ctx.Request.Context())
 	ctx.Status(http.StatusNoContent)
+}
+
+func validBearerTokenLabel(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > 64 {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func shouldRevokeGatewaySSOSessions(prev, next model.GatewayRoute) bool {
+	if kubeprovider.NormalizeGatewayAuthMode(prev.AuthMode) != model.GatewayRouteAuthModePlatformSSO {
+		return false
+	}
+	if kubeprovider.NormalizeGatewayAuthMode(next.AuthMode) != model.GatewayRouteAuthModePlatformSSO {
+		return true
+	}
+	if !next.Enabled {
+		return true
+	}
+	if !strings.EqualFold(strings.TrimSpace(prev.Host), strings.TrimSpace(next.Host)) {
+		return true
+	}
+	return false
+}
+
+func revokeGatewayRouteSSOSessionsTx(tx *gorm.DB, routeID string, now time.Time) error {
+	if err := tx.Model(&model.GatewayAuthSession{}).
+		Where("route_id = ? AND revoked_at IS NULL", routeID).
+		Update("revoked_at", &now).Error; err != nil {
+		return err
+	}
+	return tx.Where("route_id = ?", routeID).Delete(&model.GatewayAuthCode{}).Error
 }
 
 var gatewayRouteCredentialLocks sync.Map

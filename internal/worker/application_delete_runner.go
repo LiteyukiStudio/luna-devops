@@ -233,6 +233,12 @@ func (r *Runner) finishApplicationDelete(ctx context.Context, app model.Applicat
 			return err
 		}
 		appRouteIDs := tx.Model(&model.GatewayRoute{}).Select("id").Where("project_id = ? and application_id = ?", app.ProjectID, app.ID)
+		if err := tx.Where("route_id in (?)", appRouteIDs).Delete(&model.GatewayAuthCode{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("route_id in (?)", appRouteIDs).Delete(&model.GatewayAuthSession{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("route_id in (?)", appRouteIDs).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 			return err
 		}

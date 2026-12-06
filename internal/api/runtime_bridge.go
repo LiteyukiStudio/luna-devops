@@ -6,6 +6,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/api/applicationapi"
 	"github.com/LiteyukiStudio/devops/internal/appstore"
 	"github.com/LiteyukiStudio/devops/internal/model"
+	"github.com/LiteyukiStudio/devops/internal/tasks"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -17,6 +18,18 @@ type runtimeHost struct {
 
 func (host runtimeHost) EnsureRuntimeConfigSetCanMutate(ctx *gin.Context, set model.ProjectRuntimeConfigSet) bool {
 	return host.handlers.ensureRuntimeConfigSetCanMutate(ctx, set)
+}
+func (host runtimeHost) EnqueueGatewayApply(ctx context.Context, route model.GatewayRoute, actorID string) bool {
+	if host.handlers.taskClient == nil {
+		return false
+	}
+	_, err := host.handlers.taskClient.EnqueueGatewayApply(ctx, tasks.GatewayApplyPayload{
+		GatewayRouteID:          route.ID,
+		ProjectID:               route.ProjectID,
+		ActorID:                 actorID,
+		RouteUpdatedAtUnixMicro: route.UpdatedAt.UTC().UnixMicro(),
+	})
+	return err == nil
 }
 func (host runtimeHost) ApplyScopedResourceVisibility(ctx *gin.Context, query *gorm.DB, resourceType string, user model.User, projectID string) (*gorm.DB, bool) {
 	return host.handlers.applyScopedResourceVisibility(ctx, query, resourceType, user, projectID)

@@ -99,6 +99,10 @@ func (limiter *rateLimiter) Allow(ctx context.Context, key string, limit int, wi
 	return limiter.delegate.Allow(ctx, key, limit, window)
 }
 
+func (limiter *rateLimiter) Peek(ctx context.Context, key string, limit int) (bool, error) {
+	return limiter.delegate.Peek(ctx, key, limit)
+}
+
 func (limiter *rateLimiter) Reset(ctx context.Context, key string) error {
 	return limiter.delegate.Reset(ctx, key)
 }

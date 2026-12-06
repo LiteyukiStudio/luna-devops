@@ -24,7 +24,7 @@ func openApplicationDeleteTestDB(t *testing.T, prefix string) *gorm.DB {
 			return db.AutoMigrate(
 				&model.Project{}, &model.RuntimeCluster{}, &model.Application{}, &model.DeploymentTarget{},
 				&model.DeploymentVolumeMount{}, &model.ServiceBinding{}, &model.ProjectTopologyEdge{}, &model.NetworkServiceShare{},
-				&model.DeploymentTargetHookBinding{}, &model.GatewayRoute{}, &model.GatewayRouteAuthCredential{}, &model.RepositoryBinding{},
+				&model.DeploymentTargetHookBinding{}, &model.GatewayRoute{}, &model.GatewayRouteAuthCredential{}, &model.GatewayAuthCode{}, &model.GatewayAuthSession{}, &model.RepositoryBinding{},
 				&model.NetworkEgressException{}, &model.NetworkEgressExceptionGrant{},
 				&model.ScopedResourceProjectBinding{}, &model.NotificationChannel{}, &model.NotificationRule{}, &model.SecretValue{},
 			)

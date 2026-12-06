@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/api/runtimeapi"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -42,4 +43,39 @@ func (gatewayHost) NormalizePort(value, fallbackValue int) int {
 
 func (host gatewayHost) RuntimeClusterForDeploymentTarget(ctx context.Context, target model.DeploymentTarget) (model.RuntimeCluster, error) {
 	return runtimeapi.RuntimeClusterForDeploymentTargetDB(host.handlers.dbWithContext(ctx), target)
+}
+
+func (host gatewayHost) CurrentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool) {
+	if host.handlers == nil || host.handlers.domains.identity == nil {
+		return model.UserSession{}, false
+	}
+	return host.handlers.domains.identity.CurrentSessionFromCookie(ctx)
+}
+
+func (host gatewayHost) AllowGatewayForwardAuthAttempt(ctx *gin.Context, key string, limit int, window time.Duration) (bool, error) {
+	if host.handlers == nil {
+		return true, nil
+	}
+	if host.handlers.rateLimiter == nil {
+		host.handlers.rateLimiter = newRateLimiter()
+	}
+	allowed, err := host.handlers.rateLimiter.allow(ctx.Request.Context(), key, limit, window)
+	if err != nil && host.handlers.mode == "development" {
+		return true, nil
+	}
+	return allowed, err
+}
+
+func (host gatewayHost) PeekGatewayForwardAuthRateLimit(ctx *gin.Context, key string, limit int) (bool, error) {
+	if host.handlers == nil {
+		return true, nil
+	}
+	if host.handlers.rateLimiter == nil {
+		host.handlers.rateLimiter = newRateLimiter()
+	}
+	allowed, err := host.handlers.rateLimiter.Peek(ctx.Request.Context(), key, limit)
+	if err != nil && host.handlers.mode == "development" {
+		return true, nil
+	}
+	return allowed, err
 }

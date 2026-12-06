@@ -377,6 +377,22 @@ func (l *RedisRateLimiter) Allow(parent context.Context, key string, limit int, 
 	return l.allow(parent, key, limit, window)
 }
 
+func (l *RedisRateLimiter) Peek(parent context.Context, key string, limit int) (bool, error) {
+	if limit < 1 {
+		return false, errors.New("rate limit must be positive")
+	}
+	ctx, cancel := context.WithTimeout(parent, 250*time.Millisecond)
+	defer cancel()
+	count, err := l.redis.Get(ctx, "rate_limit:"+key).Int64()
+	if errors.Is(err, redis.Nil) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return count < int64(limit), nil
+}
+
 func (l *rateLimiter) reset(parent context.Context, key string) error {
 	ctx, cancel := context.WithTimeout(parent, 250*time.Millisecond)
 	defer cancel()

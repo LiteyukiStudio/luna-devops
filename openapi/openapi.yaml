@@ -722,6 +722,81 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /api/v1/gateway/forward-auth:
+    get:
+      operationId: forwardAuthGatewayRoute
+      tags: [Gateway]
+      summary: Validate gateway ForwardAuth request (Bearer Token, platform PAT, or platform SSO)
+      security: []
+      x-luna-cli:
+        hidden: true
+        exclusionReason: Protocol endpoint consumed by a browser, webhook, probe, stream, or terminal adapter instead of a regular CLI command.
+      parameters:
+        - name: routeId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Request is authorized to proceed to upstream backend.
+        "302":
+          description: Redirect browser to platform SSO authorization page or back to route after callback.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "405":
+          description: Unsupported HTTP method for SSO callback.
+        "429":
+          description: Too many failed authentication attempts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "503":
+          description: Platform PUBLIC_BASE_URL is not configured for SSO redirect.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/gateway/auth/authorize:
+    post:
+      operationId: authorizeGatewayRouteSSO
+      tags: [Gateway]
+      summary: Mint a single-use gateway SSO callback code for the current browser session
+      security:
+        - SessionCookie: []
+      x-luna-cli:
+        hidden: true
+        exclusionReason: Protocol endpoint consumed by a browser, webhook, probe, stream, or terminal adapter instead of a regular CLI command.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GatewayRouteSSOAuthorizeInput"
+      responses:
+        "200":
+          description: Single-use callback URL issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatewayRouteSSOAuthorizeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: Too many SSO authorization requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /api/v1/auth/providers:
     get:
       operationId: listAuthProviders
@@ -11399,6 +11474,12 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [basic_user, bearer_token]
       responses:
         "200":
           description: Active gateway route authentication credentials (never includes secret hashes).
@@ -11407,6 +11488,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/GatewayRouteAuthCredential" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     post:
@@ -17237,6 +17319,9 @@ components:
         gatewayExternalCertSecret: { type: string, writeOnly: true }
         gatewayExternalCertClearSecret: { type: boolean, writeOnly: true }
         gatewayExternalCertTimeoutSeconds: { type: integer, minimum: 0, maximum: 60 }
+        gatewayForwardAuthBaseUrl:
+          type: string
+          description: Optional internal or cluster-local base URL used by Traefik ForwardAuth middleware (for example http://luna-devops-api.luna-devops.svc.cluster.local:8080). Empty falls back to PUBLIC_BASE_URL.
         gatewayForwardedHeadersMode: { type: string, enum: [preserve, overwrite, none] }
         gatewayTrustedProxyCIDRs: { type: string }
         networkBlockedCIDRs:
@@ -18470,7 +18555,8 @@ components:
         applicationId: { type: string }
         deploymentTargetId: { type: string }
         host: { type: string }
-        authMode: { type: string, enum: [none, basic] }
+        authMode: { type: string, enum: [none, basic, bearer, platform_sso] }
+        authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
         authCredentialCount: { type: integer, format: int64, minimum: 0 }
         status: { type: string, enum: [pending, progressing, ready, active, failed, rejected, unavailable] }
         observationCode: { type: string }
@@ -18955,7 +19041,8 @@ components:
         path: { type: string }
         servicePort: { type: integer, minimum: 1, maximum: 65535 }
         tlsMode: { type: string }
-        authMode: { type: string, enum: [none, basic] }
+        authMode: { type: string, enum: [none, basic, bearer, platform_sso] }
+        authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
         dnsStatus: { type: string }
         status: { type: string }
         enabled: { type: boolean }
@@ -18970,13 +19057,27 @@ components:
         requestRedirect: { type: string }
         backendWeight: { type: integer, minimum: 1 }
         hostnameAliases: { type: string }
+    GatewayRouteAuthConfig:
+      type: object
+      properties:
+        ssoScope:
+          type: string
+          enum: [project_members, project_admins, platform_users]
+        bypassPaths:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 2, maxLength: 256 }
+        passUserHeaders: { type: boolean }
+        allowPlatformPAT: { type: boolean }
+        allowBearerBypass: { type: boolean }
     GatewayRouteAuthCredentialInput:
       type: object
-      required: [name, password]
+      required: [name]
       properties:
-        kind: { type: string, enum: [basic_user], default: basic_user }
+        kind: { type: string, enum: [basic_user, bearer_token], default: basic_user }
         name: { type: string, minLength: 1, maxLength: 64 }
         password: { type: string, minLength: 8, maxLength: 72 }
+        expiresInDays: { type: integer, minimum: 0, maximum: 3650 }
     GatewayRouteAuthCredential:
       type: object
       required: [id, routeId, projectId, kind, name, tokenPrefix, createdBy, createdAt, updatedAt]
@@ -18984,15 +19085,30 @@ components:
         id: { type: string }
         routeId: { type: string }
         projectId: { type: string }
-        kind: { type: string, enum: [basic_user] }
+        kind: { type: string, enum: [basic_user, bearer_token] }
         name: { type: string }
         tokenPrefix: { type: string }
+        token: { type: string, description: "One-time plaintext Bearer token returned only on creation." }
         expiresAt: { type: string, format: date-time, nullable: true }
         lastUsedAt: { type: string, format: date-time, nullable: true }
         revokedAt: { type: string, format: date-time, nullable: true }
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    GatewayRouteSSOAuthorizeInput:
+      type: object
+      required: [routeId, redirect, state]
+      properties:
+        routeId: { type: string, minLength: 1 }
+        redirect: { type: string, minLength: 1, maxLength: 2048 }
+        state: { type: string, minLength: 16, maxLength: 128 }
+    GatewayRouteSSOAuthorizeResponse:
+      type: object
+      required: [callbackUrl, routeHost, expiresInSeconds]
+      properties:
+        callbackUrl: { type: string }
+        routeHost: { type: string }
+        expiresInSeconds: { type: integer, minimum: 1 }
     BillingRateRule:
       type: object
       required: [id, meter, unit, creditsPerUnit, enabled, description, createdAt, updatedAt]

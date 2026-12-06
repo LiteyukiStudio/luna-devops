@@ -91,13 +91,13 @@ func TestNormalizeGatewayRouteAuthModeAndClusterSupport(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	if !validateGatewayRouteAuthForCluster(c, model.GatewayRouteAuthModeBasic, model.RuntimeCluster{GatewayClassName: "traefik"}) {
+	if !validateGatewayRouteAuthForCluster(c, model.GatewayRouteAuthModeBasic, model.RuntimeCluster{GatewayClassName: "traefik"}, "https://devops.example.com") {
 		t.Fatalf("expected traefik cluster to support basic auth, status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
 	recUnsupported := httptest.NewRecorder()
 	cUnsupported, _ := gin.CreateTestContext(recUnsupported)
-	if validateGatewayRouteAuthForCluster(cUnsupported, model.GatewayRouteAuthModeBasic, model.RuntimeCluster{GatewayClassName: "envoy-gateway"}) {
+	if validateGatewayRouteAuthForCluster(cUnsupported, model.GatewayRouteAuthModeBasic, model.RuntimeCluster{GatewayClassName: "envoy-gateway"}, "https://devops.example.com") {
 		t.Fatal("expected envoy-gateway to be rejected")
 	}
 	if recUnsupported.Code != http.StatusBadRequest || !strings.Contains(recUnsupported.Body.String(), "gateway_route.auth_adapter_unsupported") {

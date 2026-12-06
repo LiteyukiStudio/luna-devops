@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -18,12 +19,15 @@ import (
 )
 
 const (
-	GatewayAuthModeNone  = "none"
-	GatewayAuthModeBasic = "basic"
+	GatewayAuthModeNone        = "none"
+	GatewayAuthModeBasic       = "basic"
+	GatewayAuthModeBearer      = "bearer"
+	GatewayAuthModePlatformSSO = "platform_sso"
 
 	traefikMiddlewareGroup = "traefik.io"
 	traefikMiddlewareKind  = "Middleware"
 	lockedBasicAuthUser    = "__luna_locked__"
+	gatewaySSOCookieName   = "__luna_gw_auth"
 )
 
 var traefikMiddlewareGVR = schema.GroupVersionResource{
@@ -43,7 +47,9 @@ type GatewayAuthSpec struct {
 	ServiceName        string
 	Namespace          string
 	RouteName          string
+	ForwardAuthURL     string
 	BasicAuthUsers     []string
+	PassUserHeaders    bool
 }
 
 // GatewayAuthAdapter 抽象不同 Gateway API 控制器（如 Traefik / Envoy Gateway）的鉴权资源下发逻辑。
@@ -104,7 +110,7 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 	if mode == GatewayAuthModeNone {
 		return nil, nil
 	}
-	if mode != GatewayAuthModeBasic {
+	if mode != GatewayAuthModeBasic && mode != GatewayAuthModeBearer && mode != GatewayAuthModePlatformSSO {
 		return nil, fmt.Errorf("unsupported gateway auth mode %q for traefik adapter", mode)
 	}
 	if client.client == nil || client.dynamic == nil {
@@ -119,12 +125,51 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 	authName := gatewayAuthResourceName(routeName)
 	labels := gatewayLabelsForSpec(spec.ProjectID, spec.ApplicationID, spec.DeploymentTargetID, spec.RouteID, spec.ServiceName)
 
-	usersPayload, err := buildBasicAuthUsersPayload(spec.BasicAuthUsers)
-	if err != nil {
-		return nil, err
-	}
-	if err := client.applyGatewayAuthSecret(ctx, namespace, authName, spec.RouteID, labels, usersPayload); err != nil {
-		return nil, err
+	var middlewareSpec map[string]any
+	switch mode {
+	case GatewayAuthModeBasic:
+		usersPayload, err := buildBasicAuthUsersPayload(spec.BasicAuthUsers)
+		if err != nil {
+			return nil, err
+		}
+		if err := client.applyGatewayAuthSecret(ctx, namespace, authName, spec.RouteID, labels, usersPayload); err != nil {
+			return nil, err
+		}
+		middlewareSpec = map[string]any{
+			"basicAuth": map[string]any{
+				"secret":       authName,
+				"removeHeader": true,
+			},
+		}
+	case GatewayAuthModeBearer, GatewayAuthModePlatformSSO:
+		forwardAuthURL, err := validateGatewayForwardAuthAddress(spec.ForwardAuthURL)
+		if err != nil {
+			return nil, err
+		}
+		forwardAuthSpec := map[string]any{
+			"address":            forwardAuthURL,
+			"trustForwardHeader": false,
+			"authRequestHeaders": []any{
+				"Authorization",
+				"Cookie",
+				"Accept",
+			},
+			// 始终声明 Authorization 与 X-Luna-User-* 为 authResponseHeaders，利用 Traefik 先删除再按响应回写的语义：
+			// 1) 防止外部请求在 bypassPaths 或未开启 passUserHeaders 时伪造 X-Luna-User-*；
+			// 2) 消费路由 Bearer Token 或平台 PAT 时不回写 Authorization，防止凭据泄漏到上游业务容器。
+			"authResponseHeaders": []any{
+				"Authorization",
+				"X-Luna-User-Id",
+				"X-Luna-User-Name",
+				"X-Luna-User-Email",
+			},
+		}
+		if mode == GatewayAuthModePlatformSSO {
+			forwardAuthSpec["addAuthCookiesToResponse"] = []any{gatewaySSOCookieName}
+		}
+		middlewareSpec = map[string]any{
+			"forwardAuth": forwardAuthSpec,
+		}
 	}
 
 	middlewareObj := &unstructured.Unstructured{
@@ -136,16 +181,17 @@ func (traefikAuthAdapter) Apply(ctx context.Context, client *Client, spec Gatewa
 				"namespace": namespace,
 				"labels":    stringMapToAnyMap(labels),
 			},
-			"spec": map[string]any{
-				"basicAuth": map[string]any{
-					"secret":       authName,
-					"removeHeader": true,
-				},
-			},
+			"spec": middlewareSpec,
 		},
 	}
 	if err := client.applyTraefikMiddleware(ctx, namespace, authName, spec.RouteID, middlewareObj); err != nil {
 		return nil, err
+	}
+	// 从 Basic Auth 切换为 ForwardAuth 模式时，清理遗留的 Basic Auth htpasswd Secret。
+	if mode != GatewayAuthModeBasic {
+		if err := client.deleteGatewayAuthSecretIfOwned(ctx, namespace, authName, spec.RouteID); err != nil {
+			return nil, err
+		}
 	}
 
 	return []gatewayv1.HTTPRouteFilter{{
@@ -184,23 +230,51 @@ func (traefikAuthAdapter) Cleanup(ctx context.Context, client *Client, namespace
 	}
 
 	if client.client != nil {
-		secrets := client.client.CoreV1().Secrets(namespace)
-		existing, err := secrets.Get(ctx, authName, metav1.GetOptions{})
-		if err != nil {
-			if !apierrors.IsNotFound(err) {
-				return fmt.Errorf("get gateway auth Secret %s/%s: %w", namespace, authName, err)
-			}
-		} else if existing != nil {
-			if err := verifyGatewayAuthOwnership("Secret", existing.Labels, routeID); err != nil {
-				return err
-			}
-			if err := secrets.Delete(ctx, authName, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
-				return fmt.Errorf("delete gateway auth Secret %s/%s: %w", namespace, authName, err)
-			}
+		if err := client.deleteGatewayAuthSecretIfOwned(ctx, namespace, authName, routeID); err != nil {
+			return err
 		}
 	}
 
 	return nil
+}
+
+func (c *Client) deleteGatewayAuthSecretIfOwned(ctx context.Context, namespace, authName, routeID string) error {
+	secrets := c.client.CoreV1().Secrets(namespace)
+	existing, err := secrets.Get(ctx, authName, metav1.GetOptions{})
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("get gateway auth Secret %s/%s: %w", namespace, authName, err)
+	}
+	if existing == nil {
+		return nil
+	}
+	if err := verifyGatewayAuthOwnership("Secret", existing.Labels, routeID); err != nil {
+		return err
+	}
+	if err := secrets.Delete(ctx, authName, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete gateway auth Secret %s/%s: %w", namespace, authName, err)
+	}
+	return nil
+}
+
+func validateGatewayForwardAuthAddress(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", fmt.Errorf("gateway forward auth address is required")
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("gateway forward auth address is invalid: %w", err)
+	}
+	if (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.TrimSpace(parsed.Host) == "" {
+		return "", fmt.Errorf("gateway forward auth address must be an http or https URL")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("gateway forward auth address must not contain embedded credentials")
+	}
+	return trimmed, nil
 }
 
 func (c *Client) applyGatewayAuthSecret(ctx context.Context, namespace, name, routeID string, labels map[string]string, usersPayload string) error {

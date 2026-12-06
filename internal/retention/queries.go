@@ -175,6 +175,38 @@ WHERE target.id = victims.id`,
 			{
 				requireExpired: true,
 				countSQL: `SELECT COUNT(*) AS count
+FROM gateway_auth_codes
+WHERE expires_at >= ? AND expires_at < ? AND expires_at <= ?`,
+				deleteSQL: `WITH victims AS (
+    SELECT code_hash
+    FROM gateway_auth_codes
+    WHERE expires_at >= ? AND expires_at < ? AND expires_at <= ?
+    ORDER BY expires_at, code_hash
+    LIMIT 1000
+)
+DELETE FROM gateway_auth_codes AS target
+USING victims
+WHERE target.code_hash = victims.code_hash`,
+			},
+			{
+				requireExpired: true,
+				countSQL: `SELECT COUNT(*) AS count
+FROM gateway_auth_sessions
+WHERE expires_at >= ? AND expires_at < ? AND expires_at <= ?`,
+				deleteSQL: `WITH victims AS (
+    SELECT id
+    FROM gateway_auth_sessions
+    WHERE expires_at >= ? AND expires_at < ? AND expires_at <= ?
+    ORDER BY expires_at, id
+    LIMIT 1000
+)
+DELETE FROM gateway_auth_sessions AS target
+USING victims
+WHERE target.id = victims.id`,
+			},
+			{
+				requireExpired: true,
+				countSQL: `SELECT COUNT(*) AS count
 FROM oauth_applications AS app
 WHERE app.registration_source = 'dynamic'
   AND app.created_at >= ? AND app.created_at < ?

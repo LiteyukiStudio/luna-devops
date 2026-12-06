@@ -80,6 +80,8 @@ func NewRouterWithStaticFSAndMetricsConfig(db *gorm.DB, staticFS fs.FS, httpMetr
 		v1.GET("/gateway/external-cert-settings", domains.identity.PlatformAdminMiddleware(), domains.gateway.GetPlatformExternalCertSettings)
 		v1.PUT("/gateway/external-cert-settings", domains.identity.PlatformAdminMiddleware(), domains.gateway.UpdatePlatformExternalCertSettings)
 		v1.POST("/gateway/external-cert-settings/test", domains.identity.PlatformAdminMiddleware(), domains.gateway.TestPlatformExternalCertSettings)
+		v1.GET("/gateway/forward-auth", domains.gateway.ForwardAuthGatewayRoute)
+		v1.POST("/gateway/auth/authorize", domains.gateway.AuthorizeGatewayRouteSSO)
 		v1.GET("/auth/providers", domains.identity.ListAuthProviders)
 		v1.GET("/auth/oidc/callback-url", domains.identity.GetOIDCCallbackURL)
 		v1.POST("/auth/providers", domains.identity.PlatformAdminMiddleware(), domains.identity.CreateAuthProvider)

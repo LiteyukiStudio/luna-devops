@@ -34,6 +34,10 @@ type Host interface {
 	RuntimeProjectNamespace(project model.Project) string
 	DeploymentTargetResourceName(target model.DeploymentTarget) string
 	RuntimeClusterForDeploymentTarget(ctx context.Context, target model.DeploymentTarget) (model.RuntimeCluster, error)
+	PublicBaseURL() string
+	CurrentSessionFromCookie(ctx *gin.Context) (model.UserSession, bool)
+	AllowGatewayForwardAuthAttempt(ctx *gin.Context, key string, limit int, window time.Duration) (bool, error)
+	PeekGatewayForwardAuthRateLimit(ctx *gin.Context, key string, limit int) (bool, error)
 }
 
 type Handler struct {

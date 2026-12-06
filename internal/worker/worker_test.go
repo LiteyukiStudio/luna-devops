@@ -1758,3 +1758,41 @@ func TestBuildJobResourceRequirementsFollowsClusterResourcePolicy(t *testing.T) 
 		t.Fatal("expected invalid cluster resource policy to return error")
 	}
 }
+
+func TestResolveGatewayForwardAuthURL(t *testing.T) {
+	spec, err := httpRouteSpec(
+		model.GatewayRoute{
+			ID:       "gwr_1",
+			Host:     "demo.example.com",
+			Path:     "/",
+			TLSMode:  "http-only",
+			AuthMode: model.GatewayRouteAuthModePlatformSSO,
+			AuthConfigJSON: model.EncodeGatewayRouteAuthConfig(model.GatewayRouteAuthConfig{
+				SSOScope:        model.GatewayRouteSSOScopeProjectMembers,
+				PassUserHeaders: true,
+			}),
+		},
+		model.Project{ID: "prj_1", Identifier: "demo"},
+		model.Application{ID: "app_1", Identifier: "web"},
+		model.RuntimeCluster{GatewayClassName: "traefik", GatewayForwardAuthBaseURL: "http://luna-api.luna.svc.cluster.local:8080/"},
+		"luna-demo",
+		"web-prod",
+	)
+	if err != nil {
+		t.Fatalf("httpRouteSpec error = %v", err)
+	}
+	if !spec.Auth.PassUserHeaders {
+		t.Fatalf("expected spec.Auth.PassUserHeaders=true")
+	}
+	gotURL, err := resolveGatewayForwardAuthURL(model.RuntimeCluster{GatewayForwardAuthBaseURL: "http://luna-api.luna.svc.cluster.local:8080/"}, "https://devops.example.com", "gwr_1")
+	if err != nil || gotURL != "http://luna-api.luna.svc.cluster.local:8080/api/v1/gateway/forward-auth?routeId=gwr_1" {
+		t.Fatalf("resolveGatewayForwardAuthURL cluster override = %q, err=%v", gotURL, err)
+	}
+	gotFallback, err := resolveGatewayForwardAuthURL(model.RuntimeCluster{}, "https://devops.example.com/", "gwr_1")
+	if err != nil || gotFallback != "https://devops.example.com/api/v1/gateway/forward-auth?routeId=gwr_1" {
+		t.Fatalf("resolveGatewayForwardAuthURL public fallback = %q, err=%v", gotFallback, err)
+	}
+	if _, err := resolveGatewayForwardAuthURL(model.RuntimeCluster{}, "", "gwr_1"); err == nil {
+		t.Fatalf("expected error when neither cluster forwardAuth URL nor PUBLIC_BASE_URL is configured")
+	}
+}

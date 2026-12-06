@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -275,8 +276,17 @@ func httpRouteSpec(route model.GatewayRoute, project model.Project, application 
 			ServiceName:        firstNonEmpty(serviceName, dnsLabel(application.Identifier)),
 			Namespace:          namespace,
 			RouteName:          gatewayRuntimeName(route),
+			PassUserHeaders:    model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON).PassUserHeaders,
 		},
 	}, nil
+}
+
+func resolveGatewayForwardAuthURL(cluster model.RuntimeCluster, publicBaseURL, routeID string) (string, error) {
+	base := strings.TrimRight(firstNonEmpty(cluster.GatewayForwardAuthBaseURL, publicBaseURL), "/")
+	if base == "" {
+		return "", fmt.Errorf("gateway forward auth base URL is not configured (set cluster gatewayForwardAuthBaseUrl or PUBLIC_BASE_URL)")
+	}
+	return base + "/api/v1/gateway/forward-auth?routeId=" + url.QueryEscape(strings.TrimSpace(routeID)), nil
 }
 
 func gatewayRouteSectionName(route model.GatewayRoute, cluster model.RuntimeCluster) string {

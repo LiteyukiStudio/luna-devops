@@ -1925,6 +1925,7 @@ export interface RuntimeCluster {
   gatewayExternalCertBaseUrl?: string
   gatewayExternalCertSecretSet?: boolean
   gatewayExternalCertTimeoutSeconds?: number
+  gatewayForwardAuthBaseUrl?: string
   gatewayForwardedHeadersMode: 'preserve' | 'overwrite' | 'none'
   gatewayTrustedProxyCIDRs: string
   networkBlockedCIDRs: string
@@ -2365,9 +2366,19 @@ export interface DeploymentTargetEventPage extends PaginatedResponse<DeploymentT
   observedAt: string
 }
 
-export type GatewayRouteAuthMode = 'none' | 'basic'
+export type GatewayRouteAuthMode = 'none' | 'basic' | 'bearer' | 'platform_sso'
 
-export type GatewayRouteAuthCredentialKind = 'basic_user'
+export type GatewayRouteSSOScope = 'project_members' | 'project_admins' | 'platform_users'
+
+export interface GatewayRouteAuthConfig {
+  ssoScope?: GatewayRouteSSOScope
+  bypassPaths?: string[]
+  passUserHeaders?: boolean
+  allowPlatformPAT?: boolean
+  allowBearerBypass?: boolean
+}
+
+export type GatewayRouteAuthCredentialKind = 'basic_user' | 'bearer_token'
 
 export interface GatewayRouteAuthCredential {
   id: string
@@ -2376,6 +2387,7 @@ export interface GatewayRouteAuthCredential {
   kind: GatewayRouteAuthCredentialKind
   name: string
   tokenPrefix: string
+  token?: string
   expiresAt?: string | null
   lastUsedAt?: string | null
   revokedAt?: string | null
@@ -2387,7 +2399,14 @@ export interface GatewayRouteAuthCredential {
 export interface GatewayRouteAuthCredentialInput {
   kind?: GatewayRouteAuthCredentialKind
   name: string
-  password: string
+  password?: string
+  expiresInDays?: number
+}
+
+export interface GatewayRouteSSOAuthorizeResponse {
+  callbackUrl: string
+  routeHost: string
+  expiresInSeconds: number
 }
 
 export interface GatewayRoute {
@@ -2401,6 +2420,7 @@ export interface GatewayRoute {
   servicePort: number
   tlsMode: 'http-only' | 'http-challenge' | 'manual-cert' | 'external'
   authMode?: GatewayRouteAuthMode
+  authConfig?: GatewayRouteAuthConfig
   authCredentialCount?: number
   certificateStatus: 'disabled' | 'pending' | 'issued' | 'ready' | 'degraded' | 'failed' | 'expired' | 'not-configured' | 'unavailable'
   certificateMessage?: string

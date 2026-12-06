@@ -192,12 +192,20 @@ func (r *Runner) applyGatewayAPIResources(ctx context.Context, payload tasks.Gat
 	if err := r.verifyGatewayApplyGeneration(ctx, payload); err != nil {
 		return err
 	}
-	if kubeprovider.NormalizeGatewayAuthMode(route.AuthMode) == model.GatewayRouteAuthModeBasic {
+	authMode := kubeprovider.NormalizeGatewayAuthMode(route.AuthMode)
+	switch authMode {
+	case model.GatewayRouteAuthModeBasic:
 		users, err := r.gatewayRouteBasicAuthUsers(ctx, route.ID)
 		if err != nil {
 			return err
 		}
 		spec.Auth.BasicAuthUsers = users
+	case model.GatewayRouteAuthModeBearer, model.GatewayRouteAuthModePlatformSSO:
+		forwardAuthURL, err := resolveGatewayForwardAuthURL(cluster, r.publicBaseURL, route.ID)
+		if err != nil {
+			return err
+		}
+		spec.Auth.ForwardAuthURL = forwardAuthURL
 	}
 	if err := manager.ApplyHTTPRoute(ctx, spec); err != nil {
 		return err

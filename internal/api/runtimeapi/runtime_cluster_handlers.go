@@ -76,7 +76,7 @@ func (h *Handlers) CreateRuntimeCluster(ctx *gin.Context) {
 		return
 	}
 	clusterID := id.New("clu")
-	cluster, flattenedKubeconfig, ok := h.runtimeClusterFromInput(ctx, user, input, clusterID)
+	cluster, flattenedKubeconfig, ok := h.runtimeClusterFromInput(ctx, user, input, clusterID, nil)
 	if !ok {
 		return
 	}
@@ -122,12 +122,12 @@ func (h *Handlers) UpdateRuntimeCluster(ctx *gin.Context) {
 		writeError(ctx, http.StatusForbidden, "只有创建者或平台管理员可以替换 kubeconfig")
 		return
 	}
-	next, flattenedKubeconfig, ok := h.runtimeClusterFromInput(ctx, user, input, existing.ID)
+	next, flattenedKubeconfig, ok := h.runtimeClusterFromInput(ctx, user, input, existing.ID, &existing)
 	if !ok {
 		return
 	}
 	kubeconfigReplaced := strings.TrimSpace(input.Kubeconfig) != ""
-	previous, updated, grantsPruned, networkChanged, err := h.updateRuntimeClusterWithDefault(existing.ID, next, flattenedKubeconfig, kubeconfigReplaced, user.ID, ctx.Request.Context())
+	previous, updated, grantsPruned, networkChanged, forwardAuthChanged, err := h.updateRuntimeClusterWithDefault(existing.ID, next, flattenedKubeconfig, kubeconfigReplaced, user.ID, ctx.Request.Context())
 	if err != nil {
 		if previous.ID == "" {
 			previous = existing
@@ -150,6 +150,9 @@ func (h *Handlers) UpdateRuntimeCluster(ctx *gin.Context) {
 	if networkChanged || grantsPruned {
 		// 立即重新下发项目空间网络策略；入队失败时由 Worker 周期同步兜底。
 		h.host.EnqueueNetworkPolicyReconcile(ctx.Request.Context(), updated.ID)
+	}
+	if forwardAuthChanged {
+		h.reconcileClusterForwardAuthRoutes(ctx.Request.Context(), updated, user.ID)
 	}
 	if kubeconfigReplaced {
 		// 换了集群凭据可能换了集群，重新探测 NetworkPolicy 执行能力；失败时由周期探测兜底。

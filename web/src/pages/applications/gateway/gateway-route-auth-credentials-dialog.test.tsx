@@ -58,7 +58,7 @@ const sampleRoute: GatewayRoute = {
   createdAt: '2026-12-06T00:00:00Z',
 }
 
-function renderDialog() {
+function renderDialog(route: GatewayRoute = sampleRoute) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   })
@@ -67,7 +67,7 @@ function renderDialog() {
       <GatewayRouteAuthCredentialsDialog
         open
         projectId="prj_1"
-        route={sampleRoute}
+        route={route}
         onOpenChange={() => {}}
       />
     </QueryClientProvider>,
@@ -141,5 +141,56 @@ describe('gateway route auth credentials dialog', () => {
     const confirmDialog = await screen.findByRole('alertdialog', { name: i18next.t('gatewayRoutesPage.deleteAuthCredentialTitle') })
     await user.click(within(confirmDialog).getByRole('button', { name: i18next.t('common.delete') }))
     await waitFor(() => expect(mocks.deleteGatewayRouteAuthCredential).toHaveBeenCalledWith('prj_1', 'gwr_1', 'gwac_1'))
+  })
+
+  it('creates a Bearer token and displays the one-time secret banner', async () => {
+    const user = userEvent.setup()
+    mocks.listGatewayRouteAuthCredentials.mockResolvedValueOnce([
+      {
+        id: 'gwac_bt_1',
+        routeId: 'gwr_2',
+        projectId: 'prj_1',
+        kind: 'bearer_token',
+        name: 'prod-alloy',
+        tokenPrefix: 'lgwt_abcdef1',
+        expiresAt: null,
+        lastUsedAt: null,
+        createdBy: 'usr_1',
+        createdAt: '2026-12-06T00:00:00Z',
+        updatedAt: '2026-12-06T00:00:00Z',
+      },
+    ])
+    mocks.createGatewayRouteAuthCredential.mockResolvedValueOnce({
+      id: 'gwac_bt_2',
+      routeId: 'gwr_2',
+      projectId: 'prj_1',
+      kind: 'bearer_token',
+      name: 'ci-runner',
+      tokenPrefix: 'lgwt_9999999',
+      token: 'lgwt_9999999secretvalue1234567890',
+      expiresAt: '2027-03-06T00:00:00Z',
+      createdBy: 'usr_1',
+      createdAt: '2026-12-06T01:00:00Z',
+      updatedAt: '2026-12-06T01:00:00Z',
+    })
+
+    renderDialog({ ...sampleRoute, authMode: 'bearer', id: 'gwr_2' })
+
+    const dialog = await screen.findByRole('dialog', { name: i18next.t('gatewayRoutesPage.bearerTokensDialogTitle') })
+    expect(await within(dialog).findByText('prod-alloy')).toBeInTheDocument()
+    expect(within(dialog).getByText('lgwt_abcdef1…')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: i18next.t('gatewayRoutesPage.deleteBearerTokenAria', { name: 'prod-alloy' }) })).toBeInTheDocument()
+    expect(mocks.listGatewayRouteAuthCredentials).toHaveBeenCalledWith('prj_1', 'gwr_2', 'bearer_token')
+
+    const nameInput = within(dialog).getByLabelText(new RegExp(`^${i18next.t('gatewayRoutesPage.bearerTokenName')}`), { selector: 'input' })
+    await user.type(nameInput, 'ci-runner')
+    await user.click(within(dialog).getByRole('button', { name: i18next.t('gatewayRoutesPage.addBearerToken') }))
+
+    await waitFor(() => expect(mocks.createGatewayRouteAuthCredential).toHaveBeenCalledWith('prj_1', 'gwr_2', {
+      expiresInDays: 90,
+      kind: 'bearer_token',
+      name: 'ci-runner',
+    }))
+    expect(await within(dialog).findByText('lgwt_9999999secretvalue1234567890')).toBeInTheDocument()
   })
 })

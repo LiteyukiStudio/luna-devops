@@ -108,6 +108,12 @@ func cleanupProjectReferences(ctx context.Context, tx *gorm.DB, secrets secret.S
 	if err := tx.Where("project_id = ?", projectID).Delete(&model.DeploymentTargetHookBinding{}).Error; err != nil {
 		return err
 	}
+	if err := tx.Where("project_id = ?", projectID).Delete(&model.GatewayAuthCode{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("project_id = ?", projectID).Delete(&model.GatewayAuthSession{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("project_id = ?", projectID).Delete(&model.GatewayRouteAuthCredential{}).Error; err != nil {
 		return err
 	}

@@ -271,6 +271,8 @@ const clustersPage = {
   gatewayExternalCertTimeoutSeconds: '请求超时（秒）',
   gatewayExternalCertTimeoutHint: '填 0 表示沿用平台默认超时。',
   gatewayExternalCertClearSecret: '清除已保存的集群签名密钥',
+  gatewayForwardAuthBaseUrl: 'ForwardAuth 回调基址（可选）',
+  gatewayForwardAuthBaseUrlHint: '同集群部署时可填集群内 Service 地址（例如 http://luna-devops-api.luna-devops.svc.cluster.local:8080）以降低延迟；留空则使用平台 PUBLIC_BASE_URL。',
 }
 
 export default clustersPage

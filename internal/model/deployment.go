@@ -42,6 +42,7 @@ type RuntimeCluster struct {
 	GatewayExternalCertScope          string         `gorm:"not null;default:platform" json:"gatewayExternalCertScope"`
 	GatewayExternalCertBaseURL        string         `gorm:"not null;default:''" json:"gatewayExternalCertBaseUrl"`
 	GatewayExternalCertSecretRef      string         `gorm:"not null;default:''" json:"-"`
+	GatewayForwardAuthBaseURL         string         `gorm:"column:gateway_forward_auth_base_url;not null;default:''" json:"gatewayForwardAuthBaseUrl"`
 	GatewayForwardedHeadersMode       string         `gorm:"not null;default:preserve" json:"gatewayForwardedHeadersMode"`
 	GatewayTrustedProxyCIDRs          string         `gorm:"column:gateway_trusted_proxy_cidrs;type:text;not null;default:''" json:"gatewayTrustedProxyCIDRs"`
 	GatewayDefaultRequestHeaders      string         `gorm:"type:text;not null;default:''" json:"gatewayDefaultRequestHeaders"`

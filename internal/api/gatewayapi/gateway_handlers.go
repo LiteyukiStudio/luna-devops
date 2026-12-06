@@ -6,6 +6,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/runtimecluster"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
@@ -137,6 +138,10 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	if strings.TrimSpace(input.AuthMode) == "" {
 		input.AuthMode = route.AuthMode
 	}
+	if input.AuthConfig == nil && strings.EqualFold(strings.TrimSpace(input.AuthMode), strings.TrimSpace(route.AuthMode)) {
+		existingCfg := model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON)
+		input.AuthConfig = &existingCfg
+	}
 	next, ok := h.gatewayRouteFromInput(ctx, project, user, route.CreatedBy, input, route.ID)
 	if !ok {
 		return
@@ -159,6 +164,8 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.ServicePort = next.ServicePort
 	route.TLSMode = next.TLSMode
 	route.AuthMode = next.AuthMode
+	route.AuthConfigJSON = next.AuthConfigJSON
+	route.AuthConfig = next.AuthConfig
 	route.CNAMEName = next.CNAMEName
 	route.CNAMETarget = next.CNAMETarget
 	route.Enabled = next.Enabled
@@ -174,7 +181,17 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.BackendWeight = next.BackendWeight
 	route.HostnameAliases = next.HostnameAliases
 	route.AccessURL = next.AccessURL
-	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error { return tx.Save(&route).Error }, route.DeploymentTargetID); err != nil {
+	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error {
+		if err := tx.Save(&route).Error; err != nil {
+			return err
+		}
+		if shouldRevokeGatewaySSOSessions(previousRoute, route) {
+			if err := revokeGatewayRouteSSOSessionsTx(tx, route.ID, time.Now().UTC()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, route.DeploymentTargetID); err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 			return

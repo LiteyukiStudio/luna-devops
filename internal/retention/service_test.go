@@ -90,8 +90,8 @@ func TestStandardQueriesContainTerminalGuardsAndHalfOpenRange(t *testing.T) {
 
 func TestExpiredAuthQueriesUseExpiry(t *testing.T) {
 	authPlan := plans[DatasetExpiredAuthData]
-	if len(authPlan.queries) != 5 {
-		t.Fatalf("expired auth query count = %d, want 5", len(authPlan.queries))
+	if len(authPlan.queries) != 7 {
+		t.Fatalf("expired auth query count = %d, want 7", len(authPlan.queries))
 	}
 	sessionDeleteSQL := authPlan.queries[0].deleteSQL
 	if !strings.Contains(sessionDeleteSQL, "session.expires_at <= ?") {
@@ -106,7 +106,13 @@ func TestExpiredAuthQueriesUseExpiry(t *testing.T) {
 	if !strings.Contains(authPlan.queries[3].countSQL, "oauth_refresh_tokens") || !strings.Contains(authPlan.queries[3].deleteSQL, "expires_at <= ?") {
 		t.Fatal("expired OAuth refresh tokens must be included in authentication cleanup")
 	}
-	if !strings.Contains(authPlan.queries[4].countSQL, "app.registration_source = 'dynamic'") || !strings.Contains(authPlan.queries[4].deleteSQL, "NOT EXISTS") {
+	if !strings.Contains(authPlan.queries[4].countSQL, "gateway_auth_codes") || !strings.Contains(authPlan.queries[4].deleteSQL, "expires_at <= ?") {
+		t.Fatal("expired gateway auth codes must be included in authentication cleanup")
+	}
+	if !strings.Contains(authPlan.queries[5].countSQL, "gateway_auth_sessions") || !strings.Contains(authPlan.queries[5].deleteSQL, "expires_at <= ?") {
+		t.Fatal("expired gateway auth sessions must be included in authentication cleanup")
+	}
+	if !strings.Contains(authPlan.queries[6].countSQL, "app.registration_source = 'dynamic'") || !strings.Contains(authPlan.queries[6].deleteSQL, "NOT EXISTS") {
 		t.Fatal("abandoned dynamic OAuth applications must be included in authentication cleanup")
 	}
 }

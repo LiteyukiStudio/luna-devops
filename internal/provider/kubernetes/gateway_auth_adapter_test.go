@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 func newGatewayAuthTestClient(t *testing.T, objects ...runtime.Object) (*Client, *fake.Clientset, *dynamicfake.FakeDynamicClient) {
@@ -187,5 +188,137 @@ func TestTraefikAuthAdapterRejectsUnmanagedSecretOverwrite(t *testing.T) {
 
 	if err := verifyGatewayAuthOwnership("Secret", map[string]string{ManagedByLabel: ManagedByValue, GatewayRouteIDLabel: "gwr_1"}, ""); err == nil || !strings.Contains(err.Error(), "route id is required") {
 		t.Fatalf("expected fail-closed error for empty routeID, got %v", err)
+	}
+}
+
+func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T) {
+	client, kubeClient, dynamicClient := newGatewayAuthTestClient(t)
+	ctx := context.Background()
+
+	// 先下发 Basic Auth 以便验证切换为 ForwardAuth 时会清理遗留 Secret。
+	baseSpec := HTTPRouteSpec{
+		Name:                   "luna-gwr-fa",
+		Namespace:              "ns-demo",
+		ProjectID:              "prj_1",
+		ApplicationID:          "app_1",
+		DeploymentTargetID:     "tgt_1",
+		RouteID:                "gwr_fa",
+		Host:                   "admin.example.com",
+		ParentGatewayName:      "luna-gateway",
+		ParentGatewayNamespace: "kube-system",
+		ServiceName:            "admin",
+		ServicePort:            8080,
+		Auth: GatewayAuthSpec{
+			GatewayClassName: "traefik",
+			Mode:             GatewayAuthModeBasic,
+			BasicAuthUsers:   []string{"ops:$2a$10$abcdef0123456789012345"},
+		},
+	}
+	if err := client.ApplyHTTPRoute(ctx, baseSpec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(basic) error = %v", err)
+	}
+	authName := gatewayAuthResourceName(baseSpec.Name)
+	if _, err := kubeClient.CoreV1().Secrets("ns-demo").Get(ctx, authName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected initial basic auth Secret: %v", err)
+	}
+
+	// 1. 切换为 bearer ForwardAuth：生成 forwardAuth Middleware 并删除旧 Basic Auth Secret。
+	bearerSpec := baseSpec
+	bearerSpec.Auth = GatewayAuthSpec{
+		GatewayClassName: "traefik",
+		Mode:             GatewayAuthModeBearer,
+		ForwardAuthURL:   "http://luna-devops-api.luna-devops.svc.cluster.local:8080/api/v1/gateway/forward-auth?routeId=gwr_fa",
+	}
+	if err := client.ApplyHTTPRoute(ctx, bearerSpec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(bearer) error = %v", err)
+	}
+	if _, err := kubeClient.CoreV1().Secrets("ns-demo").Get(ctx, authName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected basic auth Secret deleted on switch to bearer, err=%v", err)
+	}
+	mw, err := dynamicClient.Resource(traefikMiddlewareGVR).Namespace("ns-demo").Get(ctx, authName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("expected forwardAuth Middleware: %v", err)
+	}
+	fa, ok := mw.Object["spec"].(map[string]any)["forwardAuth"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected spec.forwardAuth, got %#v", mw.Object["spec"])
+	}
+	if fa["address"] != bearerSpec.Auth.ForwardAuthURL {
+		t.Fatalf("forwardAuth address = %v, want %q", fa["address"], bearerSpec.Auth.ForwardAuthURL)
+	}
+	if fa["trustForwardHeader"] != false {
+		t.Fatalf("expected trustForwardHeader=false, got %v", fa["trustForwardHeader"])
+	}
+	reqHeaders, _ := fa["authRequestHeaders"].([]any)
+	if len(reqHeaders) != 3 {
+		t.Fatalf("expected 3 authRequestHeaders (no X-Forwarded-*), got %#v", reqHeaders)
+	}
+	if _, hasCookies := fa["addAuthCookiesToResponse"]; hasCookies {
+		t.Fatalf("bearer mode should not set addAuthCookiesToResponse, got %v", fa["addAuthCookiesToResponse"])
+	}
+	respHeaders, _ := fa["authResponseHeaders"].([]any)
+	if len(respHeaders) != 4 {
+		t.Fatalf("expected 4 authResponseHeaders (Authorization + X-Luna-User-*), got %#v", respHeaders)
+	}
+
+	// 2. 切换为 platform_sso（非根路径 /admin）：包含 addAuthCookiesToResponse 与独立 Exact /.luna-auth/callback 规则。
+	ssoSpec := bearerSpec
+	ssoSpec.Path = "/admin"
+	ssoSpec.Auth.Mode = GatewayAuthModePlatformSSO
+	ssoSpec.Auth.PassUserHeaders = true
+	if err := client.ApplyHTTPRoute(ctx, ssoSpec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(platform_sso) error = %v", err)
+	}
+	mw, err = dynamicClient.Resource(traefikMiddlewareGVR).Namespace("ns-demo").Get(ctx, authName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("expected platform_sso Middleware: %v", err)
+	}
+	fa = mw.Object["spec"].(map[string]any)["forwardAuth"].(map[string]any)
+	cookies, _ := fa["addAuthCookiesToResponse"].([]any)
+	if len(cookies) != 1 || cookies[0] != gatewaySSOCookieName {
+		t.Fatalf("expected addAuthCookiesToResponse=[%s], got %#v", gatewaySSOCookieName, cookies)
+	}
+	routeObj, err := httpRouteObjectWithExtraFilters(ssoSpec, []gatewayv1.HTTPRouteFilter{{
+		Type: gatewayv1.HTTPRouteFilterExtensionRef,
+		ExtensionRef: &gatewayv1.LocalObjectReference{
+			Group: traefikMiddlewareGroup,
+			Kind:  traefikMiddlewareKind,
+			Name:  gatewayv1.ObjectName(authName),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("httpRouteObjectWithExtraFilters error = %v", err)
+	}
+	if len(routeObj.Spec.Rules) != 2 {
+		t.Fatalf("expected 2 HTTPRoute rules for non-root platform_sso route, got %d", len(routeObj.Spec.Rules))
+	}
+	cbMatch := routeObj.Spec.Rules[1].Matches[0].Path
+	if cbMatch == nil || cbMatch.Type == nil || *cbMatch.Type != gatewayv1.PathMatchExact || cbMatch.Value == nil || *cbMatch.Value != "/.luna-auth/callback" {
+		t.Fatalf("expected Exact /.luna-auth/callback rule, got %#v", cbMatch)
+	}
+
+	// 2.5 RequestRedirect 非根路径路由也须生成合法的 callbackRule（附带兜底 RequestRedirect 以满足 Gateway API CEL 校验）。
+	redirectSpec := ssoSpec
+	redirectSpec.RequestRedirect = `{"scheme":"https","statusCode":301}`
+	redirectObj, err := httpRouteObjectWithExtraFilters(redirectSpec, []gatewayv1.HTTPRouteFilter{{
+		Type: gatewayv1.HTTPRouteFilterExtensionRef,
+		ExtensionRef: &gatewayv1.LocalObjectReference{
+			Group: traefikMiddlewareGroup,
+			Kind:  traefikMiddlewareKind,
+			Name:  gatewayv1.ObjectName(authName),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("httpRouteObjectWithExtraFilters(redirect) error = %v", err)
+	}
+	if len(redirectObj.Spec.Rules) != 2 || len(redirectObj.Spec.Rules[1].Filters) != 2 || redirectObj.Spec.Rules[1].Filters[1].Type != gatewayv1.HTTPRouteFilterRequestRedirect {
+		t.Fatalf("expected redirect callbackRule to include fallback RequestRedirect filter, got %#v", redirectObj.Spec.Rules)
+	}
+
+	// 3. 拒绝含凭据或非法 scheme 的 ForwardAuthURL。
+	badSpec := ssoSpec
+	badSpec.Auth.ForwardAuthURL = "https://user:pass@devops.example.com/api/v1/gateway/forward-auth?routeId=gwr_fa"
+	if err := client.ApplyHTTPRoute(ctx, badSpec); err == nil || !strings.Contains(err.Error(), "embedded credentials") {
+		t.Fatalf("expected error for embedded credentials in ForwardAuthURL, got %v", err)
 	}
 }
