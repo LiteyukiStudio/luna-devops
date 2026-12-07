@@ -505,8 +505,8 @@ func TestForwardAuthExternalOIDCFullFlowHardAndSoftModes(t *testing.T) {
 	if cbRec.Code != http.StatusFound {
 		t.Fatalf("valid callback expected 302, got %d body=%s", cbRec.Code, cbRec.Body.String())
 	}
-	if cbRec.Header().Get("Location") != "/dashboard?tab=overview" {
-		t.Fatalf("callback redirect = %q, want /dashboard?tab=overview", cbRec.Header().Get("Location"))
+	if cbRec.Header().Get("Location") != "https://app.external.test/dashboard?tab=overview" {
+		t.Fatalf("callback redirect = %q, want https://app.external.test/dashboard?tab=overview", cbRec.Header().Get("Location"))
 	}
 	// 验证 PKCE code_verifier 与 code_challenge(S256) 匹配
 	mockIDP.mu.Lock()
@@ -663,8 +663,8 @@ func TestForwardAuthExternalOIDCFullFlowHardAndSoftModes(t *testing.T) {
 	cb2Req.AddCookie(loginTxCookie)
 	cb2Rec := httptest.NewRecorder()
 	router.ServeHTTP(cb2Rec, cb2Req)
-	if cb2Rec.Code != http.StatusFound || cb2Rec.Header().Get("Location") != "/" {
-		t.Fatalf("second callback expected 302 to /, got %d loc=%q", cb2Rec.Code, cb2Rec.Header().Get("Location"))
+	if cb2Rec.Code != http.StatusFound || cb2Rec.Header().Get("Location") != "https://app.external.test/" {
+		t.Fatalf("second callback expected 302 to https://app.external.test/, got %d loc=%q", cb2Rec.Code, cb2Rec.Header().Get("Location"))
 	}
 	var sessionCookie2 *http.Cookie
 	for _, c := range cb2Rec.Result().Cookies() {
@@ -706,8 +706,8 @@ func TestForwardAuthExternalOIDCFullFlowHardAndSoftModes(t *testing.T) {
 	logoutReq.AddCookie(sessionCookie2)
 	logoutRec := httptest.NewRecorder()
 	router.ServeHTTP(logoutRec, logoutReq)
-	if logoutRec.Code != http.StatusFound || logoutRec.Header().Get("Location") != "/goodbye?from=1" {
-		t.Fatalf("logout expected 302 to /goodbye?from=1, got %d loc=%q", logoutRec.Code, logoutRec.Header().Get("Location"))
+	if logoutRec.Code != http.StatusFound || logoutRec.Header().Get("Location") != "https://app.external.test/goodbye?from=1" {
+		t.Fatalf("logout expected 302 to https://app.external.test/goodbye?from=1, got %d loc=%q", logoutRec.Code, logoutRec.Header().Get("Location"))
 	}
 	clearedSession := false
 	for _, c := range logoutRec.Result().Cookies() {
@@ -727,8 +727,8 @@ func TestForwardAuthExternalOIDCFullFlowHardAndSoftModes(t *testing.T) {
 		badLogoutReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect="+url.QueryEscape(badRedirect))
 		badLogoutRec := httptest.NewRecorder()
 		router.ServeHTTP(badLogoutRec, badLogoutReq)
-		if badLogoutRec.Code != http.StatusFound || badLogoutRec.Header().Get("Location") != "/" {
-			t.Fatalf("logout redirect %q must sanitize to /, got %d loc=%q", badRedirect, badLogoutRec.Code, badLogoutRec.Header().Get("Location"))
+		if badLogoutRec.Code != http.StatusFound || badLogoutRec.Header().Get("Location") != "https://app.external.test/" {
+			t.Fatalf("logout redirect %q must sanitize to https://app.external.test/, got %d loc=%q", badRedirect, badLogoutRec.Code, badLogoutRec.Header().Get("Location"))
 		}
 	}
 }

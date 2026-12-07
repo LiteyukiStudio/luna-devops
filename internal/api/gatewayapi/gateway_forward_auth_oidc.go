@@ -93,7 +93,7 @@ func (h *Handlers) handleGatewayForwardAuthExternalOIDC(
 		h.handleGatewayExternalOIDCLogin(ctx, route, authConfig, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
 		return
 	case gatewayOIDCLogoutPath:
-		h.handleGatewayExternalOIDCLogout(ctx, parsedURI, isHTTPS)
+		h.handleGatewayExternalOIDCLogout(ctx, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
 		return
 	case gatewayOIDCCallbackPath:
 		h.handleGatewayExternalOIDCCallback(ctx, route, authConfig, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
@@ -174,7 +174,14 @@ func (h *Handlers) handleGatewayExternalOIDCLogin(
 	h.startExternalOIDCLogin(ctx, route, authConfig, rawForwardedHost, forwardedHost, redirectPath, endpointPolicy, isHTTPS)
 }
 
-func (h *Handlers) handleGatewayExternalOIDCLogout(ctx *gin.Context, parsedURI *url.URL, isHTTPS bool) {
+func (h *Handlers) handleGatewayExternalOIDCLogout(
+	ctx *gin.Context,
+	rawForwardedHost string,
+	forwardedHost string,
+	parsedURI *url.URL,
+	endpointPolicy gatewayRouteEndpointPolicy,
+	isHTTPS bool,
+) {
 	forwardedMethod := strings.ToUpper(strings.TrimSpace(ctx.GetHeader("X-Forwarded-Method")))
 	if forwardedMethod != "" && forwardedMethod != http.MethodGet {
 		ctx.Status(http.StatusMethodNotAllowed)
@@ -182,8 +189,8 @@ func (h *Handlers) handleGatewayExternalOIDCLogout(ctx *gin.Context, parsedURI *
 	}
 	clearGatewaySSOCookie(ctx, isHTTPS)
 	clearGatewayOIDCTxCookie(ctx, isHTTPS)
-	redirectPath := sanitizeExternalOIDCRedirectPath(parsedURI.Query().Get("redirect"))
-	ctx.Redirect(http.StatusFound, redirectPath)
+	redirectURL := buildExternalOIDCRedirectURL(rawForwardedHost, forwardedHost, endpointPolicy, isHTTPS, parsedURI.Query().Get("redirect"))
+	ctx.Redirect(http.StatusFound, redirectURL)
 }
 
 func (h *Handlers) startExternalOIDCLogin(
@@ -402,9 +409,11 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 	}
 
 	// 外部 OIDC 的 access_token / refresh_token / id_token 校验完成后即丢弃，绝不落库、不进日志、不透传给业务容器。
+	// ForwardAuth 响应必须返回带业务域名的绝对 Location；若返回相对路径，Traefik 会按 ForwardAuth 地址改写到平台域名。
 	ctx.SetSameSite(http.SameSiteLaxMode)
 	ctx.SetCookie(gatewaySSOCookieName, signedCookie, int(gatewayAuthSessionMaxTTL/time.Second), "/", "", isHTTPS, true)
-	ctx.Redirect(http.StatusFound, sanitizeExternalOIDCRedirectPath(txPayload.RedirectPath))
+	redirectURL := buildExternalOIDCRedirectURL(rawForwardedHost, forwardedHost, endpointPolicy, isHTTPS, txPayload.RedirectPath)
+	ctx.Redirect(http.StatusFound, redirectURL)
 }
 
 func (h *Handlers) signExternalOIDCSessionCookie(claims externalOIDCSessionClaims) (string, error) {
@@ -539,13 +548,21 @@ func clearGatewayOIDCTxCookie(ctx *gin.Context, secure bool) {
 	ctx.SetCookie(gatewayOIDCTxCookieName, "", -1, gatewayOIDCCallbackPath, "", secure, true)
 }
 
-func buildExternalOIDCCallbackURL(rawForwardedHost, forwardedHost string, policy gatewayRouteEndpointPolicy, isHTTPS bool) string {
+func buildExternalOIDCOriginURL(rawForwardedHost, forwardedHost string, policy gatewayRouteEndpointPolicy, isHTTPS bool) string {
 	scheme := "http"
 	if isHTTPS {
 		scheme = "https"
 	}
 	safeHostHeader := buildSafeForwardedHostHeader(rawForwardedHost, forwardedHost, policy)
-	return scheme + "://" + safeHostHeader + gatewayOIDCCallbackPath
+	return scheme + "://" + safeHostHeader
+}
+
+func buildExternalOIDCCallbackURL(rawForwardedHost, forwardedHost string, policy gatewayRouteEndpointPolicy, isHTTPS bool) string {
+	return buildExternalOIDCOriginURL(rawForwardedHost, forwardedHost, policy, isHTTPS) + gatewayOIDCCallbackPath
+}
+
+func buildExternalOIDCRedirectURL(rawForwardedHost, forwardedHost string, policy gatewayRouteEndpointPolicy, isHTTPS bool, rawPath string) string {
+	return buildExternalOIDCOriginURL(rawForwardedHost, forwardedHost, policy, isHTTPS) + sanitizeExternalOIDCRedirectPath(rawPath)
 }
 
 func effectiveExternalOIDCScopes(scopes []string) []string {
