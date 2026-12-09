@@ -45,6 +45,7 @@ type Host interface {
 type Handler struct {
 	host                   Host
 	externalCertCooldown   map[string]time.Time
+	oidcProviderCache      *gatewayOIDCProviderCache
 	secrets                secret.Store
 	externalCertCooldownMu sync.Mutex
 }
@@ -58,6 +59,7 @@ func New(host Host) *Handler {
 		host:                 host,
 		secrets:              host.SecretStore(),
 		externalCertCooldown: make(map[string]time.Time),
+		oidcProviderCache:    newGatewayOIDCProviderCache(),
 	}
 }
 

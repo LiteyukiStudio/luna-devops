@@ -435,10 +435,13 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                   errors={form.formState.errors}
                   gatewayAuthLoading={gatewayAuthLoading}
                   gatewayAuthSupported={gatewayAuthSupported}
+                  gatewayPublicPort={selectedRuntimeCluster?.gatewayPublicPort}
                   gatewayPublicScheme={selectedRuntimeCluster?.gatewayPublicScheme}
                   hostField={form.register('host')}
                   hostPlaceholder={defaultHostPlaceholder}
                   pathField={form.register('path')}
+                  savedOidcClientId={editingRoute?.authConfig?.externalOidc?.clientId}
+                  savedOidcIssuerUrl={editingRoute?.authConfig?.externalOidc?.issuerUrl}
                   servicePortOptions={servicePortOptions}
                   onAllowBearerBypassChange={(checked) => {
                     if (!checked)

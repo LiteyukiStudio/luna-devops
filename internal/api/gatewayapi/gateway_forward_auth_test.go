@@ -128,15 +128,15 @@ func TestForwardAuthBearerTokenPATAndBypassPaths(t *testing.T) {
 		t.Fatalf("list response must never echo plaintext token")
 	}
 
-	// 2. Host 不匹配 -> 403。
+	// 2. Host 不匹配 -> 统一返回 401（防止 401 vs 403 路由枚举 Oracle）。
 	hostReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_bearer_1", nil)
 	hostReq.Header.Set("X-Forwarded-Host", "evil.example.com")
 	hostReq.Header.Set("X-Forwarded-Uri", "/loki/api/v1/push")
 	hostReq.Header.Set("Authorization", "Bearer "+created.PlainToken)
 	hostRec := httptest.NewRecorder()
 	router.ServeHTTP(hostRec, hostReq)
-	if hostRec.Code != http.StatusForbidden {
-		t.Fatalf("host mismatch status = %d, want 403", hostRec.Code)
+	if hostRec.Code != http.StatusUnauthorized {
+		t.Fatalf("host mismatch status = %d, want 401", hostRec.Code)
 	}
 
 	// 3. 合法路由 Bearer Token -> 200，更新 last_used_at，不注入 X-Luna-User-* 且剥离 Authorization。
@@ -290,7 +290,7 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 	}
 	db.Create(&route)
 
-	// 1. 未认证 HTML 浏览器访问 -> 302 跳转平台授权页并写入 __luna_gw_state 防 CSRF Cookie。
+	// 1. 未认证 HTML 浏览器访问 -> 302 跳转平台授权页并写入 __Host-luna_gw_state 防多租户子域 Cookie Tossing / Login CSRF。
 	htmlReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_1", nil)
 	htmlReq.Header.Set("X-Forwarded-Host", "app.custom.com")
 	htmlReq.Header.Set("X-Forwarded-Proto", "http") // TLS 路由不允许被 X-Forwarded-Proto 降级为 http
@@ -316,12 +316,12 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 	}
 	var stateCookie *http.Cookie
 	for _, c := range htmlRec.Result().Cookies() {
-		if c.Name == gatewaySSOStateCookieName {
+		if c.Name == gatewayHostSSOStateCookie {
 			stateCookie = c
 		}
 	}
-	if stateCookie == nil || stateCookie.Value != ssoState || !stateCookie.HttpOnly || !stateCookie.Secure {
-		t.Fatalf("expected HttpOnly Secure __luna_gw_state cookie matching state, got %+v", stateCookie)
+	if stateCookie == nil || stateCookie.Value != ssoState || !stateCookie.HttpOnly || !stateCookie.Secure || stateCookie.Path != "/" {
+		t.Fatalf("expected HttpOnly Secure Path=/ __Host-luna_gw_state cookie matching state, got %+v", stateCookie)
 	}
 
 	// 2. 未认证 API/XHR 访问 -> 401（不 302）。
@@ -419,12 +419,12 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 	}
 	var gwCookie *http.Cookie
 	for _, c := range cbRec.Result().Cookies() {
-		if c.Name == gatewaySSOCookieName {
+		if c.Name == gatewayHostSSOCookieName {
 			gwCookie = c
 		}
 	}
-	if gwCookie == nil || !strings.HasPrefix(gwCookie.Value, "lgws_") || !gwCookie.HttpOnly || !gwCookie.Secure {
-		t.Fatalf("expected HttpOnly Secure __luna_gw_auth cookie, got %+v", gwCookie)
+	if gwCookie == nil || !strings.HasPrefix(gwCookie.Value, "lgws_") || !gwCookie.HttpOnly || !gwCookie.Secure || gwCookie.Path != "/" {
+		t.Fatalf("expected HttpOnly Secure Path=/ __Host-luna_gw_auth cookie, got %+v", gwCookie)
 	}
 
 	// 6. 重放同一 code -> 401。
@@ -439,13 +439,15 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 		t.Fatalf("replayed code status = %d, want 401", replayRec.Code)
 	}
 
-	// 7. 携带 __luna_gw_auth Cookie 访问业务路径 -> 200 + X-Luna-User-*，并保留业务自身的 Authorization 头。
+	// 7. 携带 __Host-luna_gw_auth Cookie 访问业务路径 -> 200 + X-Luna-User-*，
+	//    同时验证 allowBearerBypass=true 时不误拦截业务自身 Authorization: Bearer <app-jwt>，且剥离网关 Cookie 保留业务 Cookie。
 	authedReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_1", nil)
 	authedReq.Header.Set("X-Forwarded-Host", "app.custom.com")
 	authedReq.Header.Set("X-Forwarded-Proto", "https")
 	authedReq.Header.Set("X-Forwarded-Uri", "/dashboard?tab=logs")
-	authedReq.Header.Set("Authorization", "CustomAppScheme app-token")
+	authedReq.Header.Set("Authorization", "Bearer upstream-app-jwt-token")
 	authedReq.AddCookie(gwCookie)
+	authedReq.AddCookie(&http.Cookie{Name: "app_session", Value: "biz-123"})
 	authedRec := httptest.NewRecorder()
 	router.ServeHTTP(authedRec, authedReq)
 	if authedRec.Code != http.StatusOK {
@@ -454,8 +456,24 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 	if authedRec.Header().Get("X-Luna-User-Id") != "usr_owner" {
 		t.Fatalf("expected X-Luna-User-Id=usr_owner, got %q", authedRec.Header().Get("X-Luna-User-Id"))
 	}
-	if authedRec.Header().Get("Authorization") != "CustomAppScheme app-token" {
-		t.Fatalf("expected non-gateway Authorization preserved on SSO cookie request, got %q", authedRec.Header().Get("Authorization"))
+	if authedRec.Header().Get("Authorization") != "Bearer upstream-app-jwt-token" {
+		t.Fatalf("expected non-gateway Bearer Authorization preserved on platform_sso cookie request, got %q", authedRec.Header().Get("Authorization"))
+	}
+	if gotCookie := authedRec.Header().Get("Cookie"); gotCookie != "app_session=biz-123" {
+		t.Fatalf("expected gateway cookie stripped and app cookie preserved, got %q", gotCookie)
+	}
+
+	// 7.1 同名重复 __Host-luna_gw_auth Cookie（防子域 Cookie Tossing）-> 401 拒绝。
+	dupReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_1", nil)
+	dupReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	dupReq.Header.Set("X-Forwarded-Proto", "https")
+	dupReq.Header.Set("X-Forwarded-Uri", "/dashboard")
+	dupReq.AddCookie(&http.Cookie{Name: gatewayHostSSOCookieName, Value: "lgws_attacker_tossed"})
+	dupReq.AddCookie(gwCookie)
+	dupRec := httptest.NewRecorder()
+	router.ServeHTTP(dupRec, dupReq)
+	if dupRec.Code != http.StatusUnauthorized {
+		t.Fatalf("duplicate gateway cookie expected 401, got %d", dupRec.Code)
 	}
 
 	// 7.2 platform_sso 且关闭 allowBearerBypass 时，Cookie 请求携带平台 PAT (lyd_*) / OAuth (lyo_*) 必须放行但剥离 Authorization。

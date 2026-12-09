@@ -130,6 +130,7 @@ const errors = {
     auth_adapter_unsupported: 'The selected runtime cluster gateway controller does not support gateway-level authentication.',
     auth_credential_kind_invalid: 'Unsupported gateway authentication credential kind.',
     auth_credential_name_invalid: 'Username must be 1–64 letters, numbers, or . _ @ -, and cannot start with __luna_.',
+    auth_bearer_name_invalid: 'Bearer token name must be 1–64 printable characters without control characters.',
     auth_credential_password_invalid: 'Password must be 8 to 72 bytes and cannot be blank.',
     auth_credential_exists: 'An active credential with this name already exists on this route.',
     auth_credential_not_found: 'Gateway route authentication credential was not found.',
@@ -138,7 +139,6 @@ const errors = {
     forward_auth_url_missing: 'ForwardAuth callback base URL is not configured. Set the cluster ForwardAuth base URL or PUBLIC_BASE_URL first.',
     sso_public_base_url_missing: 'PUBLIC_BASE_URL must be configured before enabling Platform SSO.',
     auth_credential_expiry_invalid: 'Invalid Bearer token expiration. Allowed range is 0 (never expires) to 3650 days.',
-    forward_auth_host_mismatch: 'Request host does not match the gateway route.',
     forward_auth_uri_invalid: 'Forwarded request URI is invalid.',
     auth_required: 'Authentication is required to access this route.',
     auth_rate_limited: 'Too many authentication attempts. Please try again later.',
@@ -154,6 +154,7 @@ const errors = {
     auth_oidc_misconfigured: 'External OIDC configuration is incomplete or its secret is unavailable.',
     auth_oidc_discovery_failed: 'Failed to reach the external OIDC discovery endpoint. Check the Issuer URL and egress policy.',
     auth_oidc_unavailable: 'External OIDC authentication is temporarily unavailable. Please try again later.',
+    runtime_cluster_unavailable: 'Runtime cluster network policy is unavailable for this gateway route. Please try again later.',
   },
   deployment_target: {
     internal_has_routes: 'This deployment target still has routes. Delete them before making it internal.',

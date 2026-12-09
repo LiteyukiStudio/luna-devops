@@ -1376,6 +1376,12 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				impact = append(impact, fmt.Sprintf("DNS CNAME required: %s -> %s", route.CNAMEName, route.CNAMETarget))
 			}
 
+			var sensitiveKeys []string
+			if in.AuthConfig != nil && in.AuthConfig.ExternalOIDC != nil &&
+				in.AuthConfig.ExternalOIDC.ClientSecret != nil && strings.TrimSpace(*in.AuthConfig.ExternalOIDC.ClientSecret) != "" {
+				sensitiveKeys = []string{"authConfig.externalOidc.clientSecret"}
+			}
+
 			return &aitool.PreviewResult{
 				Preview: aitool.ApprovalPreview{
 					Summary:        fmt.Sprintf("Create gateway route %s%s -> %s (%s:%d)", route.Host, route.Path, app.Identifier, target.Stage, route.ServicePort),
@@ -1383,6 +1389,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 					ProjectID:      project.ID,
 					Changes:        changes,
 					Impact:         impact,
+					SensitiveKeys:  sensitiveKeys,
 				},
 				LockedPayload: lockPayload,
 			}, nil
@@ -1403,28 +1410,14 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			}
 
 			route.ID = id.New("gwr")
-			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error {
-				desiredEnabled := route.Enabled
-				if err := h.syncExternalOIDCSecretTx(tc.Context(), tx, &route, false, user.ID); err != nil {
-					return err
-				}
-				if err := tx.Create(&route).Error; err != nil {
-					return err
-				}
-				if !desiredEnabled && route.Enabled {
-					if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).UpdateColumn("enabled", false).Error; err != nil {
-						return err
-					}
-					route.Enabled = false
-				}
-				return nil
-			}, route.DeploymentTargetID); err != nil {
+			enqueued, err := h.createGatewayRouteAndEnqueue(tc.Context(), tc.DB, &route, user.ID)
+			if err != nil {
 				if errors.Is(err, errGatewayRouteTargetInternal) {
 					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 				}
 				return aiGatewayRouteDTO{}, aitool.BadRequest("gateway_route.create_failed", err.Error())
 			}
-			if !h.enqueueGatewayApply(tc.Context(), route, user.ID) {
+			if !enqueued {
 				return aiGatewayRouteDTO{}, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.enqueue_failed", "failed to enqueue gateway apply task")
 			}
 
@@ -1484,6 +1477,12 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 
 			sort.SliceStable(changes, func(i, j int) bool { return changes[i].Field < changes[j].Field })
 
+			var sensitiveKeys []string
+			if in.AuthConfig != nil && in.AuthConfig.ExternalOIDC != nil &&
+				in.AuthConfig.ExternalOIDC.ClientSecret != nil && strings.TrimSpace(*in.AuthConfig.ExternalOIDC.ClientSecret) != "" {
+				sensitiveKeys = []string{"authConfig.externalOidc.clientSecret"}
+			}
+
 			return &aitool.PreviewResult{
 				Preview: aitool.ApprovalPreview{
 					Summary:        fmt.Sprintf("Update gateway route %s (%s%s)", existing.ID, next.Host, next.Path),
@@ -1494,6 +1493,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 					Impact: []string{
 						fmt.Sprintf("Asynchronously reconciles HTTPRoute %s (%s)", existing.ID, firstNonEmpty(next.AccessURL, next.Host+next.Path)),
 					},
+					SensitiveKeys: sensitiveKeys,
 				},
 				LockedPayload: gatewayRouteIDLockedPayload{
 					ProjectID: project.ID,
@@ -1516,7 +1516,6 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 				return aiGatewayRouteDTO{}, err
 			}
 
-			previousRoute := route
 			route.ApplicationID = next.ApplicationID
 			route.DeploymentTargetID = next.DeploymentTargetID
 			route.Host = next.Host
@@ -1543,29 +1542,20 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.HostnameAliases = next.HostnameAliases
 			route.AccessURL = next.AccessURL
 
-			if err := persistGatewayRouteForTarget(tc.DB, func(tx *gorm.DB) error {
-				if err := h.syncExternalOIDCSecretTx(tc.Context(), tx, &route, true, user.ID); err != nil {
-					return err
-				}
-				if err := tx.Save(&route).Error; err != nil {
-					return err
-				}
-				if shouldRevokeGatewaySSOSessions(previousRoute, route) {
-					if err := revokeGatewayRouteSSOSessionsTx(tx, route.ID, time.Now().UTC()); err != nil {
-						return err
-					}
-				}
-				return nil
-			}, route.DeploymentTargetID); err != nil {
+			previousRoute, enqueued, err := h.updateGatewayRouteAndEnqueue(tc.Context(), tc.DB, &route, user.ID)
+			if err != nil {
 				if errors.Is(err, errGatewayRouteTargetInternal) {
 					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
+				}
+				if errors.Is(err, errGatewayRouteDeleting) {
+					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.delete_in_progress", "gateway route is deleting")
 				}
 				if errors.Is(err, errExternalOIDCSecretMissing) {
 					return aiGatewayRouteDTO{}, aitool.Conflict("gateway_route.auth_oidc_client_secret_required", "external OIDC clientSecret is required")
 				}
 				return aiGatewayRouteDTO{}, aitool.BadRequest("gateway_route.update_failed", err.Error())
 			}
-			if !h.enqueueGatewayApply(tc.Context(), route, user.ID) {
+			if !enqueued {
 				return aiGatewayRouteDTO{}, aitool.NewError(http.StatusServiceUnavailable, "gateway_route.enqueue_failed", "failed to enqueue gateway apply task")
 			}
 

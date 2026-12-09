@@ -28,7 +28,7 @@ function utf8ByteLength(value: string) {
 function hasControlChar(value: string) {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i)
-    if (code < 0x20 || code === 0x7F)
+    if (code < 0x20 || (code >= 0x7F && code <= 0x9F))
       return true
   }
   return false
@@ -50,7 +50,7 @@ export function GatewayRouteAuthCredentialsDialog({
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [credentialToDelete, setCredentialToDelete] = useState<GatewayRouteAuthCredential | null>(null)
-  const [createdToken, setCreatedToken] = useState<{ name: string, token: string } | null>(null)
+  const [createdToken, setCreatedToken] = useState<{ id: string, name: string, token: string } | null>(null)
   const [copiedToken, setCopiedToken] = useState(false)
 
   const credentialKind: GatewayRouteAuthCredentialKind = route?.authMode === 'basic' ? 'basic_user' : 'bearer_token'
@@ -107,7 +107,7 @@ export function GatewayRouteAuthCredentialsDialog({
       if (variables.routeId === routeId) {
         form.reset({ expiresInDays: 90, name: '', password: '' })
         if (created.token) {
-          setCreatedToken({ name: created.name, token: created.token })
+          setCreatedToken({ id: created.id, name: created.name, token: created.token })
           setCopiedToken(false)
         }
       }
@@ -124,8 +124,10 @@ export function GatewayRouteAuthCredentialsDialog({
       api.deleteGatewayRouteAuthCredential(projectId, variables.routeId, variables.credentialId),
     onSuccess: async (_data, variables) => {
       toast.success(t(isBasic ? 'gatewayRoutesPage.authCredentialDeleted' : 'gatewayRoutesPage.bearerTokenDeleted'))
-      if (variables.routeId === routeId)
+      if (variables.routeId === routeId) {
         setCredentialToDelete(null)
+        setCreatedToken(current => (current?.id === variables.credentialId ? null : current))
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['gateway-route-auth-credentials', projectId, variables.routeId] }),
         queryClient.invalidateQueries({ queryKey: ['gateway-routes', projectId] }),
@@ -171,6 +173,14 @@ export function GatewayRouteAuthCredentialsDialog({
               event.preventDefault()
               returnFocusTo.focus()
             }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (createdToken && !copiedToken)
+              event.preventDefault()
+          }}
+          onInteractOutside={(event) => {
+            if (createdToken && !copiedToken)
+              event.preventDefault()
           }}
         >
           <DialogHeader>

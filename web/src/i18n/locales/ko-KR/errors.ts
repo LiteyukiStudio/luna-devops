@@ -130,6 +130,7 @@ const errors = {
     auth_adapter_unsupported: '선택한 런타임 클러스터의 게이트웨이 컨트롤러는 게이트웨이 인증을 지원하지 않습니다.',
     auth_credential_kind_invalid: '지원하지 않는 게이트웨이 자격 증명 유형입니다.',
     auth_credential_name_invalid: '사용자명은 1~64자의 영문, 숫자, ._@-만 사용할 수 있으며 __luna_로 시작할 수 없습니다.',
+    auth_bearer_name_invalid: 'Bearer 토큰 이름은 제어 문자가 없는 1~64자여야 합니다.',
     auth_credential_password_invalid: '비밀번호는 공백이 아닌 8~72바이트여야 합니다.',
     auth_credential_exists: '이 접근 경로에 같은 이름의 활성 자격 증명이 이미 존재합니다.',
     auth_credential_not_found: '해당 게이트웨이 접근 자격 증명을 찾을 수 없습니다.',
@@ -138,7 +139,6 @@ const errors = {
     forward_auth_url_missing: 'ForwardAuth 콜백 기본 URL이 설정되지 않았습니다. 클러스터 설정 또는 PUBLIC_BASE_URL을 먼저 구성하세요.',
     sso_public_base_url_missing: '플랫폼 SSO를 사용하려면 PUBLIC_BASE_URL이 설정되어 있어야 합니다.',
     auth_credential_expiry_invalid: 'Bearer 토큰 만료 기간이 올바르지 않습니다. 0(만료 없음)~3650일 범위로 입력하세요.',
-    forward_auth_host_mismatch: '요청 호스트가 게이트웨이 라우트와 일치하지 않습니다.',
     forward_auth_uri_invalid: '전달된 요청 URI 형식이 올바르지 않습니다.',
     auth_required: '이 경로에 접근하려면 인증이 필요합니다.',
     auth_rate_limited: '인증 시도가 너무 많습니다. 잠시 후 다시 시도하세요.',
@@ -154,6 +154,7 @@ const errors = {
     auth_oidc_misconfigured: '외부 OIDC 구성이 불완전하거나 시크릿을 사용할 수 없습니다.',
     auth_oidc_discovery_failed: '외부 OIDC Discovery 엔드포인트에 연결할 수 없습니다. Issuer URL과 네트워크 정책을 확인하세요.',
     auth_oidc_unavailable: '외부 OIDC 인증 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.',
+    runtime_cluster_unavailable: '이 게이트웨이 라우트의 런타임 클러스터 네트워크 정책을 불러올 수 없습니다. 잠시 후 다시 시도하세요.',
   },
   deployment_target: {
     internal_has_routes: '이 배포 설정에 아직 접근 경로가 있습니다. 먼저 삭제한 뒤 내부 서비스로 설정하세요.',

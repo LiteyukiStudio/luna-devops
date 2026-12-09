@@ -15,10 +15,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
+	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -27,18 +30,21 @@ import (
 )
 
 const (
-	gatewayOIDCLoginPath        = "/.luna-auth/login"
-	gatewayOIDCLogoutPath       = "/.luna-auth/logout"
-	gatewayOIDCCallbackPath     = "/.luna-auth/oidc/callback"
-	gatewayOIDCTxCookieName     = "__luna_gw_oidc_tx"
-	gatewayOIDCSessionPrefix    = "lgwo_"
-	gatewayOIDCTxPrefix         = "lgwotx_"
-	gatewayOIDCTxTTL            = 5 * time.Minute
-	gatewayOIDCHTTPTimeout      = 15 * time.Second
-	gatewayOIDCSessionKeyDomain = "gateway:external_oidc:session:v1"
-	gatewayOIDCTxKeyDomain      = "gateway:external_oidc:tx:v1"
-	gatewayOIDCLoginRateLimit   = 30
-	gatewayOIDCLoginRateWindow  = time.Minute
+	gatewayOIDCLoginPath           = "/.luna-auth/login"
+	gatewayOIDCLogoutPath          = "/.luna-auth/logout"
+	gatewayOIDCCallbackPath        = "/.luna-auth/oidc/callback"
+	gatewayOIDCTxCookieName        = "__luna_gw_oidc_tx"
+	gatewayHostOIDCTxCookieName    = "__Host-luna_gw_oidc_tx"
+	gatewayOIDCSessionPrefix       = "lgwo_"
+	gatewayOIDCTxPrefix            = "lgwotx_"
+	gatewayOIDCTxTTL               = 5 * time.Minute
+	gatewayOIDCHTTPTimeout         = 15 * time.Second
+	gatewayOIDCProviderCacheTTL    = 10 * time.Minute
+	gatewayOIDCProviderCacheMaxLen = 128
+	gatewayOIDCSessionKeyDomain    = "gateway:external_oidc:session:v1"
+	gatewayOIDCTxKeyDomain         = "gateway:external_oidc:tx:v1"
+	gatewayOIDCLoginRateLimit      = 30
+	gatewayOIDCLoginRateWindow     = time.Minute
 )
 
 type externalOIDCSessionClaims struct {
@@ -46,6 +52,7 @@ type externalOIDCSessionClaims struct {
 	RouteID    string `json:"rid"`
 	Host       string `json:"h"`
 	IssuerHash string `json:"ih"`
+	SessionID  string `json:"sid"`
 	Sub        string `json:"sub"`
 	Name       string `json:"name,omitempty"`
 	Email      string `json:"email,omitempty"`
@@ -64,15 +71,185 @@ type externalOIDCTxPayload struct {
 	ExpiresAt    int64  `json:"exp"`
 }
 
+type cachedOIDCProvider struct {
+	expiresAt time.Time
+	provider  *oidc.Provider
+}
+
+type oidcProviderInflight struct {
+	done     chan struct{}
+	provider *oidc.Provider
+	err      error
+}
+
+type gatewayOIDCProviderCache struct {
+	entries  map[string]cachedOIDCProvider
+	inflight map[string]*oidcProviderInflight
+	mu       sync.Mutex
+}
+
+func newGatewayOIDCProviderCache() *gatewayOIDCProviderCache {
+	return &gatewayOIDCProviderCache{
+		entries:  make(map[string]cachedOIDCProvider),
+		inflight: make(map[string]*oidcProviderInflight),
+	}
+}
+
 func (h *Handlers) gatewayOIDCEgressPolicy(ctx context.Context) security.EgressPolicy {
 	// 路由配置属于项目级可写资源，保存校验与运行时 OIDC Discovery/Token/JWKS 均统一遵循非管理员 Egress 策略
 	// （默认拦截内网/回环/元数据地址，管理员可通过 security.egress.* 白名单显式放行内网 IdP）。
 	return h.host.EgressPolicyForUser(model.User{}, ctx)
 }
 
-func (h *Handlers) gatewayOIDCEgressContext(ctx context.Context) context.Context {
-	policy := h.gatewayOIDCEgressPolicy(ctx)
-	return context.WithValue(ctx, oauth2.HTTPClient, security.NewHTTPClient(policy, gatewayOIDCHTTPTimeout))
+func gatewayOIDCPolicyFingerprint(policy security.EgressPolicy) string {
+	normalized := security.EgressPolicy{
+		DomainAllowList:      append([]string(nil), policy.DomainAllowList...),
+		DomainBlockList:      append([]string(nil), policy.DomainBlockList...),
+		IPAllowList:          append([]string(nil), policy.IPAllowList...),
+		IPBlockList:          append([]string(nil), policy.IPBlockList...),
+		AllowedPorts:         append([]int(nil), policy.AllowedPorts...),
+		AllowPrivateNetwork:  policy.AllowPrivateNetwork,
+		ApplyIPFilterToNames: policy.ApplyIPFilterToNames,
+	}
+	sort.Strings(normalized.DomainAllowList)
+	sort.Strings(normalized.DomainBlockList)
+	sort.Strings(normalized.IPAllowList)
+	sort.Strings(normalized.IPBlockList)
+	sort.Ints(normalized.AllowedPorts)
+	raw, _ := json.Marshal(normalized)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+// gatewayOIDCDiscoveryContext 返回用于 Discovery 与 JWKS 拉取的 Origin-Scoped HTTP Client（禁 HTTPS->HTTP 降级、跨源删 Authorization 并二次校公网 Egress）。
+func gatewayOIDCDiscoveryContext(ctx context.Context, policy security.EgressPolicy) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, security.NewOriginScopedHTTPClient(policy, gatewayOIDCHTTPTimeout))
+}
+
+// gatewayOIDCTokenExchangeContext 返回用于 Token 换取的严格 HTTP Client：在 Origin-Scoped 基础上禁止任何 3xx 重定向，防止 client_secret 随跳转泄漏。
+func gatewayOIDCTokenExchangeContext(ctx context.Context, policy security.EgressPolicy) context.Context {
+	client := security.NewOriginScopedHTTPClient(policy, gatewayOIDCHTTPTimeout)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("redirects are not allowed on OIDC token endpoint")
+	}
+	return context.WithValue(ctx, oauth2.HTTPClient, client)
+}
+
+func (h *Handlers) getOrLoadExternalOIDCProvider(ctx context.Context, issuerURL string, policy security.EgressPolicy) (*oidc.Provider, error) {
+	normalizedIssuer := strings.TrimSpace(issuerURL)
+	cache := h.oidcProviderCache
+	if cache == nil {
+		provider, err := oidc.NewProvider(gatewayOIDCDiscoveryContext(ctx, policy), normalizedIssuer)
+		if err == nil && provider != nil {
+			if validateErr := validateExternalOIDCDiscoveryEndpoints(provider, normalizedIssuer); validateErr != nil {
+				return nil, validateErr
+			}
+		}
+		return provider, err
+	}
+	cacheKey := normalizedIssuer + "\x00" + gatewayOIDCPolicyFingerprint(policy)
+	now := time.Now().UTC()
+
+	cache.mu.Lock()
+	if cached, ok := cache.entries[cacheKey]; ok && cached.provider != nil && now.Before(cached.expiresAt) {
+		cache.mu.Unlock()
+		return cached.provider, nil
+	}
+	if call, ok := cache.inflight[cacheKey]; ok {
+		cache.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.provider, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &oidcProviderInflight{done: make(chan struct{})}
+	cache.inflight[cacheKey] = call
+	cache.mu.Unlock()
+
+	go func() {
+		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatewayOIDCHTTPTimeout)
+		defer cancel()
+		provider, err := oidc.NewProvider(gatewayOIDCDiscoveryContext(fetchCtx, policy), normalizedIssuer)
+		if err == nil && provider != nil {
+			err = validateExternalOIDCDiscoveryEndpoints(provider, normalizedIssuer)
+		}
+
+		cache.mu.Lock()
+		call.provider = provider
+		call.err = err
+		delete(cache.inflight, cacheKey)
+		if err == nil && provider != nil {
+			fetchedAt := time.Now().UTC()
+			if len(cache.entries) >= gatewayOIDCProviderCacheMaxLen {
+				evictOIDCProviderCacheLocked(cache.entries, fetchedAt)
+			}
+			cache.entries[cacheKey] = cachedOIDCProvider{
+				provider:  provider,
+				expiresAt: fetchedAt.Add(gatewayOIDCProviderCacheTTL),
+			}
+		}
+		close(call.done)
+		cache.mu.Unlock()
+	}()
+
+	select {
+	case <-call.done:
+		return call.provider, call.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func evictOIDCProviderCacheLocked(entries map[string]cachedOIDCProvider, now time.Time) {
+	oldestKey := ""
+	var oldestExpiry time.Time
+	for k, v := range entries {
+		if !now.Before(v.expiresAt) {
+			delete(entries, k)
+			continue
+		}
+		if oldestKey == "" || v.expiresAt.Before(oldestExpiry) {
+			oldestKey = k
+			oldestExpiry = v.expiresAt
+		}
+	}
+	if len(entries) >= gatewayOIDCProviderCacheMaxLen && oldestKey != "" {
+		delete(entries, oldestKey)
+	}
+}
+
+func validateExternalOIDCEndpointURL(rawURL, issuerURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(issuerURL)), "https://") && scheme != "https" {
+		return false
+	}
+	return true
+}
+
+func validateExternalOIDCDiscoveryEndpoints(provider *oidc.Provider, issuerURL string) error {
+	endpoint := provider.Endpoint()
+	if !validateExternalOIDCEndpointURL(endpoint.AuthURL, issuerURL) {
+		return errors.New("external OIDC authorization_endpoint is invalid or downgraded")
+	}
+	if !validateExternalOIDCEndpointURL(endpoint.TokenURL, issuerURL) {
+		return errors.New("external OIDC token_endpoint is invalid or downgraded")
+	}
+	var discoveryClaims struct {
+		JWKSURL string `json:"jwks_uri"`
+	}
+	if err := provider.Claims(&discoveryClaims); err != nil || !validateExternalOIDCEndpointURL(discoveryClaims.JWKSURL, issuerURL) {
+		return errors.New("external OIDC jwks_uri is invalid or downgraded")
+	}
+	return nil
 }
 
 func (h *Handlers) handleGatewayForwardAuthExternalOIDC(
@@ -93,16 +270,17 @@ func (h *Handlers) handleGatewayForwardAuthExternalOIDC(
 		h.handleGatewayExternalOIDCLogin(ctx, route, authConfig, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
 		return
 	case gatewayOIDCLogoutPath:
-		h.handleGatewayExternalOIDCLogout(ctx, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
+		h.handleGatewayExternalOIDCLogout(ctx, route, authConfig, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
 		return
 	case gatewayOIDCCallbackPath:
 		h.handleGatewayExternalOIDCCallback(ctx, route, authConfig, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
 		return
 	}
 
-	// 2. 免鉴权路径：放行 200 且不写任何 X-Luna-User-*（由 Traefik 清空客户端伪造头）。
+	// 2. 免鉴权路径：放行 200 且不写任何 X-Luna-User-*（由 Traefik 清空客户端伪造头，剥离网关 Cookie）。
 	if !isLunaAuthPath(reqPath) && matchesGatewayBypassPath(rawForwardedURI, reqPath, authConfig.BypassPaths) {
 		preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
+		preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 		ctx.Status(http.StatusOK)
 		return
 	}
@@ -116,30 +294,61 @@ func (h *Handlers) handleGatewayForwardAuthExternalOIDC(
 		}
 	}
 
-	// 4. 网关签名会话 Cookie 校验（绑定 route_id + host + mode:"external_oidc" + issuerHash）。
-	if cookieToken, err := ctx.Cookie(gatewaySSOCookieName); err == nil && strings.TrimSpace(cookieToken) != "" {
-		if !authConfig.AllowAnonymous && h.isForwardAuthRateLimited(ctx, route.ID) {
-			writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
-			return
-		}
-		if claims, ok := h.verifyExternalOIDCSessionCookie(strings.TrimSpace(cookieToken), route.ID, forwardedHost, authConfig.ExternalOIDC); ok {
-			if authConfig.PassUserHeaders {
-				writeExternalOIDCUserHeaders(ctx, claims)
-			}
-			preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
-			ctx.Status(http.StatusOK)
-			return
-		}
-		// 失效 Cookie（或从 platform_sso 切换残留的 lgws_* Cookie）立即清理。
+	// 4. 网关签名会话 Cookie 校验（HTTPS 强制 __Host- 前缀并拒绝同名重复 Cookie 防 Cookie Tossing；
+	//    先零 DB 校验 HMAC 签名防止共享 IP 失败桶 DoS 牵连合法已登录用户，再核验服务端会话撤销状态）。
+	cookieToken, hasCookie, dupCookie := singleGatewayCookie(ctx, gatewaySessionCookieName(isHTTPS))
+	if dupCookie {
 		clearGatewaySSOCookie(ctx, isHTTPS)
 		if !authConfig.AllowAnonymous {
 			h.recordForwardAuthFailure(ctx, route.ID)
+			writeForwardAuthUnauthorized(ctx, authConfig.AllowBearerBypass)
+			return
+		}
+	}
+	if hasCookie {
+		claims, hmacOK := h.verifyExternalOIDCSessionCookie(cookieToken, route.ID, forwardedHost, authConfig.ExternalOIDC)
+		if hmacOK {
+			tokenHash := transportapi.HashToken(cookieToken)
+			if h.isForwardAuthTokenRateLimited(ctx, route.ID, tokenHash) {
+				clearGatewaySSOCookie(ctx, isHTTPS)
+				if !authConfig.AllowAnonymous {
+					writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+					return
+				}
+			} else if h.isExternalOIDCSessionActive(ctx, route.ID, forwardedHost, cookieToken, claims.SessionID) {
+				if authConfig.PassUserHeaders {
+					writeExternalOIDCUserHeaders(ctx, claims)
+				}
+				preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
+				preserveUpstreamCookiesWithoutGatewayCookies(ctx)
+				ctx.Status(http.StatusOK)
+				return
+			} else {
+				// 会话已登出或因路由变更被撤销，清理 Cookie 并计入 per-token 失败桶，防止重放已撤销 HMAC Cookie 洪泛数据库。
+				clearGatewaySSOCookie(ctx, isHTTPS)
+				if !h.recordForwardAuthTokenFailure(ctx, route.ID, tokenHash) && !authConfig.AllowAnonymous {
+					writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+					return
+				}
+			}
+		} else {
+			if !authConfig.AllowAnonymous && h.isForwardAuthRateLimited(ctx, route.ID) {
+				writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+				return
+			}
+			// 失效/伪造 Cookie（或从 platform_sso 切换残留的 lgws_* Cookie）立即清理。
+			clearGatewaySSOCookie(ctx, isHTTPS)
+			if !authConfig.AllowAnonymous && !h.recordForwardAuthFailure(ctx, route.ID) {
+				writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+				return
+			}
 		}
 	}
 
-	// 5. 软鉴权（allowAnonymous=true）：未登录或 Cookie 失效时直接放行 200，不写 X-Luna-User-*。
+	// 5. 软鉴权（allowAnonymous=true）：未登录或 Cookie 失效时直接放行 200，不写 X-Luna-User-*，剥离网关 Cookie。
 	if authConfig.AllowAnonymous {
 		preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
+		preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 		ctx.Status(http.StatusOK)
 		return
 	}
@@ -176,6 +385,8 @@ func (h *Handlers) handleGatewayExternalOIDCLogin(
 
 func (h *Handlers) handleGatewayExternalOIDCLogout(
 	ctx *gin.Context,
+	route model.GatewayRoute,
+	authConfig model.GatewayRouteAuthConfig,
 	rawForwardedHost string,
 	forwardedHost string,
 	parsedURI *url.URL,
@@ -186,6 +397,44 @@ func (h *Handlers) handleGatewayExternalOIDCLogout(
 	if forwardedMethod != "" && forwardedMethod != http.MethodGet {
 		ctx.Status(http.StatusMethodNotAllowed)
 		return
+	}
+	// 服务端立即撤销请求中所有通过 HMAC 校验的会话记录，即使 HTTP 环境下存在子域伪造同名 Cookie 也确保撤销真实会话；
+	// 同时按 tokenHash 去重并接入 per-token 失败桶，防止攻击者反复重放已撤销的 lgwo_* Cookie 放大数据库写负载。
+	if ctx.Request != nil {
+		cookieName := gatewaySessionCookieName(isHTTPS)
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		seenTokens := make(map[string]struct{}, 4)
+		for _, c := range ctx.Request.Cookies() {
+			if c.Name != cookieName {
+				continue
+			}
+			cookieToken := strings.TrimSpace(c.Value)
+			if cookieToken == "" {
+				continue
+			}
+			claims, ok := h.verifyExternalOIDCSessionCookie(cookieToken, route.ID, forwardedHost, authConfig.ExternalOIDC)
+			if !ok || claims.SessionID == "" {
+				continue
+			}
+			tokenHash := transportapi.HashToken(cookieToken)
+			if _, dup := seenTokens[tokenHash]; dup {
+				continue
+			}
+			if len(seenTokens) >= 4 {
+				break
+			}
+			seenTokens[tokenHash] = struct{}{}
+			if h.isForwardAuthTokenRateLimited(ctx, route.ID, tokenHash) {
+				continue
+			}
+			res := h.host.DBFor(ctx).Model(&model.GatewayAuthSession{}).
+				Where("id = ? AND token_hash = ? AND route_id = ? AND host = ? AND revoked_at IS NULL",
+					claims.SessionID, tokenHash, route.ID, forwardedHost).
+				Update("revoked_at", &now)
+			if res.Error == nil && res.RowsAffected == 0 {
+				h.recordForwardAuthTokenFailure(ctx, route.ID, tokenHash)
+			}
+		}
 	}
 	clearGatewaySSOCookie(ctx, isHTTPS)
 	clearGatewayOIDCTxCookie(ctx, isHTTPS)
@@ -218,10 +467,14 @@ func (h *Handlers) startExternalOIDCLogin(
 		return
 	}
 
-	egressCtx := h.gatewayOIDCEgressContext(ctx.Request.Context())
-	provider, err := oidc.NewProvider(egressCtx, strings.TrimSpace(oidcCfg.IssuerURL))
+	policy := h.gatewayOIDCEgressPolicy(ctx.Request.Context())
+	provider, err := h.getOrLoadExternalOIDCProvider(ctx.Request.Context(), oidcCfg.IssuerURL, policy)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusBadGateway, "gateway_route.auth_oidc_discovery_failed", "external OIDC discovery failed")
+		return
+	}
+	if !validateExternalOIDCEndpointURL(provider.Endpoint().AuthURL, oidcCfg.IssuerURL) {
+		writeErrorCode(ctx, http.StatusBadGateway, "gateway_route.auth_oidc_discovery_failed", "external OIDC authorization endpoint is invalid")
 		return
 	}
 
@@ -253,8 +506,7 @@ func (h *Handlers) startExternalOIDCLogin(
 		Scopes:      effectiveExternalOIDCScopes(oidcCfg.Scopes),
 	}
 
-	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewayOIDCTxCookieName, txToken, int(gatewayOIDCTxTTL/time.Second), gatewayOIDCCallbackPath, "", isHTTPS, true)
+	setGatewayOIDCTxCookie(ctx, txToken, isHTTPS)
 
 	authURL := oauthCfg.AuthCodeURL(
 		state,
@@ -301,9 +553,8 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 	}
 	code := strings.TrimSpace(query.Get("code"))
 	queryState := strings.TrimSpace(query.Get("state"))
-	txCookie, txErr := ctx.Cookie(gatewayOIDCTxCookieName)
-	txCookie = strings.TrimSpace(txCookie)
-	if code == "" || queryState == "" || txErr != nil || txCookie == "" {
+	txCookie, hasTxCookie, dupTxCookie := singleGatewayCookie(ctx, gatewayOIDCTxCookieNameForScheme(isHTTPS))
+	if dupTxCookie || code == "" || queryState == "" || !hasTxCookie {
 		h.recordForwardAuthFailure(ctx, route.ID)
 		writeForwardAuthUnauthorized(ctx, false)
 		return
@@ -327,8 +578,8 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 		return
 	}
 
-	egressCtx := h.gatewayOIDCEgressContext(ctx.Request.Context())
-	provider, err := oidc.NewProvider(egressCtx, strings.TrimSpace(oidcCfg.IssuerURL))
+	policy := h.gatewayOIDCEgressPolicy(ctx.Request.Context())
+	provider, err := h.getOrLoadExternalOIDCProvider(ctx.Request.Context(), oidcCfg.IssuerURL, policy)
 	if err != nil {
 		writeErrorCode(ctx, http.StatusBadGateway, "gateway_route.auth_oidc_discovery_failed", "external OIDC discovery failed")
 		return
@@ -343,7 +594,8 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 		Scopes:       effectiveExternalOIDCScopes(oidcCfg.Scopes),
 	}
 
-	token, err := oauthCfg.Exchange(egressCtx, code, oauth2.VerifierOption(txPayload.CodeVerifier))
+	tokenExchangeCtx := gatewayOIDCTokenExchangeContext(ctx.Request.Context(), policy)
+	token, err := oauthCfg.Exchange(tokenExchangeCtx, code, oauth2.VerifierOption(txPayload.CodeVerifier))
 	if err != nil {
 		h.recordForwardAuthFailure(ctx, route.ID)
 		writeForwardAuthUnauthorized(ctx, false)
@@ -360,7 +612,8 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 	verifier := provider.Verifier(&oidc.Config{
 		ClientID: strings.TrimSpace(oidcCfg.ClientID),
 	})
-	idToken, err := verifier.Verify(egressCtx, rawIDToken)
+	verifyCtx := gatewayOIDCDiscoveryContext(ctx.Request.Context(), policy)
+	idToken, err := verifier.Verify(verifyCtx, rawIDToken)
 	if err != nil {
 		h.recordForwardAuthFailure(ctx, route.ID)
 		writeForwardAuthUnauthorized(ctx, false)
@@ -373,6 +626,7 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 	}
 
 	var rawClaims struct {
+		EmailVerified     *bool  `json:"email_verified"`
 		Sub               string `json:"sub"`
 		Name              string `json:"name"`
 		PreferredUsername string `json:"preferred_username"`
@@ -388,17 +642,35 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 	if displayName == "" {
 		displayName = strings.TrimSpace(rawClaims.PreferredUsername)
 	}
+	// Fail-closed：仅在外部 IdP 明确声明 email_verified=true 时透传 X-Luna-User-Email，防止未验证邮箱接管上游账号。
+	verifiedEmail := ""
+	if rawClaims.EmailVerified != nil && *rawClaims.EmailVerified {
+		verifiedEmail = strings.TrimSpace(rawClaims.Email)
+	}
 
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	expiresAt := now.Add(gatewayAuthSessionMaxTTL)
+	if !idToken.Expiry.IsZero() && idToken.Expiry.UTC().Before(expiresAt) {
+		expiresAt = idToken.Expiry.UTC().Truncate(time.Microsecond)
+	}
+	maxAge := int(time.Until(expiresAt).Seconds())
+	if maxAge <= 0 {
+		h.recordForwardAuthFailure(ctx, route.ID)
+		writeForwardAuthUnauthorized(ctx, false)
+		return
+	}
+
+	issuerHash := externalOIDCIssuerHash(oidcCfg)
+	sessionID := id.New("gwas")
 	sessionClaims := externalOIDCSessionClaims{
 		Mode:       model.GatewayRouteAuthModeExternalOIDC,
 		RouteID:    route.ID,
 		Host:       forwardedHost,
-		IssuerHash: externalOIDCIssuerHash(oidcCfg),
+		IssuerHash: issuerHash,
+		SessionID:  sessionID,
 		Sub:        strings.TrimSpace(rawClaims.Sub),
 		Name:       displayName,
-		Email:      strings.TrimSpace(rawClaims.Email),
+		Email:      verifiedEmail,
 		IssuedAt:   now.Unix(),
 		ExpiresAt:  expiresAt.Unix(),
 	}
@@ -408,10 +680,27 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 		return
 	}
 
+	// 持久化轻量服务端会话索引（不含任何外部 OIDC token），支持登出、停用、切模式与密钥轮换时立即撤销。
+	gwSession := model.GatewayAuthSession{
+		ID:            sessionID,
+		TokenHash:     transportapi.HashToken(signedCookie),
+		RouteID:       route.ID,
+		ProjectID:     route.ProjectID,
+		UserID:        "oidc:" + issuerHash + ":" + sessionClaims.Sub,
+		UserSessionID: "",
+		Host:          forwardedHost,
+		ExpiresAt:     expiresAt,
+		CreatedAt:     now,
+	}
+	if err := h.host.DBFor(ctx).Create(&gwSession).Error; err != nil {
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
 	// 外部 OIDC 的 access_token / refresh_token / id_token 校验完成后即丢弃，绝不落库、不进日志、不透传给业务容器。
 	// ForwardAuth 响应必须返回带业务域名的绝对 Location；若返回相对路径，Traefik 会按 ForwardAuth 地址改写到平台域名。
 	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewaySSOCookieName, signedCookie, int(gatewayAuthSessionMaxTTL/time.Second), "/", "", isHTTPS, true)
+	ctx.SetCookie(gatewaySessionCookieName(isHTTPS), signedCookie, maxAge, "/", "", isHTTPS, true)
 	redirectURL := buildExternalOIDCRedirectURL(rawForwardedHost, forwardedHost, endpointPolicy, isHTTPS, txPayload.RedirectPath)
 	ctx.Redirect(http.StatusFound, redirectURL)
 }
@@ -471,11 +760,38 @@ func (h *Handlers) verifyExternalOIDCSessionCookie(
 		claims.RouteID != routeID ||
 		claims.Host != forwardedHost ||
 		claims.IssuerHash != externalOIDCIssuerHash(oidcCfg) ||
+		strings.TrimSpace(claims.SessionID) == "" ||
 		strings.TrimSpace(claims.Sub) == "" ||
 		time.Now().UTC().Unix() >= claims.ExpiresAt {
 		return externalOIDCSessionClaims{}, false
 	}
 	return claims, true
+}
+
+func (h *Handlers) isExternalOIDCSessionActive(
+	ctx *gin.Context,
+	routeID string,
+	forwardedHost string,
+	cookieValue string,
+	sessionID string,
+) bool {
+	if strings.TrimSpace(sessionID) == "" {
+		return false
+	}
+	now := time.Now().UTC()
+	var gwSession model.GatewayAuthSession
+	err := h.host.DBFor(ctx).
+		Select("id").
+		First(
+			&gwSession,
+			"id = ? AND token_hash = ? AND route_id = ? AND host = ? AND revoked_at IS NULL AND expires_at > ?",
+			sessionID,
+			transportapi.HashToken(cookieValue),
+			routeID,
+			forwardedHost,
+			now,
+		).Error
+	return err == nil
 }
 
 func (h *Handlers) sealExternalOIDCTx(payload externalOIDCTxPayload) (string, error) {
@@ -543,9 +859,31 @@ func writeExternalOIDCUserHeaders(ctx *gin.Context, claims externalOIDCSessionCl
 	ctx.Header("X-Luna-User-Email", sanitizeHeaderValue(claims.Email))
 }
 
+func gatewayOIDCTxCookieNameForScheme(isHTTPS bool) string {
+	if isHTTPS {
+		return gatewayHostOIDCTxCookieName
+	}
+	return gatewayOIDCTxCookieName
+}
+
+func gatewayOIDCTxCookiePath(isHTTPS bool) string {
+	if isHTTPS {
+		return "/"
+	}
+	return gatewayOIDCCallbackPath
+}
+
+func setGatewayOIDCTxCookie(ctx *gin.Context, txToken string, isHTTPS bool) {
+	ctx.SetSameSite(http.SameSiteLaxMode)
+	ctx.SetCookie(gatewayOIDCTxCookieNameForScheme(isHTTPS), txToken, int(gatewayOIDCTxTTL/time.Second), gatewayOIDCTxCookiePath(isHTTPS), "", isHTTPS, true)
+}
+
 func clearGatewayOIDCTxCookie(ctx *gin.Context, secure bool) {
 	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewayOIDCTxCookieName, "", -1, gatewayOIDCCallbackPath, "", secure, true)
+	ctx.SetCookie(gatewayOIDCTxCookieNameForScheme(secure), "", -1, gatewayOIDCTxCookiePath(secure), "", secure, true)
+	if secure {
+		ctx.SetCookie(gatewayOIDCTxCookieName, "", -1, gatewayOIDCCallbackPath, "", true, true)
+	}
 }
 
 func buildExternalOIDCOriginURL(rawForwardedHost, forwardedHost string, policy gatewayRouteEndpointPolicy, isHTTPS bool) string {

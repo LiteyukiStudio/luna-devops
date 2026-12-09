@@ -22,13 +22,14 @@ type gatewayHostFallback struct{ Host }
 type aiGatewayTestHost struct {
 	*apihosttest.TestHost
 	gatewayHostFallback
-	cluster       model.RuntimeCluster
-	publicBaseURL string
-	cookieSession *model.UserSession
-	rateAllowFn   func(key string, limit int, window time.Duration) (bool, error)
-	ratePeekFn    func(key string, limit int) (bool, error)
-	appliedRoutes []string
-	cleanedRoutes []string
+	cluster                 model.RuntimeCluster
+	publicBaseURL           string
+	cookieSession           *model.UserSession
+	rateAllowFn             func(key string, limit int, window time.Duration) (bool, error)
+	ratePeekFn              func(key string, limit int) (bool, error)
+	appliedRoutes           []string
+	cleanedRoutes           []string
+	enqueueGatewayApplyFail bool
 }
 
 func (host *aiGatewayTestHost) EnsureGatewayRouteCanMutate(*gin.Context, model.GatewayRoute) bool {
@@ -39,6 +40,9 @@ func (host *aiGatewayTestHost) EnqueueResourceCleanup(_ context.Context, _, reso
 	return true
 }
 func (host *aiGatewayTestHost) EnqueueGatewayApply(_ context.Context, route model.GatewayRoute, _ string) bool {
+	if host.enqueueGatewayApplyFail {
+		return false
+	}
 	host.appliedRoutes = append(host.appliedRoutes, route.ID)
 	return true
 }

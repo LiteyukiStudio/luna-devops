@@ -51,10 +51,29 @@ describe('gateway auth authorize page', () => {
     mocks.session.user = null
   })
 
-  it('shows an error when routeId or redirect query params are missing', async () => {
+  it('shows an error when routeId or redirect query params are missing or non-http', async () => {
     renderPage('/gateway-auth/authorize')
     expect(await screen.findByText(i18next.t('gatewayRoutesPage.ssoAuthorizeErrorTitle'))).toBeInTheDocument()
     expect(mocks.authorizeGatewayRouteSSO).not.toHaveBeenCalled()
+  })
+
+  it('rejects non-http redirect schemes before redirecting to login or calling authorize API', async () => {
+    renderPage('/gateway-auth/authorize?routeId=gwr_1&redirect=javascript%3Aalert(1)&state=lgwst_teststate123456')
+    expect(await screen.findByText(i18next.t('gatewayRoutesPage.ssoAuthorizeErrorTitle'))).toBeInTheDocument()
+    expect(mocks.authorizeGatewayRouteSSO).not.toHaveBeenCalled()
+  })
+
+  it('rejects non-http callbackUrl returned from authorize API', async () => {
+    mocks.session.user = { email: 'user@example.com', id: 'usr_1', name: 'User', role: 'user' }
+    mocks.authorizeGatewayRouteSSO.mockResolvedValueOnce({
+      callbackUrl: 'javascript:alert(1)',
+      expiresInSeconds: 30,
+      routeHost: 'app.example.com',
+    })
+
+    renderPage('/gateway-auth/authorize?routeId=gwr_1&redirect=https%3A%2F%2Fapp.example.com%2Fdashboard&state=lgwst_teststate123456')
+
+    expect(await screen.findByText(i18next.t('gatewayRoutesPage.ssoAuthorizeDeniedTitle'))).toBeInTheDocument()
   })
 
   it('redirects unauthenticated users to /login with return path', async () => {

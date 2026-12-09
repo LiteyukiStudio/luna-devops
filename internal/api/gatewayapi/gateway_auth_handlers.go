@@ -163,6 +163,10 @@ func normalizeGatewayExternalOIDCConfig(
 		return nil, "gateway_route.auth_oidc_scopes_invalid", err.Error()
 	}
 
+	canReusePrevSecret := sameExternalOIDCIdentity(prev, &model.GatewayRouteExternalOIDCConfig{
+		IssuerURL: issuerURL,
+		ClientID:  clientID,
+	})
 	prevSecretRef := ""
 	if prev != nil {
 		prevSecretRef = strings.TrimSpace(prev.ClientSecretRef)
@@ -181,7 +185,7 @@ func normalizeGatewayExternalOIDCConfig(
 			Scopes:          scopes,
 		}, "", ""
 	}
-	if in.ClearClientSecret || !secret.HasValue(prevSecretRef) {
+	if in.ClearClientSecret || !canReusePrevSecret || !secret.HasValue(prevSecretRef) {
 		return nil, "gateway_route.auth_oidc_client_secret_required", "external OIDC clientSecret is required"
 	}
 	return &model.GatewayRouteExternalOIDCConfig{
@@ -258,66 +262,282 @@ func previousExternalOIDCConfig(route *model.GatewayRoute) *model.GatewayRouteEx
 	return cfg.ExternalOIDC
 }
 
-func previousExternalOIDCSecretRef(route *model.GatewayRoute) string {
-	prev := previousExternalOIDCConfig(route)
-	if prev == nil {
-		return ""
+func sameExternalOIDCIdentity(prev, next *model.GatewayRouteExternalOIDCConfig) bool {
+	if prev == nil || next == nil {
+		return false
 	}
-	return strings.TrimSpace(prev.ClientSecretRef)
+	prevIssuer := strings.TrimRight(strings.TrimSpace(prev.IssuerURL), "/")
+	nextIssuer := strings.TrimRight(strings.TrimSpace(next.IssuerURL), "/")
+	prevClientID := strings.TrimSpace(prev.ClientID)
+	nextClientID := strings.TrimSpace(next.ClientID)
+	return prevIssuer != "" && prevIssuer == nextIssuer && prevClientID != "" && prevClientID == nextClientID
 }
 
 var errExternalOIDCSecretMissing = errors.New("external OIDC client secret is no longer available")
 
-func (h *Handlers) syncExternalOIDCSecretTx(
+type externalOIDCSecretSyncResult struct {
+	createdSecretRef string
+	staleSecretRef   string
+}
+
+func (h *Handlers) syncExternalOIDCSecretLockedTx(
 	ctx context.Context,
 	tx *gorm.DB,
 	route *model.GatewayRoute,
-	isUpdate bool,
+	lockedCurrent *model.GatewayRoute,
 	actorID string,
-) error {
+	deferDeleteStale bool,
+) (externalOIDCSecretSyncResult, error) {
 	if route == nil {
-		return nil
+		return externalOIDCSecretSyncResult{}, nil
 	}
 	resource := externalOIDCSecretResource(route.ID)
+	var currentExt *model.GatewayRouteExternalOIDCConfig
 	currentSecretRef := ""
-	if isUpdate {
-		var current model.GatewayRoute
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "auth_config_json").
-			First(&current, "id = ?", route.ID).Error; err != nil {
-			return err
+	if lockedCurrent != nil {
+		currentExt = previousExternalOIDCConfig(lockedCurrent)
+		if currentExt != nil {
+			currentSecretRef = strings.TrimSpace(currentExt.ClientSecretRef)
 		}
-		currentSecretRef = previousExternalOIDCSecretRef(&current)
 	}
 
+	var result externalOIDCSecretSyncResult
 	if kubeprovider.NormalizeGatewayAuthMode(route.AuthMode) == model.GatewayRouteAuthModeExternalOIDC &&
 		route.AuthConfig.ExternalOIDC != nil {
 		plainSecret := strings.TrimSpace(route.AuthConfig.ExternalOIDC.ClientSecret)
 		if plainSecret != "" {
 			newRef, err := h.secrets.StoreContextWithDB(ctx, tx, plainSecret, actorID, resource)
 			if err != nil {
-				return err
+				return result, err
 			}
+			result.createdSecretRef = newRef
 			if currentSecretRef != "" && currentSecretRef != newRef {
-				if err := h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource); err != nil {
-					return err
+				if deferDeleteStale {
+					result.staleSecretRef = currentSecretRef
+				} else if err := h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource); err != nil {
+					return result, err
 				}
 			}
 			route.AuthConfig.ExternalOIDC.ClientSecretRef = newRef
 		} else {
-			if !secret.HasValue(currentSecretRef) {
-				return errExternalOIDCSecretMissing
+			// 安全约束：issuerUrl 或 clientId 发生变更时严禁复用既有 clientSecretRef，防止开发者把已存密钥外泄到受控 IdP。
+			if !sameExternalOIDCIdentity(currentExt, route.AuthConfig.ExternalOIDC) || !secret.HasValue(currentSecretRef) {
+				return result, errExternalOIDCSecretMissing
 			}
 			route.AuthConfig.ExternalOIDC.ClientSecretRef = currentSecretRef
 		}
 		route.AuthConfig = model.SanitizeGatewayRouteAuthConfigForResponse(route.AuthConfig)
 		route.AuthConfigJSON = model.EncodeGatewayRouteAuthConfig(route.AuthConfig)
-		return nil
+		return result, nil
 	}
 	if currentSecretRef != "" {
-		return h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource)
+		if deferDeleteStale {
+			result.staleSecretRef = currentSecretRef
+		} else if err := h.secrets.DeleteRefContextWithDB(ctx, tx, currentSecretRef, resource); err != nil {
+			return result, err
+		}
 	}
-	return nil
+	return result, nil
+}
+
+// createGatewayRouteAndEnqueue 在事务内持久化路由并投递网关生效任务；若入队失败，自动按 generation 补偿回滚，避免 DB 与 K8s 长期漂移。
+func (h *Handlers) createGatewayRouteAndEnqueue(
+	ctx context.Context,
+	db *gorm.DB,
+	route *model.GatewayRoute,
+	actorID string,
+) (bool, error) {
+	desiredEnabled := route.Enabled
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	route.CreatedAt = now
+	route.UpdatedAt = now
+
+	var secretSync externalOIDCSecretSyncResult
+	if err := persistGatewayRouteForTarget(db, func(tx *gorm.DB) error {
+		var syncErr error
+		secretSync, syncErr = h.syncExternalOIDCSecretLockedTx(ctx, tx, route, nil, actorID, false)
+		if syncErr != nil {
+			return syncErr
+		}
+		if err := tx.Create(route).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).UpdateColumn("updated_at", now).Error; err != nil {
+			return err
+		}
+		route.UpdatedAt = now
+		if !desiredEnabled && route.Enabled {
+			if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).UpdateColumn("enabled", false).Error; err != nil {
+				return err
+			}
+			route.Enabled = false
+		}
+		return nil
+	}, route.DeploymentTargetID); err != nil {
+		return false, err
+	}
+
+	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	enqueued := h.enqueueGatewayApply(enqueueCtx, *route, actorID)
+	cancel()
+	if enqueued {
+		return true, nil
+	}
+
+	// 入队失败：仅当尚未被并发更新覆盖时回滚新建路由与刚写入的外部 OIDC 密钥。
+	compCtx, compCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer compCancel()
+	superseded := false
+	compErr := db.WithContext(compCtx).Transaction(func(tx *gorm.DB) error {
+		var current model.GatewayRoute
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id", "updated_at").
+			First(&current, "id = ?", route.ID).Error; err != nil {
+			return err
+		}
+		if !current.UpdatedAt.UTC().Truncate(time.Microsecond).Equal(now) {
+			superseded = true
+			return nil
+		}
+		if err := tx.Where("id = ?", route.ID).Delete(&model.GatewayRoute{}).Error; err != nil {
+			return err
+		}
+		if secretSync.createdSecretRef != "" {
+			return h.secrets.DeleteRefContextWithDB(compCtx, tx, secretSync.createdSecretRef, externalOIDCSecretResource(route.ID))
+		}
+		return nil
+	})
+	if compErr == nil && superseded {
+		return true, nil
+	}
+	return false, nil
+}
+
+// updateGatewayRouteAndEnqueue 在路由级互斥锁 + 行锁事务内校验 delete_status、单调递增 updated_at、同步外部 OIDC 密钥并撤销失效会话；
+// 若入队失败，自动按 generation 补偿回滚至锁定前快照，避免数据库显示已加固/停用但集群仍处于旧状态，同时与凭据增删串行避免交叉回滚漂移。
+func (h *Handlers) updateGatewayRouteAndEnqueue(
+	ctx context.Context,
+	db *gorm.DB,
+	route *model.GatewayRoute,
+	actorID string,
+) (previous model.GatewayRoute, enqueued bool, err error) {
+	var lockedPrevious model.GatewayRoute
+	var secretSync externalOIDCSecretSyncResult
+	var committedUpdatedAt time.Time
+
+	lockErr := withGatewayRouteCredentialLock(ctx, db, route.ID, func() error {
+		if txErr := persistGatewayRouteForTarget(db, func(tx *gorm.DB) error {
+			var current model.GatewayRoute
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				First(&current, "id = ?", route.ID).Error; err != nil {
+				return err
+			}
+			if !gatewayRouteDeleteStatusMutable(current.DeleteStatus) {
+				return errGatewayRouteDeleting
+			}
+			lockedPrevious = current
+			var syncErr error
+			secretSync, syncErr = h.syncExternalOIDCSecretLockedTx(ctx, tx, route, &current, actorID, true)
+			if syncErr != nil {
+				return syncErr
+			}
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			committedUpdatedAt = monotonicRouteUpdatedAt(now, current.UpdatedAt)
+			route.UpdatedAt = committedUpdatedAt
+			if err := tx.Omit("delete_status", "delete_message", "delete_started_at", "delete_finished_at", "deleted_at").Save(route).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).UpdateColumn("updated_at", committedUpdatedAt).Error; err != nil {
+				return err
+			}
+			route.UpdatedAt = committedUpdatedAt
+			if shouldRevokeGatewaySSOSessions(lockedPrevious, *route) {
+				if err := revokeGatewayRouteSSOSessionsTx(tx, route.ID, now); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, route.DeploymentTargetID); txErr != nil {
+			return txErr
+		}
+
+		enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		enqueued = h.enqueueGatewayApply(enqueueCtx, *route, actorID)
+		cancel()
+		if enqueued {
+			if secretSync.staleSecretRef != "" {
+				cleanCtx, cleanCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				_ = h.secrets.DeleteRefContextWithDB(cleanCtx, db.WithContext(cleanCtx), secretSync.staleSecretRef, externalOIDCSecretResource(route.ID))
+				cleanCancel()
+			}
+			return nil
+		}
+
+		// 入队失败：仅当尚未被并发更新覆盖时回滚路由至锁定前快照，并清理新写入的外部 OIDC 密钥（保留原密钥引用）。
+		// 若并发 DeleteGatewayRoute 已将路由标记为删除中，明确返回 errGatewayRouteDeleting，绝不伪造 200 成功。
+		compCtx, compCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer compCancel()
+		superseded := false
+		deleting := false
+		runCompTx := func(tx *gorm.DB) error {
+			var current model.GatewayRoute
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Select("id", "delete_status", "updated_at").
+				First(&current, "id = ?", route.ID).Error; err != nil {
+				return err
+			}
+			if !gatewayRouteDeleteStatusMutable(current.DeleteStatus) {
+				deleting = true
+				return nil
+			}
+			if !current.UpdatedAt.UTC().Truncate(time.Microsecond).Equal(committedUpdatedAt) {
+				superseded = true
+				return nil
+			}
+			restored := lockedPrevious
+			restoredUpdatedAt := monotonicRouteUpdatedAt(time.Now().UTC(), current.UpdatedAt)
+			restored.UpdatedAt = restoredUpdatedAt
+			if err := tx.Omit("delete_status", "delete_message", "delete_started_at", "delete_finished_at", "deleted_at").Save(&restored).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.GatewayRoute{}).Where("id = ?", route.ID).UpdateColumn("updated_at", restoredUpdatedAt).Error; err != nil {
+				return err
+			}
+			if secretSync.createdSecretRef != "" {
+				return h.secrets.DeleteRefContextWithDB(compCtx, tx, secretSync.createdSecretRef, externalOIDCSecretResource(route.ID))
+			}
+			return nil
+		}
+		var compErr error
+		if lockedPrevious.DeploymentTargetID != route.DeploymentTargetID {
+			compErr = persistGatewayRouteForTarget(db.WithContext(compCtx), runCompTx, lockedPrevious.DeploymentTargetID)
+		} else {
+			compErr = db.WithContext(compCtx).Transaction(runCompTx)
+		}
+		if compErr == nil && deleting {
+			if secretSync.staleSecretRef != "" {
+				cleanCtx, cleanCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				_ = h.secrets.DeleteRefContextWithDB(cleanCtx, db.WithContext(cleanCtx), secretSync.staleSecretRef, externalOIDCSecretResource(route.ID))
+				cleanCancel()
+			}
+			return errGatewayRouteDeleting
+		}
+		if compErr == nil && superseded {
+			if secretSync.staleSecretRef != "" {
+				cleanCtx, cleanCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				_ = h.secrets.DeleteRefContextWithDB(cleanCtx, db.WithContext(cleanCtx), secretSync.staleSecretRef, externalOIDCSecretResource(route.ID))
+				cleanCancel()
+			}
+			enqueued = true
+			return nil
+		}
+		enqueued = false
+		return nil
+	})
+	if lockErr != nil {
+		return model.GatewayRoute{}, false, lockErr
+	}
+	return lockedPrevious, enqueued, nil
 }
 
 func normalizeGatewayAuthBypassPaths(paths []string) ([]string, error) {
@@ -539,7 +759,7 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 
 	case model.GatewayRouteAuthCredentialKindBearerToken:
 		if !validBearerTokenLabel(name) {
-			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_credential_name_invalid", "bearer token name must be 1 to 64 printable characters")
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_bearer_name_invalid", "bearer token name must be 1 to 64 printable characters")
 			return
 		}
 		if input.ExpiresInDays != nil {
@@ -553,7 +773,7 @@ func (h *Handlers) CreateGatewayRouteAuthCredential(ctx *gin.Context) {
 				expiresAt = &exp
 			}
 		}
-		plainToken = gatewayBearerTokenPrefix + transportapi.RandomHex(32)
+		plainToken = h.mintGatewayBearerToken(route.ID)
 		tokenPrefix = plainToken[:12]
 		secretHash = transportapi.HashToken(plainToken)
 	}
@@ -826,10 +1046,12 @@ func validBearerTokenLabel(name string) bool {
 }
 
 func shouldRevokeGatewaySSOSessions(prev, next model.GatewayRoute) bool {
-	if kubeprovider.NormalizeGatewayAuthMode(prev.AuthMode) != model.GatewayRouteAuthModePlatformSSO {
+	prevMode := kubeprovider.NormalizeGatewayAuthMode(prev.AuthMode)
+	nextMode := kubeprovider.NormalizeGatewayAuthMode(next.AuthMode)
+	if prevMode != model.GatewayRouteAuthModePlatformSSO && prevMode != model.GatewayRouteAuthModeExternalOIDC {
 		return false
 	}
-	if kubeprovider.NormalizeGatewayAuthMode(next.AuthMode) != model.GatewayRouteAuthModePlatformSSO {
+	if prevMode != nextMode {
 		return true
 	}
 	if !next.Enabled {
@@ -838,7 +1060,24 @@ func shouldRevokeGatewaySSOSessions(prev, next model.GatewayRoute) bool {
 	if !strings.EqualFold(strings.TrimSpace(prev.Host), strings.TrimSpace(next.Host)) {
 		return true
 	}
-	return false
+	prevCfg := model.DecodeGatewayRouteAuthConfig(prev.AuthConfigJSON)
+	nextCfg := model.DecodeGatewayRouteAuthConfig(next.AuthConfigJSON)
+	if prevMode == model.GatewayRouteAuthModePlatformSSO {
+		return strings.TrimSpace(prevCfg.SSOScope) != strings.TrimSpace(nextCfg.SSOScope)
+	}
+	// external_oidc：issuerUrl / clientId 变更或 clientSecret 轮换时立即撤销存量会话。
+	if !sameExternalOIDCIdentity(prevCfg.ExternalOIDC, nextCfg.ExternalOIDC) {
+		return true
+	}
+	prevRef := ""
+	nextRef := ""
+	if prevCfg.ExternalOIDC != nil {
+		prevRef = strings.TrimSpace(prevCfg.ExternalOIDC.ClientSecretRef)
+	}
+	if nextCfg.ExternalOIDC != nil {
+		nextRef = strings.TrimSpace(nextCfg.ExternalOIDC.ClientSecretRef)
+	}
+	return prevRef != nextRef
 }
 
 func revokeGatewayRouteSSOSessionsTx(tx *gorm.DB, routeID string, now time.Time) error {

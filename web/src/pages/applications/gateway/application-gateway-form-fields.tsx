@@ -49,6 +49,7 @@ export function GatewayRouteFormFields({
   errors,
   gatewayAuthLoading = false,
   gatewayAuthSupported = true,
+  gatewayPublicPort,
   gatewayPublicScheme,
   hostField,
   hostPlaceholder,
@@ -57,6 +58,8 @@ export function GatewayRouteFormFields({
   onDeploymentTargetChange,
   onRetryDomainSuffix,
   pathField,
+  savedOidcClientId,
+  savedOidcIssuerUrl,
   servicePortOptions = [],
   showApplication = false,
 }: {
@@ -71,6 +74,7 @@ export function GatewayRouteFormFields({
   errors?: FieldErrors<GatewayRouteFormValues>
   gatewayAuthLoading?: boolean
   gatewayAuthSupported?: boolean
+  gatewayPublicPort?: number
   gatewayPublicScheme?: string
   hostField: UseFormRegisterReturn<'host'>
   hostPlaceholder?: string
@@ -79,6 +83,8 @@ export function GatewayRouteFormFields({
   onDeploymentTargetChange?: (deploymentTargetId: string) => void
   onRetryDomainSuffix?: () => void
   pathField: UseFormRegisterReturn<'path'>
+  savedOidcClientId?: string
+  savedOidcIssuerUrl?: string
   servicePortOptions?: Array<{ label: string, value: number }>
   showApplication?: boolean
 }) {
@@ -93,6 +99,15 @@ export function GatewayRouteFormFields({
   const allowPlatformPAT = useWatch({ control, name: 'authAllowPlatformPAT' })
   const oidcClientSecretSet = useWatch({ control, name: 'authOidcClientSecretSet' })
   const oidcClearClientSecret = useWatch({ control, name: 'authOidcClearClientSecret' })
+  const watchedOidcIssuerUrl = useWatch({ control, name: 'authOidcIssuerUrl' }) || ''
+  const watchedOidcClientId = useWatch({ control, name: 'authOidcClientId' }) || ''
+  const oidcIdentityMatchesSaved = Boolean(
+    savedOidcIssuerUrl
+    && savedOidcClientId
+    && watchedOidcIssuerUrl.trim().replace(/\/+$/, '') === savedOidcIssuerUrl.trim().replace(/\/+$/, '')
+    && watchedOidcClientId.trim() === savedOidcClientId.trim(),
+  )
+  const canReuseSavedOidcSecret = Boolean(oidcClientSecretSet && !oidcClearClientSecret && oidcIdentityMatchesSaved)
   const allowBearerBypassField = useController({ control, name: 'authAllowBearerBypass' }).field
   const allowPlatformPATField = useController({ control, name: 'authAllowPlatformPAT' }).field
   const passUserHeadersField = useController({ control, name: 'authPassUserHeaders' }).field
@@ -108,6 +123,7 @@ export function GatewayRouteFormFields({
     hostPlaceholder,
     watchedTlsMode,
     gatewayPublicScheme,
+    gatewayPublicPort,
   )
 
   useEffect(() => {
@@ -372,6 +388,7 @@ export function GatewayRouteFormFields({
                     control={control}
                     name="authOidcIssuerUrl"
                     rules={{
+                      deps: ['authOidcClientSecret'],
                       validate: (value, formValues) =>
                         formValues.authMode !== 'external_oidc'
                         || validateGatewayOidcIssuerUrl(value || '')
@@ -398,6 +415,7 @@ export function GatewayRouteFormFields({
                     control={control}
                     name="authOidcClientId"
                     rules={{
+                      deps: ['authOidcClientSecret'],
                       validate: (value, formValues) =>
                         formValues.authMode !== 'external_oidc'
                         || Boolean((value || '').trim())
@@ -417,12 +435,12 @@ export function GatewayRouteFormFields({
               <Field
                 error={errors?.authOidcClientSecret?.message}
                 hint={
-                  oidcClientSecretSet && !oidcClearClientSecret
+                  canReuseSavedOidcSecret
                     ? t('gatewayRoutesPage.authOidcClientSecretKeepHint')
                     : t('gatewayRoutesPage.authOidcClientSecretHint')
                 }
                 label={t('gatewayRoutesPage.authOidcClientSecret')}
-                required={!oidcClientSecretSet || oidcClearClientSecret}
+                required={!canReuseSavedOidcSecret}
               >
                 {fieldControl => (
                   <div className="grid gap-1.5">
@@ -436,7 +454,13 @@ export function GatewayRouteFormFields({
                           const hasInput = Boolean((value || '').trim())
                           if (hasInput)
                             return true
-                          if (formValues.authOidcClientSecretSet && !formValues.authOidcClearClientSecret)
+                          const identityUnchanged = Boolean(
+                            savedOidcIssuerUrl
+                            && savedOidcClientId
+                            && (formValues.authOidcIssuerUrl || '').trim().replace(/\/+$/, '') === savedOidcIssuerUrl.trim().replace(/\/+$/, '')
+                            && (formValues.authOidcClientId || '').trim() === savedOidcClientId.trim(),
+                          )
+                          if (formValues.authOidcClientSecretSet && !formValues.authOidcClearClientSecret && identityUnchanged)
                             return true
                           return t('common.required')
                         },
@@ -448,7 +472,7 @@ export function GatewayRouteFormFields({
                           aria-invalid={Boolean(errors?.authOidcClientSecret)}
                           autoComplete="new-password"
                           placeholder={
-                            oidcClientSecretSet && !oidcClearClientSecret
+                            canReuseSavedOidcSecret
                               ? t('gatewayRoutesPage.authOidcClientSecretConfiguredPlaceholder')
                               : t('gatewayRoutesPage.authOidcClientSecretPlaceholder')
                           }
@@ -461,7 +485,7 @@ export function GatewayRouteFormFields({
                         />
                       )}
                     />
-                    {oidcClientSecretSet && (
+                    {oidcClientSecretSet && oidcIdentityMatchesSaved && (
                       <ControlledCheckboxField field={oidcClearSecretField}>
                         {t('gatewayRoutesPage.authOidcClearClientSecret')}
                       </ControlledCheckboxField>

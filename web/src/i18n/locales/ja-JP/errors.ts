@@ -130,6 +130,7 @@ const errors = {
     auth_adapter_unsupported: '選択された実行クラスターのゲートウェイコントローラーはゲートウェイ認証に未対応です。',
     auth_credential_kind_invalid: 'サポートされていないゲートウェイ認証情報の種類です。',
     auth_credential_name_invalid: 'ユーザー名は 1〜64 文字の英数字および ._@- で、__luna_ で始めることはできません。',
+    auth_bearer_name_invalid: 'Bearer トークン名は制御文字を含まない 1〜64 文字で指定してください。',
     auth_credential_password_invalid: 'パスワードは空白のみ不可で 8〜72 バイトである必要があります。',
     auth_credential_exists: 'このアクセス経路には同じ名前の有効な認証情報がすでに存在します。',
     auth_credential_not_found: '指定されたアクセス認証情報が見つかりません。',
@@ -138,7 +139,6 @@ const errors = {
     forward_auth_url_missing: 'ForwardAuth コールバックベース URL が未設定です。クラスター設定または PUBLIC_BASE_URL を先に設定してください。',
     sso_public_base_url_missing: 'プラットフォーム SSO を有効にするには PUBLIC_BASE_URL の設定が必要です。',
     auth_credential_expiry_invalid: 'Bearer トークンの有効期限が無効です。0（無期限）〜3650 日の範囲で指定してください。',
-    forward_auth_host_mismatch: 'リクエストホストがゲートウェイルートと一致しません。',
     forward_auth_uri_invalid: '転送リクエスト URI の形式が無効です。',
     auth_required: 'このルートへアクセスするには認証が必要です。',
     auth_rate_limited: '認証リクエストが多すぎます。しばらくしてから再試行してください。',
@@ -154,6 +154,7 @@ const errors = {
     auth_oidc_misconfigured: '外部 OIDC 設定が不完全かシークレットを利用できません。ルート設定を確認してください。',
     auth_oidc_discovery_failed: '外部 OIDC プロバイダーの Discovery エンドポイントに接続できません。Issuer URL とネットワークポリシーを確認してください。',
     auth_oidc_unavailable: '外部 OIDC 認証サービスは一時的に利用できません。しばらくしてから再試行してください。',
+    runtime_cluster_unavailable: 'このアクセス経路の実行クラスターネットワークポリシーを取得できません。しばらくしてから再試行してください。',
   },
   deployment_target: {
     internal_has_routes: 'このデプロイ設定にはアクセスエントリがあります。削除してから内部サービスにしてください。',

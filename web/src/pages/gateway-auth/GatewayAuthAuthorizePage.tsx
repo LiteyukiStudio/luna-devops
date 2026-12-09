@@ -10,6 +10,20 @@ import { Surface } from '@/components/common/surface'
 import { Button } from '@/components/ui/button'
 import { OAuthConsentShell } from '../oauth/oauth-consent'
 
+function parseHttpUrl(raw: string): URL | null {
+  if (!raw)
+    return null
+  try {
+    const parsed = new URL(raw)
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.host)
+      return null
+    return parsed
+  }
+  catch {
+    return null
+  }
+}
+
 export function GatewayAuthAuthorizePage() {
   const { t } = useTranslation()
   const location = useLocation()
@@ -19,21 +33,22 @@ export function GatewayAuthAuthorizePage() {
   const routeId = (params.get('routeId') ?? '').trim()
   const redirect = (params.get('redirect') ?? '').trim()
   const state = (params.get('state') ?? '').trim()
-  const targetHost = useMemo(() => {
-    if (!redirect)
-      return ''
-    try {
-      return new URL(redirect).host
-    }
-    catch {
-      return ''
-    }
-  }, [redirect])
-  const requestValid = Boolean(routeId && redirect && state)
+  const parsedRedirect = useMemo(() => parseHttpUrl(redirect), [redirect])
+  const targetHost = parsedRedirect?.host ?? ''
+  const requestValid = Boolean(routeId && parsedRedirect && state)
   const triggeredKeyRef = useRef('')
 
   const authorize = useMutation({
-    mutationFn: () => api.authorizeGatewayRouteSSO({ redirect, routeId, state }),
+    mutationFn: async () => {
+      const result = await api.authorizeGatewayRouteSSO({ redirect, routeId, state })
+      const parsedCallback = parseHttpUrl((result.callbackUrl ?? '').trim())
+      if (!parsedCallback)
+        throw new Error(t('gatewayRoutesPage.ssoAuthorizeInvalidParams'))
+      return {
+        ...result,
+        callbackUrl: parsedCallback.toString(),
+      }
+    },
     onSuccess: (result) => {
       window.location.assign(result.callbackUrl)
     },

@@ -726,7 +726,7 @@ paths:
     get:
       operationId: forwardAuthGatewayRoute
       tags: [Gateway]
-      summary: Validate gateway ForwardAuth request (Bearer Token, platform PAT, or platform SSO)
+      summary: Validate gateway ForwardAuth request (Bearer Token, platform PAT, platform SSO, or external OIDC)
       security: []
       x-luna-cli:
         hidden: true
@@ -740,7 +740,7 @@ paths:
         "200":
           description: Request is authorized to proceed to upstream backend.
         "302":
-          description: Redirect browser to platform SSO authorization page or back to route after callback.
+          description: Redirect browser to platform SSO authorization page, external OIDC provider, or back to route after callback/logout.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -748,14 +748,19 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "405":
-          description: Unsupported HTTP method for SSO callback.
+          description: Unsupported HTTP method for SSO or external OIDC auth endpoint.
         "429":
           description: Too many failed authentication attempts.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "502":
+          description: External OIDC provider discovery failed or returned an invalid endpoint.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
         "503":
-          description: Platform PUBLIC_BASE_URL is not configured for SSO redirect.
+          description: Platform PUBLIC_BASE_URL, runtime cluster policy, secret store, or external OIDC configuration is unavailable.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -796,6 +801,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /api/v1/auth/providers:
     get:

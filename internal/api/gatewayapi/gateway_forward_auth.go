@@ -2,6 +2,9 @@ package gatewayapi
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net"
 	"net/http"
@@ -22,11 +25,15 @@ import (
 
 const (
 	gatewaySSOCookieName        = "__luna_gw_auth"
+	gatewayHostSSOCookieName    = "__Host-luna_gw_auth"
 	gatewaySSOStateCookieName   = "__luna_gw_state"
+	gatewayHostSSOStateCookie   = "__Host-luna_gw_state"
 	gatewayAuthCallbackPath     = "/.luna-auth/callback"
 	gatewayAuthCodePrefix       = "lgwc_"
 	gatewayAuthStatePrefix      = "lgwst_"
 	gatewayAuthSessionPrefix    = "lgws_"
+	gatewaySSOSessionKeyDomain  = "gateway:platform_sso:session:v1"
+	gatewayBearerTokenKeyDomain = "gateway:bearer:token:v1"
 	gatewayAuthCodeTTL          = 30 * time.Second
 	gatewayAuthStateTTL         = 5 * time.Minute
 	gatewayAuthSessionMaxTTL    = 12 * time.Hour
@@ -90,7 +97,8 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	rawForwardedHost := strings.TrimSpace(ctx.GetHeader("X-Forwarded-Host"))
 	forwardedHost := normalizeHostWithoutPort(rawForwardedHost)
 	if forwardedHost == "" || !gatewayRouteMatchesHost(route, forwardedHost) {
-		writeErrorCode(ctx, http.StatusForbidden, "gateway_route.forward_auth_host_mismatch", "forwarded host does not match gateway route")
+		// 统一返回 401，避免通过 401 vs 403 差异枚举有效 routeId 或路由配置。
+		writeForwardAuthUnauthorized(ctx, false)
 		return
 	}
 
@@ -127,9 +135,10 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	}
 
 	// 1. 免鉴权路径（不透传任何 X-Luna-User-* 头，由 Traefik authResponseHeaders 自动剥离客户端伪造头；
-	//    非网关 lgwt_* 的业务自身 Authorization 头原样保留）。
+	//    非网关 lgwt_* 的业务自身 Authorization 与非网关 Cookie 原样保留）。
 	if !isLunaAuthPath(reqPath) && matchesGatewayBypassPath(rawForwardedURI, reqPath, authConfig.BypassPaths) {
 		preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
+		preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 		ctx.Status(http.StatusOK)
 		return
 	}
@@ -141,12 +150,15 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	}
 
 	// 3. Bearer Token / 平台 PAT 校验（bearer 模式，或 platform_sso 开启 allowBearerBypass）。
+	//    在 platform_sso 模式下仅拦截网关/平台令牌前缀，避免误吞业务自身的 Authorization: Bearer <jwt>。
 	allowBearer := authMode == model.GatewayRouteAuthModeBearer ||
 		(authMode == model.GatewayRouteAuthModePlatformSSO && authConfig.AllowBearerBypass)
 	if allowBearer {
 		if plainToken, hasBearer := extractBearerToken(ctx.GetHeader("Authorization")); hasBearer {
-			h.handleGatewayForwardAuthBearer(ctx, route, authMode, authConfig, plainToken)
-			return
+			if authMode == model.GatewayRouteAuthModeBearer || isGatewayOrPlatformBearerToken(plainToken, authConfig.AllowPlatformPAT) {
+				h.handleGatewayForwardAuthBearer(ctx, route, authMode, authConfig, plainToken)
+				return
+			}
 		}
 		if authMode == model.GatewayRouteAuthModeBearer {
 			writeForwardAuthUnauthorized(ctx, true)
@@ -154,27 +166,51 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 		}
 	}
 
-	// 4. 平台 SSO 域隔离 Cookie 会话校验。
-	if cookieToken, err := ctx.Cookie(gatewaySSOCookieName); err == nil && strings.TrimSpace(cookieToken) != "" {
-		if h.isForwardAuthRateLimited(ctx, route.ID) {
+	// 4. 平台 SSO 域隔离 Cookie 会话校验（HTTPS 强制 __Host- 前缀并拒绝同名重复 Cookie 防 Cookie Tossing）。
+	cookieToken, hasCookie, dupCookie := singleGatewayCookie(ctx, gatewaySessionCookieName(isHTTPS))
+	if dupCookie {
+		clearGatewaySSOCookie(ctx, isHTTPS)
+		h.recordForwardAuthFailure(ctx, route.ID)
+		writeForwardAuthUnauthorized(ctx, false)
+		return
+	}
+	if hasCookie {
+		tokenHash := transportapi.HashToken(cookieToken)
+		hmacTrusted := h.verifySignedGatewaySSOSessionToken(cookieToken, route.ID, forwardedHost)
+		if hmacTrusted {
+			if h.isForwardAuthTokenRateLimited(ctx, route.ID, tokenHash) {
+				writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+				return
+			}
+		} else if h.isForwardAuthRateLimited(ctx, route.ID) {
 			writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
 			return
 		}
-		user, sessionState := h.verifyGatewaySSOCookie(ctx, route, authConfig, forwardedHost, strings.TrimSpace(cookieToken))
+		user, sessionState := h.verifyGatewaySSOCookie(ctx, route, authConfig, forwardedHost, cookieToken)
 		switch sessionState {
 		case gatewaySSOSessionValid:
 			if authConfig.PassUserHeaders {
 				writeLunaUserHeaders(ctx, user)
 			}
 			preserveUpstreamAuthorizationIfNotGatewayToken(ctx)
+			preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 			ctx.Status(http.StatusOK)
 			return
 		case gatewaySSOSessionForbidden:
 			writeErrorCode(ctx, http.StatusForbidden, "gateway_route.sso_forbidden", "user is not permitted to access this gateway route")
 			return
 		case gatewaySSOSessionInvalid:
-			h.recordForwardAuthFailure(ctx, route.ID)
 			clearGatewaySSOCookie(ctx, isHTTPS)
+			var allowed bool
+			if hmacTrusted {
+				allowed = h.recordForwardAuthTokenFailure(ctx, route.ID, tokenHash)
+			} else {
+				allowed = h.recordForwardAuthFailure(ctx, route.ID)
+			}
+			if !allowed {
+				writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+				return
+			}
 		}
 	}
 
@@ -202,10 +238,9 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 	safeHostHeader := buildSafeForwardedHostHeader(rawForwardedHost, forwardedHost, endpointPolicy)
 	originalURL := scheme + "://" + safeHostHeader + targetURI
 
-	// 绑定浏览器侧一次性 state Cookie（防 Login CSRF / Session Fixation）。
+	// 绑定浏览器侧一次性 state Cookie（HTTPS 使用 __Host- 前缀 + Path=/ 防多租户子域 Cookie Tossing / Login CSRF）。
 	plainState := gatewayAuthStatePrefix + transportapi.RandomHex(16)
-	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewaySSOStateCookieName, plainState, int(gatewayAuthStateTTL/time.Second), gatewayAuthCallbackPath, "", isHTTPS, true)
+	setGatewaySSOStateCookie(ctx, plainState, isHTTPS)
 
 	authorizeURL := publicBaseURL + "/gateway-auth/authorize?routeId=" + url.QueryEscape(route.ID) +
 		"&redirect=" + url.QueryEscape(originalURL) +
@@ -327,10 +362,9 @@ func (h *Handlers) handleGatewayForwardAuthCallback(
 	clearGatewaySSOStateCookie(ctx, isHTTPS)
 
 	plainCode := strings.TrimSpace(parsedURI.Query().Get("code"))
-	stateCookie, stateErr := ctx.Cookie(gatewaySSOStateCookieName)
-	stateCookie = strings.TrimSpace(stateCookie)
-	if plainCode == "" || !strings.HasPrefix(plainCode, gatewayAuthCodePrefix) ||
-		stateErr != nil || !strings.HasPrefix(stateCookie, gatewayAuthStatePrefix) {
+	stateCookie, hasState, dupState := singleGatewayCookie(ctx, gatewayStateCookieName(isHTTPS))
+	if dupState || plainCode == "" || !strings.HasPrefix(plainCode, gatewayAuthCodePrefix) ||
+		!hasState || !strings.HasPrefix(stateCookie, gatewayAuthStatePrefix) {
 		h.recordForwardAuthFailure(ctx, route.ID)
 		writeForwardAuthUnauthorized(ctx, false)
 		return
@@ -395,7 +429,7 @@ func (h *Handlers) handleGatewayForwardAuthCallback(
 		return
 	}
 
-	plainSessionToken := gatewayAuthSessionPrefix + transportapi.RandomHex(32)
+	plainSessionToken := h.mintGatewaySSOSessionToken(route.ID, forwardedHost)
 	gwSession := model.GatewayAuthSession{
 		ID:            id.New("gwas"),
 		TokenHash:     transportapi.HashToken(plainSessionToken),
@@ -413,7 +447,7 @@ func (h *Handlers) handleGatewayForwardAuthCallback(
 	}
 
 	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewaySSOCookieName, plainSessionToken, maxAge, "/", "", isHTTPS, true)
+	ctx.SetCookie(gatewaySessionCookieName(isHTTPS), plainSessionToken, maxAge, "/", "", isHTTPS, true)
 	ctx.Redirect(http.StatusFound, consumed.RedirectURI)
 }
 
@@ -424,16 +458,24 @@ func (h *Handlers) handleGatewayForwardAuthBearer(
 	authConfig model.GatewayRouteAuthConfig,
 	plainToken string,
 ) {
-	// 先做只读限流检查，已达上限时直接拒绝，避免暴力枚举持续撞库或绕过限流。
-	if h.isForwardAuthRateLimited(ctx, route.ID) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	tokenHash := transportapi.HashToken(plainToken)
+
+	// 对携带有效服务端 HMAC 标签的路由 Bearer Token：豁免共享出口 IP 失败桶（防共享 IP DoS），
+	// 但使用独立 per-token 失败桶拦截已吊销/过期 HMAC 令牌的重复重放（防 DB 洪泛且不污染共享 IP 桶）。
+	// 伪造/无签名凭据与平台 PAT 仍使用共享 IP 失败桶。
+	hmacTrusted := h.verifySignedGatewayBearerToken(plainToken, route.ID)
+	if hmacTrusted {
+		if h.isForwardAuthTokenRateLimited(ctx, route.ID, tokenHash) {
+			writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
+			return
+		}
+	} else if h.isForwardAuthRateLimited(ctx, route.ID) {
 		writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
 		return
 	}
 
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	tokenHash := transportapi.HashToken(plainToken)
-
-	// 1. 路由专用 Bearer Token (lgwt_*) — 成功时不回写 Authorization，由 Traefik 从上游请求剥离。
+	// 1. 路由专用 Bearer Token (lgwt_*) — 成功时不回写 Authorization，由 Traefik 从上游请求剥离，并过滤网关 Cookie。
 	if strings.HasPrefix(plainToken, gatewayBearerTokenPrefix) {
 		var cred model.GatewayRouteAuthCredential
 		err := h.host.DBFor(ctx).First(
@@ -450,10 +492,17 @@ func (h *Handlers) handleGatewayForwardAuthBearer(
 					Where("id = ?", cred.ID).
 					Update("last_used_at", &now).Error
 			}
+			preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 			ctx.Status(http.StatusOK)
 			return
 		}
-		if !h.recordForwardAuthFailure(ctx, route.ID) {
+		var allowed bool
+		if hmacTrusted {
+			allowed = h.recordForwardAuthTokenFailure(ctx, route.ID, tokenHash)
+		} else {
+			allowed = h.recordForwardAuthFailure(ctx, route.ID)
+		}
+		if !allowed {
 			writeErrorCode(ctx, http.StatusTooManyRequests, "gateway_route.auth_rate_limited", "too many authentication attempts")
 			return
 		}
@@ -483,6 +532,7 @@ func (h *Handlers) handleGatewayForwardAuthBearer(
 					if authConfig.PassUserHeaders {
 						writeLunaUserHeaders(ctx, user)
 					}
+					preserveUpstreamCookiesWithoutGatewayCookies(ctx)
 					ctx.Status(http.StatusOK)
 					return
 				}
@@ -597,13 +647,20 @@ func (h *Handlers) gatewayRouteEndpointPolicy(ctx context.Context, route model.G
 			return gatewayRouteEndpointPolicy{}, err
 		}
 	} else {
-		if strings.EqualFold(strings.TrimSpace(cluster.GatewayPublicScheme), "https") {
+		clusterIsHTTPS := strings.EqualFold(strings.TrimSpace(cluster.GatewayPublicScheme), "https")
+		if clusterIsHTTPS {
 			requireHTTPS = true
 		}
-		if cluster.GatewayPublicPort > 0 && cluster.GatewayPublicPort <= 65535 {
-			portStr := strconv.Itoa(cluster.GatewayPublicPort)
+		effectivePort := cluster.GatewayPublicPort
+		// 默认 http:80 集群上的 TLS 路由（http-challenge / manual-cert / external）实际走 HTTPS 443，
+		// 不能把集群默认 HTTP 80 端口拼进 https://<host>:80。
+		if requireHTTPS && !clusterIsHTTPS && effectivePort == 80 {
+			effectivePort = 443
+		}
+		if effectivePort > 0 && effectivePort <= 65535 {
+			portStr := strconv.Itoa(effectivePort)
 			allowedPorts[portStr] = true
-			if (requireHTTPS && cluster.GatewayPublicPort != 443) || (!requireHTTPS && cluster.GatewayPublicPort != 80) {
+			if (requireHTTPS && effectivePort != 443) || (!requireHTTPS && effectivePort != 80) {
 				defaultPort = portStr
 			}
 		}
@@ -625,8 +682,20 @@ func (h *Handlers) forwardAuthFailureRateKey(ctx *gin.Context, routeID string) s
 	return "gw_fa_fail:" + transportapi.HashToken(ctx.ClientIP()+":"+routeID)
 }
 
+func forwardAuthTokenFailureRateKey(routeID, tokenHash string) string {
+	return "gw_fa_tok_fail:" + transportapi.HashToken(routeID+":"+tokenHash)
+}
+
 func (h *Handlers) isForwardAuthRateLimited(ctx *gin.Context, routeID string) bool {
 	allowed, err := h.host.PeekGatewayForwardAuthRateLimit(ctx, h.forwardAuthFailureRateKey(ctx, routeID), gatewayForwardAuthFailureLimit)
+	if err != nil {
+		return false
+	}
+	return !allowed
+}
+
+func (h *Handlers) isForwardAuthTokenRateLimited(ctx *gin.Context, routeID, tokenHash string) bool {
+	allowed, err := h.host.PeekGatewayForwardAuthRateLimit(ctx, forwardAuthTokenFailureRateKey(routeID, tokenHash), gatewayForwardAuthFailureLimit)
 	if err != nil {
 		return false
 	}
@@ -643,6 +712,10 @@ func (h *Handlers) allowForwardAuthAttempt(ctx *gin.Context, key string, limit i
 
 func (h *Handlers) recordForwardAuthFailure(ctx *gin.Context, routeID string) bool {
 	return h.allowForwardAuthAttempt(ctx, h.forwardAuthFailureRateKey(ctx, routeID), gatewayForwardAuthFailureLimit, gatewayForwardAuthFailureWindow)
+}
+
+func (h *Handlers) recordForwardAuthTokenFailure(ctx *gin.Context, routeID, tokenHash string) bool {
+	return h.allowForwardAuthAttempt(ctx, forwardAuthTokenFailureRateKey(routeID, tokenHash), gatewayForwardAuthFailureLimit, gatewayForwardAuthFailureWindow)
 }
 
 func preserveUpstreamAuthorizationIfNotGatewayToken(ctx *gin.Context) {
@@ -679,14 +752,206 @@ func sanitizeHeaderValue(value string) string {
 	return strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "", "\x00", "").Replace(value))
 }
 
+func isGatewayOrPlatformBearerToken(plainToken string, allowPlatformPAT bool) bool {
+	lower := strings.ToLower(strings.TrimSpace(plainToken))
+	if strings.HasPrefix(lower, gatewayBearerTokenPrefix) {
+		return true
+	}
+	if allowPlatformPAT && (strings.HasPrefix(lower, "lyd_") || strings.HasPrefix(lower, "pat_")) {
+		return true
+	}
+	return false
+}
+
+func gatewaySessionCookieName(isHTTPS bool) string {
+	if isHTTPS {
+		return gatewayHostSSOCookieName
+	}
+	return gatewaySSOCookieName
+}
+
+func gatewayStateCookieName(isHTTPS bool) string {
+	if isHTTPS {
+		return gatewayHostSSOStateCookie
+	}
+	return gatewaySSOStateCookieName
+}
+
+func gatewayStateCookiePath(isHTTPS bool) string {
+	if isHTTPS {
+		return "/"
+	}
+	return gatewayAuthCallbackPath
+}
+
+// singleGatewayCookie 读取指定名称的网关 Cookie；若请求中出现多个同名 Cookie（典型子域 Cookie Tossing），立即标记 duplicate=true 拒绝。
+func singleGatewayCookie(ctx *gin.Context, name string) (value string, present bool, duplicate bool) {
+	if ctx == nil || ctx.Request == nil {
+		return "", false, false
+	}
+	matched := 0
+	for _, c := range ctx.Request.Cookies() {
+		if c.Name != name {
+			continue
+		}
+		matched++
+		if matched > 1 {
+			return "", false, true
+		}
+		value = strings.TrimSpace(c.Value)
+	}
+	if matched == 0 || value == "" {
+		return "", false, false
+	}
+	return value, true, false
+}
+
+func isGatewayOwnedCookieName(name string) bool {
+	switch strings.TrimSpace(name) {
+	case gatewaySSOCookieName,
+		gatewayHostSSOCookieName,
+		gatewaySSOStateCookieName,
+		gatewayHostSSOStateCookie,
+		gatewayOIDCTxCookieName,
+		gatewayHostOIDCTxCookieName:
+		return true
+	default:
+		return false
+	}
+}
+
+// preserveUpstreamCookiesWithoutGatewayCookies 遍历所有 Cookie 请求头，剥离所有网关自有 Cookie，仅将业务应用自身 Cookie 透传给上游容器。
+func preserveUpstreamCookiesWithoutGatewayCookies(ctx *gin.Context) {
+	if ctx == nil || ctx.Request == nil {
+		return
+	}
+	rawCookies := ctx.Request.Header.Values("Cookie")
+	if len(rawCookies) == 0 {
+		return
+	}
+	kept := make([]string, 0, len(rawCookies)*2)
+	for _, rawCookie := range rawCookies {
+		for _, part := range strings.Split(rawCookie, ";") {
+			trimmed := strings.TrimSpace(part)
+			if trimmed == "" {
+				continue
+			}
+			name, _, hasEq := strings.Cut(trimmed, "=")
+			if !hasEq {
+				kept = append(kept, trimmed)
+				continue
+			}
+			if isGatewayOwnedCookieName(name) {
+				continue
+			}
+			kept = append(kept, trimmed)
+		}
+	}
+	if len(kept) == 0 {
+		return
+	}
+	sanitized := sanitizeHeaderValue(strings.Join(kept, "; "))
+	if sanitized != "" {
+		ctx.Header("Cookie", sanitized)
+	}
+}
+
+func (h *Handlers) mintGatewaySSOSessionToken(routeID, forwardedHost string) string {
+	raw := gatewayAuthSessionPrefix + transportapi.RandomHex(32)
+	if h == nil || !h.secrets.Available() {
+		return raw
+	}
+	key := h.secrets.DeriveKey(gatewaySSOSessionKeyDomain)
+	if len(key) == 0 {
+		return raw
+	}
+	return raw + "." + computeGatewayTokenMAC(key, routeID+"\x00"+forwardedHost+"\x00"+raw)
+}
+
+func (h *Handlers) verifySignedGatewaySSOSessionToken(token, routeID, forwardedHost string) bool {
+	if h == nil || !h.secrets.Available() {
+		return false
+	}
+	if !strings.HasPrefix(token, gatewayAuthSessionPrefix) {
+		return false
+	}
+	raw, sig, ok := strings.Cut(token, ".")
+	if !ok || raw == "" || sig == "" {
+		return false
+	}
+	key := h.secrets.DeriveKey(gatewaySSOSessionKeyDomain)
+	if len(key) == 0 {
+		return false
+	}
+	return verifyGatewayTokenMAC(key, routeID+"\x00"+forwardedHost+"\x00"+raw, sig)
+}
+
+func (h *Handlers) mintGatewayBearerToken(routeID string) string {
+	raw := gatewayBearerTokenPrefix + transportapi.RandomHex(32)
+	if h == nil || !h.secrets.Available() {
+		return raw
+	}
+	key := h.secrets.DeriveKey(gatewayBearerTokenKeyDomain)
+	if len(key) == 0 {
+		return raw
+	}
+	return raw + "." + computeGatewayTokenMAC(key, routeID+"\x00"+raw)
+}
+
+func (h *Handlers) verifySignedGatewayBearerToken(token, routeID string) bool {
+	if h == nil || !h.secrets.Available() {
+		return false
+	}
+	if !strings.HasPrefix(token, gatewayBearerTokenPrefix) {
+		return false
+	}
+	raw, sig, ok := strings.Cut(token, ".")
+	if !ok || raw == "" || sig == "" {
+		return false
+	}
+	key := h.secrets.DeriveKey(gatewayBearerTokenKeyDomain)
+	if len(key) == 0 {
+		return false
+	}
+	return verifyGatewayTokenMAC(key, routeID+"\x00"+raw, sig)
+}
+
+func computeGatewayTokenMAC(key []byte, message string) string {
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(message))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func verifyGatewayTokenMAC(key []byte, message, encodedSig string) bool {
+	sig, err := base64.RawURLEncoding.DecodeString(encodedSig)
+	if err != nil || len(sig) != 16 {
+		return false
+	}
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(message))
+	return hmac.Equal(sig, mac.Sum(nil)[:16])
+}
+
+func setGatewaySSOStateCookie(ctx *gin.Context, plainState string, isHTTPS bool) {
+	ctx.SetSameSite(http.SameSiteLaxMode)
+	ctx.SetCookie(gatewayStateCookieName(isHTTPS), plainState, int(gatewayAuthStateTTL/time.Second), gatewayStateCookiePath(isHTTPS), "", isHTTPS, true)
+}
+
 func clearGatewaySSOCookie(ctx *gin.Context, secure bool) {
 	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewaySSOCookieName, "", -1, "/", "", secure, true)
+	ctx.SetCookie(gatewaySessionCookieName(secure), "", -1, "/", "", secure, true)
+	if secure {
+		// 同步清理历史上未带 __Host- 前缀的遗留会话 Cookie。
+		ctx.SetCookie(gatewaySSOCookieName, "", -1, "/", "", true, true)
+	}
 }
 
 func clearGatewaySSOStateCookie(ctx *gin.Context, secure bool) {
 	ctx.SetSameSite(http.SameSiteLaxMode)
-	ctx.SetCookie(gatewaySSOStateCookieName, "", -1, gatewayAuthCallbackPath, "", secure, true)
+	ctx.SetCookie(gatewayStateCookieName(secure), "", -1, gatewayStateCookiePath(secure), "", secure, true)
+	if secure {
+		ctx.SetCookie(gatewaySSOStateCookieName, "", -1, gatewayAuthCallbackPath, "", true, true)
+	}
 }
 
 func extractBearerToken(authHeader string) (string, bool) {

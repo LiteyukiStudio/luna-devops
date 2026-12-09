@@ -273,7 +273,7 @@ export function LoginPage() {
                               type="button"
                               variant="outline"
                               onClick={() => {
-                                window.location.href = oidcStartUrl(provider.id, 'login')
+                                window.location.href = oidcStartUrl(provider.id, 'login', redirectTo)
                               }}
                             >
                               <LogIn size={16} />

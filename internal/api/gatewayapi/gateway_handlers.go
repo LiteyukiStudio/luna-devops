@@ -6,7 +6,6 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/runtimecluster"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
@@ -96,12 +95,8 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 		h.writeGatewayRuntimeClusterError(ctx, err)
 		return
 	}
-	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error {
-		if err := h.syncExternalOIDCSecretTx(ctx.Request.Context(), tx, &route, false, user.ID); err != nil {
-			return err
-		}
-		return tx.Create(&route).Error
-	}, route.DeploymentTargetID); err != nil {
+	enqueued, err := h.createGatewayRouteAndEnqueue(ctx.Request.Context(), h.host.DBFor(ctx), &route, user.ID)
+	if err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
 			return
@@ -109,7 +104,7 @@ func (h *Handlers) CreateGatewayRoute(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !h.enqueueGatewayApply(ctx.Request.Context(), route, user.ID) {
+	if !enqueued {
 		writeError(ctx, http.StatusServiceUnavailable, "网关任务投递失败，请稍后重试")
 		return
 	}
@@ -160,7 +155,6 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		h.writeGatewayRuntimeClusterError(ctx, err)
 		return
 	}
-	previousRoute := route
 	route.ApplicationID = next.ApplicationID
 	route.DeploymentTargetID = next.DeploymentTargetID
 	route.Host = next.Host
@@ -186,22 +180,14 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.BackendWeight = next.BackendWeight
 	route.HostnameAliases = next.HostnameAliases
 	route.AccessURL = next.AccessURL
-	if err := persistGatewayRouteForTarget(h.host.DBFor(ctx), func(tx *gorm.DB) error {
-		if err := h.syncExternalOIDCSecretTx(ctx.Request.Context(), tx, &route, true, user.ID); err != nil {
-			return err
-		}
-		if err := tx.Save(&route).Error; err != nil {
-			return err
-		}
-		if shouldRevokeGatewaySSOSessions(previousRoute, route) {
-			if err := revokeGatewayRouteSSOSessionsTx(tx, route.ID, time.Now().UTC()); err != nil {
-				return err
-			}
-		}
-		return nil
-	}, route.DeploymentTargetID); err != nil {
+	previousRoute, enqueued, err := h.updateGatewayRouteAndEnqueue(ctx.Request.Context(), h.host.DBFor(ctx), &route, user.ID)
+	if err != nil {
 		if errors.Is(err, errGatewayRouteTargetInternal) {
 			writeErrorCode(ctx, http.StatusConflict, "gateway_route.target_internal", "the deployment target is internal and cannot have gateway routes")
+			return
+		}
+		if errors.Is(err, errGatewayRouteDeleting) {
+			writeErrorCode(ctx, http.StatusConflict, "gateway_route.delete_in_progress", "gateway route is deleting")
 			return
 		}
 		if errors.Is(err, errExternalOIDCSecretMissing) {
@@ -211,7 +197,7 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !h.enqueueGatewayApply(ctx.Request.Context(), route, user.ID) {
+	if !enqueued {
 		writeError(ctx, http.StatusServiceUnavailable, "网关任务投递失败，请稍后重试")
 		return
 	}

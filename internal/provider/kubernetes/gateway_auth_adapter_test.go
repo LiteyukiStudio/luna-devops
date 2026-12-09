@@ -257,8 +257,8 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 		t.Fatalf("bearer mode should not set addAuthCookiesToResponse, got %v", fa["addAuthCookiesToResponse"])
 	}
 	respHeaders, _ := fa["authResponseHeaders"].([]any)
-	if len(respHeaders) != 4 {
-		t.Fatalf("expected 4 authResponseHeaders (Authorization + X-Luna-User-*), got %#v", respHeaders)
+	if len(respHeaders) != 5 {
+		t.Fatalf("expected 5 authResponseHeaders (Authorization + Cookie + X-Luna-User-*), got %#v", respHeaders)
 	}
 
 	// 2. 切换为 platform_sso（非根路径 /admin）：包含 addAuthCookiesToResponse 与独立 Exact /.luna-auth/callback 规则。
@@ -275,8 +275,8 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 	}
 	fa = mw.Object["spec"].(map[string]any)["forwardAuth"].(map[string]any)
 	cookies, _ := fa["addAuthCookiesToResponse"].([]any)
-	if len(cookies) != 1 || cookies[0] != gatewaySSOCookieName {
-		t.Fatalf("expected addAuthCookiesToResponse=[%s], got %#v", gatewaySSOCookieName, cookies)
+	if len(cookies) != 2 || cookies[0] != gatewayHostSSOCookieName || cookies[1] != gatewaySSOCookieName {
+		t.Fatalf("expected addAuthCookiesToResponse=[%s %s], got %#v", gatewayHostSSOCookieName, gatewaySSOCookieName, cookies)
 	}
 	routeObj, err := httpRouteObjectWithExtraFilters(ssoSpec, []gatewayv1.HTTPRouteFilter{{
 		Type: gatewayv1.HTTPRouteFilterExtensionRef,
@@ -336,12 +336,12 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 	}
 	fa = mw.Object["spec"].(map[string]any)["forwardAuth"].(map[string]any)
 	cookies, _ = fa["addAuthCookiesToResponse"].([]any)
-	if len(cookies) != 1 || cookies[0] != gatewaySSOCookieName {
-		t.Fatalf("expected external_oidc addAuthCookiesToResponse=[%s], got %#v", gatewaySSOCookieName, cookies)
+	if len(cookies) != 2 || cookies[0] != gatewayHostSSOCookieName || cookies[1] != gatewaySSOCookieName {
+		t.Fatalf("expected external_oidc addAuthCookiesToResponse=[%s %s], got %#v", gatewayHostSSOCookieName, gatewaySSOCookieName, cookies)
 	}
 	respHeaders, _ = fa["authResponseHeaders"].([]any)
-	if len(respHeaders) != 4 {
-		t.Fatalf("expected 4 authResponseHeaders for external_oidc, got %#v", respHeaders)
+	if len(respHeaders) != 5 {
+		t.Fatalf("expected 5 authResponseHeaders for external_oidc, got %#v", respHeaders)
 	}
 	oidcRouteObj, err := httpRouteObjectWithExtraFilters(oidcSpec, []gatewayv1.HTTPRouteFilter{{
 		Type: gatewayv1.HTTPRouteFilterExtensionRef,

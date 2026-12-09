@@ -85,6 +85,7 @@ export function buildGatewayExternalOidcCallbackUrl(
   hostPlaceholder?: string,
   tlsMode?: string,
   clusterPublicScheme?: string,
+  clusterPublicPort?: number,
 ): string {
   const trimmedHost = host.trim().toLowerCase().replace(/^\.+|\.+$/g, '')
   const trimmedSuffix = domainSuffix.trim().toLowerCase().replace(/^\.+|\.+$/g, '')
@@ -99,5 +100,14 @@ export function buildGatewayExternalOidcCallbackUrl(
   const normalizedTlsMode = (tlsMode || '').trim().toLowerCase()
   const normalizedPublicScheme = (clusterPublicScheme || '').trim().toLowerCase()
   const protocol = (normalizedTlsMode === 'http-only' && normalizedPublicScheme !== 'https') ? 'http' : 'https'
-  return `${protocol}://${displayHost}/.luna-auth/oidc/callback`
+  let effectivePort = typeof clusterPublicPort === 'number' && Number.isInteger(clusterPublicPort) ? clusterPublicPort : 0
+  if (protocol === 'https' && normalizedPublicScheme !== 'https' && effectivePort === 80) {
+    effectivePort = 443
+  }
+  const needsExplicitPort = !displayHost.includes(':')
+    && effectivePort > 0
+    && effectivePort <= 65535
+    && ((protocol === 'https' && effectivePort !== 443) || (protocol === 'http' && effectivePort !== 80))
+  const authority = needsExplicitPort ? `${displayHost}:${effectivePort}` : displayHost
+  return `${protocol}://${authority}/.luna-auth/oidc/callback`
 }

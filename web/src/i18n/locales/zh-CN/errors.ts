@@ -130,6 +130,7 @@ const errors = {
     auth_adapter_unsupported: '当前运行集群的网关控制器暂不支持网关级访问保护。',
     auth_credential_kind_invalid: '不支持的网关凭据类型。',
     auth_credential_name_invalid: '用户名格式无效，仅支持 1~64 位字母、数字和 ._@-，且不能以 __luna_ 开头。',
+    auth_bearer_name_invalid: 'Bearer 令牌名称无效，需为 1~64 个可见字符且不含控制字符。',
     auth_credential_password_invalid: '密码长度需在 8 到 72 字节之间且不能为空白。',
     auth_credential_exists: '该访问入口已存在同名的有效凭据，请换一个名称或先删除旧凭据。',
     auth_credential_not_found: '该访问凭据不存在或已被删除。',
@@ -138,7 +139,6 @@ const errors = {
     forward_auth_url_missing: '未配置 ForwardAuth 回调基址，请先在运行集群设置中填写 ForwardAuth 回调基址或配置平台 PUBLIC_BASE_URL。',
     sso_public_base_url_missing: '未配置平台 PUBLIC_BASE_URL，无法启用跨主域平台 SSO。',
     auth_credential_expiry_invalid: 'Bearer 令牌有效期无效，允许范围为 0（永不过期）至 3650 天。',
-    forward_auth_host_mismatch: '请求域名与网关访问入口不匹配。',
     forward_auth_uri_invalid: '请求路径格式无效。',
     auth_required: '该访问入口需要身份验证。',
     auth_rate_limited: '鉴权请求过于频繁，请稍后再试。',
@@ -154,6 +154,7 @@ const errors = {
     auth_oidc_misconfigured: '外部 OIDC 配置不完整或密钥不可用，请检查访问入口设置。',
     auth_oidc_discovery_failed: '无法连接外部 OIDC 身份源 Discovery 端点，请检查 Issuer URL 与网络策略。',
     auth_oidc_unavailable: '外部 OIDC 认证服务暂时不可用，请稍后重试。',
+    runtime_cluster_unavailable: '无法获取该访问入口所属运行集群的网络策略，请稍后重试。',
   },
   deployment_target: {
     internal_has_routes: '该部署配置还有访问入口，请先删除访问入口再设为内部服务。',

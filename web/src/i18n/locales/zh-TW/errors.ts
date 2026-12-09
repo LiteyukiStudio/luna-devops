@@ -130,6 +130,7 @@ const errors = {
     auth_adapter_unsupported: '目前執行叢集的閘道控制器暫不支援閘道級存取保護。',
     auth_credential_kind_invalid: '不支援的閘道憑證類型。',
     auth_credential_name_invalid: '使用者名稱格式無效，僅支援 1~64 位英數與 ._@-，且不能以 __luna_ 開頭。',
+    auth_bearer_name_invalid: 'Bearer 權杖名稱無效，須為 1~64 個可見字元且不含控制字元。',
     auth_credential_password_invalid: '密碼長度需在 8 到 72 位元組之間且不可為空白。',
     auth_credential_exists: '此存取入口已存在同名的有效憑證，請更換名稱或先刪除舊憑證。',
     auth_credential_not_found: '此存取憑證不存在或已被刪除。',
@@ -138,7 +139,6 @@ const errors = {
     forward_auth_url_missing: '未設定 ForwardAuth 回呼基底位址，請先於執行叢集設定填寫或設定平台 PUBLIC_BASE_URL。',
     sso_public_base_url_missing: '未設定平台 PUBLIC_BASE_URL，無法啟用跨主域平台 SSO。',
     auth_credential_expiry_invalid: 'Bearer 權杖有效期無效，允許範圍為 0（永不過期）至 3650 天。',
-    forward_auth_host_mismatch: '請求網域與閘道存取入口不符。',
     forward_auth_uri_invalid: '請求路徑格式無效。',
     auth_required: '此存取入口需要身分驗證。',
     auth_rate_limited: '驗證請求過於頻繁，請稍後再試。',
@@ -154,6 +154,7 @@ const errors = {
     auth_oidc_misconfigured: '外部 OIDC 設定不完整或密鑰不可用，請檢查存取入口設定。',
     auth_oidc_discovery_failed: '無法連線外部 OIDC 身分提供者 Discovery 端點，請檢查 Issuer URL 與網路策略。',
     auth_oidc_unavailable: '外部 OIDC 驗證服務暫時不可用，請稍後重試。',
+    runtime_cluster_unavailable: '無法取得此存取入口所屬執行叢集的網路策略，請稍後重試。',
   },
   deployment_target: {
     internal_has_routes: '此部署設定還有存取入口，請先刪除存取入口再設為內部服務。',
