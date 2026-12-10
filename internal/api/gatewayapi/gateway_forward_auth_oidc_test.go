@@ -33,18 +33,23 @@ type mockOIDCProvider struct {
 	expectedClientID string
 	expectedSecret   string
 
-	mu                sync.Mutex
-	discoveryCount    int
-	lastVerifier      string
-	nextNonce         string
-	nextSub           string
-	nextName          string
-	nextPreferred     string
-	nextEmail         string
-	nextEmailVerified *bool
-	nextTokenTTL      time.Duration
-	forceBadNonce     bool
-	redirectToken     bool
+	mu                 sync.Mutex
+	discoveryCount     int
+	lastVerifier       string
+	nextNonce          string
+	nextSub            string
+	nextName           string
+	nextPreferred      string
+	nextEmail          string
+	nextEmailVerified  *bool
+	nextExtraClaims    map[string]any
+	nextUserInfoClaims map[string]any
+	nextUserInfoSub    *string
+	redirectUserInfo   bool
+	oversizedUserInfo  bool
+	nextTokenTTL       time.Duration
+	forceBadNonce      bool
+	redirectToken      bool
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -79,9 +84,42 @@ func newMockOIDCProvider(t *testing.T, clientID, clientSecret string) *mockOIDCP
 			"issuer":                                issuer,
 			"authorization_endpoint":                issuer + "/authorize",
 			"token_endpoint":                        issuer + "/token",
+			"userinfo_endpoint":                     issuer + "/userinfo",
 			"jwks_uri":                              issuer + "/jwks",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
+	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
+		mock.mu.Lock()
+		sub := mock.nextSub
+		userInfoSub := mock.nextUserInfoSub
+		shouldRedirect := mock.redirectUserInfo
+		oversized := mock.oversizedUserInfo
+		extra := make(map[string]any, len(mock.nextUserInfoClaims))
+		for k, v := range mock.nextUserInfoClaims {
+			extra[k] = v
+		}
+		mock.mu.Unlock()
+		if shouldRedirect {
+			http.Redirect(w, r, mock.server.URL+"/userinfo-redirected", http.StatusFound)
+			return
+		}
+		if oversized {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"sub":"` + sub + `","roles":["platform-admin"],"pad":"` + strings.Repeat("a", gatewayOIDCUserInfoMaxBytes+64) + `"}`))
+			return
+		}
+		payload := map[string]any{}
+		if userInfoSub == nil {
+			payload["sub"] = sub
+		} else if *userInfoSub != "" {
+			payload["sub"] = *userInfoSub
+		}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(payload)
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		pub := mock.privKey.PublicKey
@@ -142,6 +180,10 @@ func newMockOIDCProvider(t *testing.T, clientID, clientSecret string) *mockOIDCP
 		preferred := mock.nextPreferred
 		email := mock.nextEmail
 		emailVerified := mock.nextEmailVerified
+		extraClaims := make(map[string]any, len(mock.nextExtraClaims))
+		for k, v := range mock.nextExtraClaims {
+			extraClaims[k] = v
+		}
 		tokenTTL := mock.nextTokenTTL
 		if tokenTTL <= 0 {
 			tokenTTL = 10 * time.Minute
@@ -162,6 +204,9 @@ func newMockOIDCProvider(t *testing.T, clientID, clientSecret string) *mockOIDCP
 		}
 		if emailVerified != nil {
 			claims["email_verified"] = *emailVerified
+		}
+		for k, v := range extraClaims {
+			claims[k] = v
 		}
 		idToken := mock.signJWT(t, claims)
 		w.Header().Set("Content-Type", "application/json")
@@ -1078,4 +1123,270 @@ func TestGatewayRouteUpdateGuardCompensationAndExternalOIDCRevocation(t *testing
 	if validateExternalOIDCEndpointURL("https://user:pass@idp.example.com/jwks", "https://idp.example.com") {
 		t.Fatal("discovery endpoint with embedded credentials must be rejected")
 	}
+}
+
+func TestNormalizeGatewayExternalOIDCGroupWhitelist(t *testing.T) {
+	cfg, code, msg := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:     "https://idp.example.com/oidc",
+			ClientID:      "app-1",
+			ClientSecret:  "secret-1",
+			GroupClaim:    "  roles ",
+			AllowedGroups: []string{" admin ", "dev", "admin", "  "},
+		},
+	}, nil, security.PublicEgressPolicy())
+	if code != "" {
+		t.Fatalf("expected valid config, got code=%q msg=%q", code, msg)
+	}
+	if cfg.ExternalOIDC.GroupClaim != "roles" {
+		t.Fatalf("expected groupClaim=roles, got %q", cfg.ExternalOIDC.GroupClaim)
+	}
+	if len(cfg.ExternalOIDC.AllowedGroups) != 2 || cfg.ExternalOIDC.AllowedGroups[0] != "admin" || cfg.ExternalOIDC.AllowedGroups[1] != "dev" {
+		t.Fatalf("unexpected normalized allowedGroups: %#v", cfg.ExternalOIDC.AllowedGroups)
+	}
+
+	// 非法 groupClaim（含空格）
+	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:    "https://idp.example.com/oidc",
+			ClientID:     "app-1",
+			ClientSecret: "secret-1",
+			GroupClaim:   "bad claim",
+		},
+	}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_oidc_group_claim_invalid" {
+		t.Fatalf("expected auth_oidc_group_claim_invalid, got %q", code)
+	}
+
+	// 非法 allowedGroups（超过 64 项）
+	tooMany := make([]string, 65)
+	for i := range tooMany {
+		tooMany[i] = "grp-" + string(rune('a'+i%26)) + "-" + strings.Repeat("x", i%5+1)
+		if i >= 26 {
+			tooMany[i] = "grp-" + strings.Repeat("g", 1) + "-" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+		}
+	}
+	if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeExternalOIDC, &model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:     "https://idp.example.com/oidc",
+			ClientID:      "app-1",
+			ClientSecret:  "secret-1",
+			AllowedGroups: tooMany,
+		},
+	}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_oidc_allowed_groups_invalid" {
+		t.Fatalf("expected auth_oidc_allowed_groups_invalid, got %q", code)
+	}
+
+	// shouldRevokeGatewaySSOSessions：白名单变化应撤销存量会话
+	prevRoute := model.GatewayRoute{
+		AuthMode: model.GatewayRouteAuthModeExternalOIDC,
+		Enabled:  true,
+		Host:     "app.example.com",
+		AuthConfigJSON: model.EncodeGatewayRouteAuthConfig(model.GatewayRouteAuthConfig{
+			ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+				IssuerURL:       "https://idp.example.com/oidc",
+				ClientID:        "app-1",
+				ClientSecretRef: "secret-id:1",
+				GroupClaim:      "roles",
+				AllowedGroups:   []string{"admin", "dev"},
+			},
+		}),
+	}
+	sameOrderDiff := prevRoute
+	sameOrderDiff.AuthConfigJSON = model.EncodeGatewayRouteAuthConfig(model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:       "https://idp.example.com/oidc",
+			ClientID:        "app-1",
+			ClientSecretRef: "secret-id:1",
+			GroupClaim:      "roles",
+			AllowedGroups:   []string{"dev", "admin"},
+		},
+	})
+	if shouldRevokeGatewaySSOSessions(prevRoute, sameOrderDiff) {
+		t.Fatal("reordering identical allowedGroups must not revoke sessions")
+	}
+	tightened := prevRoute
+	tightened.AuthConfigJSON = model.EncodeGatewayRouteAuthConfig(model.GatewayRouteAuthConfig{
+		ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+			IssuerURL:       "https://idp.example.com/oidc",
+			ClientID:        "app-1",
+			ClientSecretRef: "secret-id:1",
+			GroupClaim:      "roles",
+			AllowedGroups:   []string{"admin"},
+		},
+	})
+	if !shouldRevokeGatewaySSOSessions(prevRoute, tightened) {
+		t.Fatal("tightening allowedGroups must revoke existing external_oidc sessions")
+	}
+}
+
+func TestForwardAuthExternalOIDCGroupWhitelist(t *testing.T) {
+	handler, _, db, router, store := newExternalOIDCForwardAuthTestEnv(t)
+	mockIDP := newMockOIDCProvider(t, "oidc-group-client", "oidc-group-secret")
+
+	secretRef := store.StoreContext(context.Background(), "oidc-group-secret", "usr_owner", externalOIDCSecretResource("gwr_oidc_grp"))
+	if secretRef == "" {
+		t.Fatal("store secret returned empty ref")
+	}
+	route := model.GatewayRoute{
+		ID:                 "gwr_oidc_grp",
+		ProjectID:          "prj_oidc",
+		ApplicationID:      "app_oidc",
+		DeploymentTargetID: "dt_oidc",
+		Host:               "grp.example.test",
+		Path:               "/",
+		TLSMode:            "http-challenge",
+		AuthMode:           model.GatewayRouteAuthModeExternalOIDC,
+		AuthConfigJSON: model.EncodeGatewayRouteAuthConfig(model.GatewayRouteAuthConfig{
+			ExternalOIDC: &model.GatewayRouteExternalOIDCConfig{
+				IssuerURL:       mockIDP.server.URL,
+				ClientID:        "oidc-group-client",
+				ClientSecretRef: secretRef,
+				Scopes:          []string{"openid", "profile", "email", "roles"},
+				GroupClaim:      "roles",
+				AllowedGroups:   []string{"platform-admin", "ops"},
+			},
+			PassUserHeaders: true,
+		}),
+		Enabled:      true,
+		DeleteStatus: "active",
+	}
+	if err := db.Create(&route).Error; err != nil {
+		t.Fatalf("create route: %v", err)
+	}
+
+	runCallback := func() *httptest.ResponseRecorder {
+		t.Helper()
+		loginReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+		loginReq.Header.Set("X-Forwarded-Host", route.Host)
+		loginReq.Header.Set("X-Forwarded-Proto", "https")
+		loginReq.Header.Set("X-Forwarded-Uri", "/dashboard")
+		loginReq.Header.Set("X-Forwarded-Method", http.MethodGet)
+		loginReq.Header.Set("Accept", "text/html")
+		loginRec := httptest.NewRecorder()
+		router.ServeHTTP(loginRec, loginReq)
+		if loginRec.Code != http.StatusFound {
+			t.Fatalf("expected 302 login redirect, got %d: %s", loginRec.Code, loginRec.Body.String())
+		}
+		authURL, err := url.Parse(loginRec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse auth url: %v", err)
+		}
+		mockIDP.mu.Lock()
+		mockIDP.nextNonce = authURL.Query().Get("nonce")
+		mockIDP.mu.Unlock()
+
+		var txCookie *http.Cookie
+		for _, c := range loginRec.Result().Cookies() {
+			if c.Name == gatewayHostOIDCTxCookieName {
+				txCookie = c
+			}
+		}
+		if txCookie == nil {
+			t.Fatal("missing OIDC tx cookie")
+		}
+		cbReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId="+route.ID, nil)
+		cbReq.Header.Set("X-Forwarded-Host", route.Host)
+		cbReq.Header.Set("X-Forwarded-Proto", "https")
+		cbReq.Header.Set("X-Forwarded-Uri", gatewayOIDCCallbackPath+"?code=auth-code-1&state="+url.QueryEscape(authURL.Query().Get("state")))
+		cbReq.Header.Set("X-Forwarded-Method", http.MethodGet)
+		cbReq.AddCookie(txCookie)
+		cbRec := httptest.NewRecorder()
+		router.ServeHTTP(cbRec, cbReq)
+		return cbRec
+	}
+
+	// 1. 用户不在白名单中 -> 403 gateway_route.auth_oidc_group_forbidden，且不签发会话 Cookie
+	mockIDP.mu.Lock()
+	mockIDP.nextExtraClaims = map[string]any{"roles": []string{"viewer"}}
+	mockIDP.nextUserInfoClaims = nil
+	mockIDP.mu.Unlock()
+
+	deniedRec := runCallback()
+	if deniedRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for disallowed group, got %d: %s", deniedRec.Code, deniedRec.Body.String())
+	}
+	if !strings.Contains(deniedRec.Body.String(), "gateway_route.auth_oidc_group_forbidden") {
+		t.Fatalf("expected gateway_route.auth_oidc_group_forbidden code, got %s", deniedRec.Body.String())
+	}
+	for _, c := range deniedRec.Result().Cookies() {
+		if c.Name == gatewaySessionCookieName(true) && c.Value != "" {
+			t.Fatalf("disallowed user must not receive session cookie, got %q", c.Value)
+		}
+	}
+
+	// 2. 自定义 claim（Logto roles）命中白名单 -> 302 且签发会话 Cookie
+	mockIDP.mu.Lock()
+	mockIDP.nextExtraClaims = map[string]any{"roles": []string{"viewer", "ops"}}
+	mockIDP.nextUserInfoClaims = nil
+	mockIDP.mu.Unlock()
+
+	allowedRec := runCallback()
+	if allowedRec.Code != http.StatusFound {
+		t.Fatalf("expected 302 for allowed group in ID token, got %d: %s", allowedRec.Code, allowedRec.Body.String())
+	}
+
+	// 3. ID Token 不含 roles，但 UserInfo 端点返回 roles（典型 Logto 行为）-> 自动回退 UserInfo 并放行
+	mockIDP.mu.Lock()
+	mockIDP.nextExtraClaims = nil
+	mockIDP.nextUserInfoClaims = map[string]any{"roles": []string{"platform-admin"}}
+	mockIDP.mu.Unlock()
+
+	userInfoRec := runCallback()
+	if userInfoRec.Code != http.StatusFound {
+		t.Fatalf("expected 302 when group matches via userinfo fallback, got %d: %s", userInfoRec.Code, userInfoRec.Body.String())
+	}
+
+	// 3b. UserInfo 省略 sub -> fail-closed 403
+	emptySub := ""
+	mockIDP.mu.Lock()
+	mockIDP.nextUserInfoSub = &emptySub
+	mockIDP.mu.Unlock()
+	if rec := runCallback(); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when userinfo omits sub, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3c. UserInfo sub 与 ID Token sub 不一致 -> fail-closed 403
+	otherSub := "different-user-sub"
+	mockIDP.mu.Lock()
+	mockIDP.nextUserInfoSub = &otherSub
+	mockIDP.mu.Unlock()
+	if rec := runCallback(); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when userinfo sub mismatches ID token sub, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3d. UserInfo 返回 3xx 重定向 -> 拒绝跟随重定向并 fail-closed 403
+	mockIDP.mu.Lock()
+	mockIDP.nextUserInfoSub = nil
+	mockIDP.redirectUserInfo = true
+	mockIDP.mu.Unlock()
+	if rec := runCallback(); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when userinfo redirects, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3e. UserInfo 响应体超过 1 MiB 上限 -> fail-closed 403
+	mockIDP.mu.Lock()
+	mockIDP.redirectUserInfo = false
+	mockIDP.oversizedUserInfo = true
+	mockIDP.mu.Unlock()
+	if rec := runCallback(); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when userinfo exceeds size limit, got %d: %s", rec.Code, rec.Body.String())
+	}
+	mockIDP.mu.Lock()
+	mockIDP.oversizedUserInfo = false
+	mockIDP.mu.Unlock()
+
+	// 4. 点分嵌套 claim（如 Keycloak realm_access.roles）与带点顶级 claim（如 Auth0 URL claim）均能正确解析
+	nestedClaims := map[string]any{
+		"realm_access": map[string]any{
+			"roles": []any{"dev", "ops"},
+		},
+		"https://example.com/roles": []any{"team-a"},
+	}
+	if !matchesAllowedOIDCGroups(extractOIDCClaimGroups(nestedClaims, "realm_access.roles"), []string{"ops"}) {
+		t.Fatal("expected nested dot-path claim realm_access.roles to match")
+	}
+	if !matchesAllowedOIDCGroups(extractOIDCClaimGroups(nestedClaims, "https://example.com/roles"), []string{"team-a"}) {
+		t.Fatal("expected exact top-level URL claim https://example.com/roles to match")
+	}
+	_ = handler
 }

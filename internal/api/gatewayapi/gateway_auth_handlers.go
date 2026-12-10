@@ -37,6 +37,10 @@ const (
 	maxGatewayOIDCClientSecretLen = 1024
 	maxGatewayOIDCScopes          = 16
 	maxGatewayOIDCScopeLen        = 64
+	defaultGatewayOIDCGroupClaim  = "groups"
+	maxGatewayOIDCGroupClaimLen   = 128
+	maxGatewayOIDCAllowedGroups   = 64
+	maxGatewayOIDCGroupLen        = 128
 )
 
 var basicAuthUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
@@ -163,6 +167,16 @@ func normalizeGatewayExternalOIDCConfig(
 		return nil, "gateway_route.auth_oidc_scopes_invalid", err.Error()
 	}
 
+	groupClaim, err := normalizeGatewayOIDCGroupClaim(in.GroupClaim)
+	if err != nil {
+		return nil, "gateway_route.auth_oidc_group_claim_invalid", err.Error()
+	}
+
+	allowedGroups, err := normalizeGatewayOIDCAllowedGroups(in.AllowedGroups)
+	if err != nil {
+		return nil, "gateway_route.auth_oidc_allowed_groups_invalid", err.Error()
+	}
+
 	canReusePrevSecret := sameExternalOIDCIdentity(prev, &model.GatewayRouteExternalOIDCConfig{
 		IssuerURL: issuerURL,
 		ClientID:  clientID,
@@ -183,6 +197,8 @@ func normalizeGatewayExternalOIDCConfig(
 			ClientSecret:    plainSecret,
 			ClientSecretSet: true,
 			Scopes:          scopes,
+			GroupClaim:      groupClaim,
+			AllowedGroups:   allowedGroups,
 		}, "", ""
 	}
 	if in.ClearClientSecret || !canReusePrevSecret || !secret.HasValue(prevSecretRef) {
@@ -194,6 +210,8 @@ func normalizeGatewayExternalOIDCConfig(
 		ClientSecretRef: prevSecretRef,
 		ClientSecretSet: true,
 		Scopes:          scopes,
+		GroupClaim:      groupClaim,
+		AllowedGroups:   allowedGroups,
 	}, "", ""
 }
 
@@ -228,6 +246,74 @@ func normalizeGatewayOIDCScopes(raw []string) ([]string, error) {
 		return nil, fmt.Errorf("at most %d OIDC scopes are allowed", maxGatewayOIDCScopes)
 	}
 	return out, nil
+}
+
+func normalizeGatewayOIDCGroupClaim(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if utf8.RuneCountInString(trimmed) > maxGatewayOIDCGroupClaimLen || strings.ContainsAny(trimmed, " \t\r\n\x00") || containsControlRune(trimmed) {
+		return "", fmt.Errorf("external OIDC groupClaim must be 1-%d non-whitespace characters", maxGatewayOIDCGroupClaimLen)
+	}
+	return trimmed, nil
+}
+
+func normalizeGatewayOIDCAllowedGroups(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		if utf8.RuneCountInString(trimmed) > maxGatewayOIDCGroupLen || containsControlRune(trimmed) {
+			return nil, fmt.Errorf("invalid external OIDC group %q", trimmed)
+		}
+		if !seen[trimmed] {
+			seen[trimmed] = true
+			out = append(out, trimmed)
+		}
+		if len(out) > maxGatewayOIDCAllowedGroups {
+			return nil, fmt.Errorf("at most %d external OIDC allowed groups are supported", maxGatewayOIDCAllowedGroups)
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func sameExternalOIDCGroupPolicy(prev, next *model.GatewayRouteExternalOIDCConfig) bool {
+	var prevGroups, nextGroups []string
+	var prevClaim, nextClaim string
+	if prev != nil {
+		prevClaim = effectiveExternalOIDCGroupClaim(prev.GroupClaim)
+		prevGroups = prev.AllowedGroups
+	}
+	if next != nil {
+		nextClaim = effectiveExternalOIDCGroupClaim(next.GroupClaim)
+		nextGroups = next.AllowedGroups
+	}
+	if len(prevGroups) == 0 && len(nextGroups) == 0 {
+		return true
+	}
+	if prevClaim != nextClaim || len(prevGroups) != len(nextGroups) {
+		return false
+	}
+	prevSet := make(map[string]struct{}, len(prevGroups))
+	for _, g := range prevGroups {
+		prevSet[strings.TrimSpace(g)] = struct{}{}
+	}
+	for _, g := range nextGroups {
+		if _, ok := prevSet[strings.TrimSpace(g)]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func validOIDCScopeToken(token string) bool {
@@ -1065,8 +1151,11 @@ func shouldRevokeGatewaySSOSessions(prev, next model.GatewayRoute) bool {
 	if prevMode == model.GatewayRouteAuthModePlatformSSO {
 		return strings.TrimSpace(prevCfg.SSOScope) != strings.TrimSpace(nextCfg.SSOScope)
 	}
-	// external_oidc：issuerUrl / clientId 变更或 clientSecret 轮换时立即撤销存量会话。
+	// external_oidc：issuerUrl / clientId 变更、clientSecret 轮换，或 group 白名单策略变更时立即撤销存量会话。
 	if !sameExternalOIDCIdentity(prevCfg.ExternalOIDC, nextCfg.ExternalOIDC) {
+		return true
+	}
+	if !sameExternalOIDCGroupPolicy(prevCfg.ExternalOIDC, nextCfg.ExternalOIDC) {
 		return true
 	}
 	prevRef := ""

@@ -19284,6 +19284,15 @@ components:
           type: array
           maxItems: 16
           items: { type: string, minLength: 1, maxLength: 64 }
+        groupClaim:
+          type: string
+          maxLength: 128
+          description: "Claim name containing user groups/roles (defaults to 'groups'; supports custom claims like Logto 'roles' or dot-separated nested claims like 'realm_access.roles')."
+        allowedGroups:
+          type: array
+          maxItems: 64
+          items: { type: string, minLength: 1, maxLength: 128 }
+          description: "Optional group whitelist; when non-empty, only users belonging to at least one listed group are permitted."
     GatewayRouteAuthConfig:
       type: object
       properties:

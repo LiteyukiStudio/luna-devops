@@ -45,6 +45,7 @@ const (
 	gatewayOIDCTxKeyDomain         = "gateway:external_oidc:tx:v1"
 	gatewayOIDCLoginRateLimit      = 30
 	gatewayOIDCLoginRateWindow     = time.Minute
+	gatewayOIDCUserInfoMaxBytes    = 1 << 20
 )
 
 type externalOIDCSessionClaims struct {
@@ -131,6 +132,66 @@ func gatewayOIDCTokenExchangeContext(ctx context.Context, policy security.Egress
 	client := security.NewOriginScopedHTTPClient(policy, gatewayOIDCHTTPTimeout)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return errors.New("redirects are not allowed on OIDC token endpoint")
+	}
+	return context.WithValue(ctx, oauth2.HTTPClient, client)
+}
+
+type boundedBodyReadCloser struct {
+	rc        io.ReadCloser
+	remaining int64
+}
+
+func (b *boundedBodyReadCloser) Read(p []byte) (int, error) {
+	if b.remaining <= 0 {
+		var probe [1]byte
+		n, err := b.rc.Read(probe[:])
+		if n > 0 {
+			return 0, errors.New("OIDC userinfo response body exceeds size limit")
+		}
+		return 0, err
+	}
+	if int64(len(p)) > b.remaining {
+		p = p[:b.remaining]
+	}
+	n, err := b.rc.Read(p)
+	b.remaining -= int64(n)
+	return n, err
+}
+
+func (b *boundedBodyReadCloser) Close() error {
+	return b.rc.Close()
+}
+
+type boundedResponseTransport struct {
+	base     http.RoundTripper
+	maxBytes int64
+}
+
+func (t *boundedResponseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil || resp == nil || resp.Body == nil {
+		return resp, err
+	}
+	resp.Body = &boundedBodyReadCloser{
+		rc:        resp.Body,
+		remaining: t.maxBytes,
+	}
+	return resp, nil
+}
+
+// gatewayOIDCUserInfoContext 返回用于 UserInfo 查询的严格 HTTP Client：禁止任何 3xx 重定向（防止 Bearer access_token 随跳转泄漏），并限制响应体不超过 1 MiB。
+func gatewayOIDCUserInfoContext(ctx context.Context, policy security.EgressPolicy) context.Context {
+	client := security.NewOriginScopedHTTPClient(policy, gatewayOIDCHTTPTimeout)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("redirects are not allowed on OIDC userinfo endpoint")
+	}
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	client.Transport = &boundedResponseTransport{
+		base:     base,
+		maxBytes: gatewayOIDCUserInfoMaxBytes,
 	}
 	return context.WithValue(ctx, oauth2.HTTPClient, client)
 }
@@ -638,6 +699,24 @@ func (h *Handlers) handleGatewayExternalOIDCCallback(
 		return
 	}
 
+	if len(oidcCfg.AllowedGroups) > 0 {
+		groupClaim := effectiveExternalOIDCGroupClaim(oidcCfg.GroupClaim)
+		var idTokenClaimsMap map[string]any
+		_ = idToken.Claims(&idTokenClaimsMap)
+		allowed := matchesAllowedOIDCGroups(extractOIDCClaimGroups(idTokenClaimsMap, groupClaim), oidcCfg.AllowedGroups)
+		if !allowed {
+			userInfoCtx := gatewayOIDCUserInfoContext(ctx.Request.Context(), policy)
+			if userInfoClaims, ok := fetchExternalOIDCUserInfoClaims(userInfoCtx, provider, oidcCfg.IssuerURL, token, strings.TrimSpace(rawClaims.Sub)); ok {
+				allowed = matchesAllowedOIDCGroups(extractOIDCClaimGroups(userInfoClaims, groupClaim), oidcCfg.AllowedGroups)
+			}
+		}
+		if !allowed {
+			clearGatewaySSOCookie(ctx, isHTTPS)
+			writeErrorCode(ctx, http.StatusForbidden, "gateway_route.auth_oidc_group_forbidden", "user is not in the allowed OIDC groups for this gateway route")
+			return
+		}
+	}
+
 	displayName := strings.TrimSpace(rawClaims.Name)
 	if displayName == "" {
 		displayName = strings.TrimSpace(rawClaims.PreferredUsername)
@@ -909,6 +988,138 @@ func effectiveExternalOIDCScopes(scopes []string) []string {
 		return []string{oidc.ScopeOpenID, "profile", "email"}
 	}
 	return normalized
+}
+
+func effectiveExternalOIDCGroupClaim(claim string) string {
+	trimmed := strings.TrimSpace(claim)
+	if trimmed == "" {
+		return defaultGatewayOIDCGroupClaim
+	}
+	return trimmed
+}
+
+func fetchExternalOIDCUserInfoClaims(
+	ctx context.Context,
+	provider *oidc.Provider,
+	issuerURL string,
+	token *oauth2.Token,
+	expectedSub string,
+) (map[string]any, bool) {
+	if provider == nil || token == nil || strings.TrimSpace(token.AccessToken) == "" {
+		return nil, false
+	}
+	var discoveryClaims struct {
+		UserInfoURL string `json:"userinfo_endpoint"`
+	}
+	if err := provider.Claims(&discoveryClaims); err != nil || !validateExternalOIDCEndpointURL(discoveryClaims.UserInfoURL, issuerURL) {
+		return nil, false
+	}
+	userInfo, err := provider.UserInfo(ctx, oauth2.StaticTokenSource(token))
+	if err != nil || userInfo == nil {
+		return nil, false
+	}
+	// OIDC Core 1.0 §5.3.2 & §5.3.4：UserInfo 响应必须包含 sub 且与 ID Token 的 sub 精确一致，否则 fail-closed 拒绝使用。
+	if strings.TrimSpace(expectedSub) == "" || strings.TrimSpace(userInfo.Subject) != strings.TrimSpace(expectedSub) {
+		return nil, false
+	}
+	var claims map[string]any
+	if err := userInfo.Claims(&claims); err != nil || len(claims) == 0 {
+		return nil, false
+	}
+	return claims, true
+}
+
+func lookupOIDCClaimValue(claims map[string]any, claimPath string) (any, bool) {
+	if len(claims) == 0 {
+		return nil, false
+	}
+	path := strings.TrimSpace(claimPath)
+	if path == "" {
+		return nil, false
+	}
+	if val, ok := claims[path]; ok {
+		return val, true
+	}
+	if !strings.Contains(path, ".") {
+		return nil, false
+	}
+	var current any = claims
+	for _, segment := range strings.Split(path, ".") {
+		if segment == "" {
+			return nil, false
+		}
+		m, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		next, exists := m[segment]
+		if !exists {
+			return nil, false
+		}
+		current = next
+	}
+	return current, true
+}
+
+func extractOIDCClaimGroups(claims map[string]any, claimPath string) []string {
+	val, ok := lookupOIDCClaimValue(claims, claimPath)
+	if !ok || val == nil {
+		return nil
+	}
+	switch typed := val.(type) {
+	case string:
+		trimmed := strings.TrimSpace(typed)
+		if trimmed == "" {
+			return nil
+		}
+		return []string{trimmed}
+	case []string:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			str, ok := item.(string)
+			if !ok {
+				continue
+			}
+			if trimmed := strings.TrimSpace(str); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func matchesAllowedOIDCGroups(userGroups, allowedGroups []string) bool {
+	if len(allowedGroups) == 0 {
+		return true
+	}
+	if len(userGroups) == 0 {
+		return false
+	}
+	allowedSet := make(map[string]struct{}, len(allowedGroups))
+	for _, g := range allowedGroups {
+		if trimmed := strings.TrimSpace(g); trimmed != "" {
+			allowedSet[trimmed] = struct{}{}
+		}
+	}
+	if len(allowedSet) == 0 {
+		return true
+	}
+	for _, g := range userGroups {
+		if _, ok := allowedSet[strings.TrimSpace(g)]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func externalOIDCIssuerHash(cfg *model.GatewayRouteExternalOIDCConfig) string {

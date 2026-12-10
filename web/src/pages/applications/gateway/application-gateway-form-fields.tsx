@@ -15,6 +15,8 @@ import { Textarea } from '@/components/ui/textarea'
 import {
   buildGatewayExternalOidcCallbackUrl,
   validateGatewayBypassPathsText,
+  validateGatewayOidcAllowedGroupsText,
+  validateGatewayOidcGroupClaim,
   validateGatewayOidcIssuerUrl,
   validateGatewayOidcScopesText,
 } from './gateway-route-auth-utils'
@@ -35,6 +37,8 @@ export type GatewayRouteFormValues = Omit<
   authOidcClearClientSecret: boolean
   authOidcClientSecretSet: boolean
   authOidcScopesText: string
+  authOidcGroupClaim: string
+  authOidcAllowedGroupsText: string
 }
 
 export function GatewayRouteFormFields({
@@ -514,6 +518,58 @@ export function GatewayRouteFormFields({
                         {...fieldControl}
                         aria-invalid={Boolean(errors?.authOidcScopesText)}
                         placeholder="openid profile email"
+                      />
+                    )}
+                  />
+                )}
+              </Field>
+              <Field
+                error={errors?.authOidcGroupClaim?.message}
+                hint={t('gatewayRoutesPage.authOidcGroupClaimHint')}
+                label={t('gatewayRoutesPage.authOidcGroupClaim')}
+              >
+                {fieldControl => (
+                  <Controller
+                    control={control}
+                    name="authOidcGroupClaim"
+                    rules={{
+                      validate: (value, formValues) =>
+                        formValues.authMode !== 'external_oidc'
+                        || validateGatewayOidcGroupClaim(value || '')
+                        || t('gatewayRoutesPage.authOidcGroupClaimInvalid'),
+                    }}
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        {...fieldControl}
+                        aria-invalid={Boolean(errors?.authOidcGroupClaim)}
+                        placeholder="groups"
+                      />
+                    )}
+                  />
+                )}
+              </Field>
+              <Field
+                error={errors?.authOidcAllowedGroupsText?.message}
+                hint={t('gatewayRoutesPage.authOidcAllowedGroupsHint')}
+                label={t('gatewayRoutesPage.authOidcAllowedGroups')}
+              >
+                {fieldControl => (
+                  <Controller
+                    control={control}
+                    name="authOidcAllowedGroupsText"
+                    rules={{
+                      validate: (value, formValues) =>
+                        formValues.authMode !== 'external_oidc'
+                        || validateGatewayOidcAllowedGroupsText(value || '')
+                        || t('gatewayRoutesPage.authOidcAllowedGroupsInvalid'),
+                    }}
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        {...fieldControl}
+                        aria-invalid={Boolean(errors?.authOidcAllowedGroupsText)}
+                        placeholder={t('gatewayRoutesPage.authOidcAllowedGroupsPlaceholder')}
                       />
                     )}
                   />

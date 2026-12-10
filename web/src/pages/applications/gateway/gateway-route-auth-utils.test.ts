@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   buildGatewayExternalOidcCallbackUrl,
   DEFAULT_GATEWAY_OIDC_SCOPES,
+  parseGatewayOidcAllowedGroupsText,
   parseGatewayOidcScopesText,
+  validateGatewayOidcAllowedGroupsText,
+  validateGatewayOidcGroupClaim,
   validateGatewayOidcIssuerUrl,
   validateGatewayOidcScopesText,
 } from './gateway-route-auth-utils'
@@ -19,6 +22,26 @@ describe('gateway external OIDC auth utils', () => {
     expect(validateGatewayOidcScopesText('openid profile email')).toBe(true)
     expect(validateGatewayOidcScopesText('bad"scope')).toBe(false)
     expect(validateGatewayOidcScopesText(Array.from({ length: 17 }, (_, i) => `s${i}`).join(' '))).toBe(false)
+  })
+
+  it('validates OIDC group claim names', () => {
+    expect(validateGatewayOidcGroupClaim('')).toBe(true)
+    expect(validateGatewayOidcGroupClaim('groups')).toBe(true)
+    expect(validateGatewayOidcGroupClaim('roles')).toBe(true)
+    expect(validateGatewayOidcGroupClaim('realm_access.roles')).toBe(true)
+    expect(validateGatewayOidcGroupClaim('https://example.com/roles')).toBe(true)
+    expect(validateGatewayOidcGroupClaim('bad claim')).toBe(false)
+    expect(validateGatewayOidcGroupClaim('a'.repeat(129))).toBe(false)
+  })
+
+  it('parses and validates comma-separated OIDC allowed groups', () => {
+    expect(parseGatewayOidcAllowedGroupsText('')).toEqual([])
+    expect(parseGatewayOidcAllowedGroupsText('admin, dev, ops, dev')).toEqual(['admin', 'dev', 'ops'])
+    expect(parseGatewayOidcAllowedGroupsText('Platform Admins，ops , ')).toEqual(['Platform Admins', 'ops'])
+    expect(validateGatewayOidcAllowedGroupsText('')).toBe(true)
+    expect(validateGatewayOidcAllowedGroupsText('admin, dev, Platform Admins')).toBe(true)
+    expect(validateGatewayOidcAllowedGroupsText(Array.from({ length: 65 }, (_, i) => `g${i}`).join(','))).toBe(false)
+    expect(validateGatewayOidcAllowedGroupsText('a'.repeat(129))).toBe(false)
   })
 
   it('validates OIDC issuer URLs strictly', () => {

@@ -29,7 +29,12 @@ import { gatewayDeploymentTargetLabel } from '../application-config-utils'
 import { AccessUrlLink } from './access-url-link'
 import { GatewayRouteFormFields } from './application-gateway-form-fields'
 import { GatewayRouteAuthCredentialsDialog } from './gateway-route-auth-credentials-dialog'
-import { DEFAULT_GATEWAY_OIDC_SCOPES, parseGatewayBypassPathsText, parseGatewayOidcScopesText } from './gateway-route-auth-utils'
+import {
+  DEFAULT_GATEWAY_OIDC_SCOPES,
+  parseGatewayBypassPathsText,
+  parseGatewayOidcAllowedGroupsText,
+  parseGatewayOidcScopesText,
+} from './gateway-route-auth-utils'
 import { gatewayRouteAccessUrl } from './gateway-route-url'
 
 type RouteForm = GatewayRouteFormValues
@@ -41,10 +46,12 @@ const routeDefaults: RouteForm = {
   authAllowPlatformPAT: false,
   authBypassPathsText: '',
   authMode: 'none',
+  authOidcAllowedGroupsText: '',
   authOidcClearClientSecret: false,
   authOidcClientId: '',
   authOidcClientSecret: '',
   authOidcClientSecretSet: false,
+  authOidcGroupClaim: '',
   authOidcIssuerUrl: '',
   authOidcScopesText: DEFAULT_GATEWAY_OIDC_SCOPES.join(' '),
   authPassUserHeaders: false,
@@ -91,6 +98,8 @@ function buildGatewayAuthConfigPayload(values: RouteForm): GatewayRouteAuthConfi
   }
   if (mode === 'external_oidc') {
     const clientSecret = (values.authOidcClientSecret || '').trim()
+    const groupClaim = (values.authOidcGroupClaim || '').trim()
+    const allowedGroups = parseGatewayOidcAllowedGroupsText(values.authOidcAllowedGroupsText || '')
     return {
       allowAnonymous: Boolean(values.authAllowAnonymous),
       allowBearerBypass: Boolean(values.authAllowBearerBypass),
@@ -98,6 +107,8 @@ function buildGatewayAuthConfigPayload(values: RouteForm): GatewayRouteAuthConfi
       externalOidc: {
         ...(clientSecret ? { clientSecret } : {}),
         ...(values.authOidcClearClientSecret && !clientSecret ? { clearClientSecret: true } : {}),
+        ...(groupClaim ? { groupClaim } : {}),
+        ...(allowedGroups.length > 0 ? { allowedGroups } : {}),
         clientId: (values.authOidcClientId || '').trim(),
         issuerUrl: (values.authOidcIssuerUrl || '').trim(),
         scopes: parseGatewayOidcScopesText(values.authOidcScopesText || ''),
@@ -189,18 +200,26 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   useEffect(() => {
     if (!dialogOpen)
       return
+    const oidcFieldNames = [
+      'authOidcIssuerUrl',
+      'authOidcClientId',
+      'authOidcClientSecret',
+      'authOidcScopesText',
+      'authOidcGroupClaim',
+      'authOidcAllowedGroupsText',
+    ] as const
     if (selectedAuthMode === 'none' || selectedAuthMode === 'basic') {
-      form.clearErrors(['authBypassPathsText', 'authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
+      form.clearErrors(['authBypassPathsText', ...oidcFieldNames])
       void form.trigger('authBypassPathsText')
     }
     else {
       if (form.getValues('authBypassPathsText'))
         void form.trigger('authBypassPathsText')
       if (selectedAuthMode === 'external_oidc') {
-        void form.trigger(['authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
+        void form.trigger([...oidcFieldNames])
       }
       else {
-        form.clearErrors(['authOidcIssuerUrl', 'authOidcClientId', 'authOidcClientSecret', 'authOidcScopesText'])
+        form.clearErrors([...oidcFieldNames])
       }
     }
     if (!gatewayAuthLoading && selectedAuthMode !== 'none')
@@ -215,10 +234,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
         authAllowBearerBypass: _ab,
         authAllowPlatformPAT: _ap,
         authBypassPathsText: _bp,
+        authOidcAllowedGroupsText: _oagt,
         authOidcClearClientSecret: _ocs,
         authOidcClientId: _oci,
         authOidcClientSecret: _ocsec,
         authOidcClientSecretSet: _ocset,
+        authOidcGroupClaim: _ogc,
         authOidcIssuerUrl: _oiu,
         authOidcScopesText: _ost,
         authPassUserHeaders: _pu,
@@ -304,10 +325,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
           authAllowPlatformPAT: Boolean(route.authConfig?.allowPlatformPAT),
           authBypassPathsText: (route.authConfig?.bypassPaths ?? []).join('\n'),
           authMode: route.authMode || 'none',
+          authOidcAllowedGroupsText: (route.authConfig?.externalOidc?.allowedGroups ?? []).join(', '),
           authOidcClearClientSecret: false,
           authOidcClientId: route.authConfig?.externalOidc?.clientId || '',
           authOidcClientSecret: '',
           authOidcClientSecretSet: Boolean(route.authConfig?.externalOidc?.clientSecretSet),
+          authOidcGroupClaim: route.authConfig?.externalOidc?.groupClaim || '',
           authOidcIssuerUrl: route.authConfig?.externalOidc?.issuerUrl || '',
           authOidcScopesText: (route.authConfig?.externalOidc?.scopes?.length ? route.authConfig.externalOidc.scopes : DEFAULT_GATEWAY_OIDC_SCOPES).join(' '),
           authPassUserHeaders: Boolean(route.authConfig?.passUserHeaders),

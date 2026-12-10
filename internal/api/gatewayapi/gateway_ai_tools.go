@@ -126,6 +126,8 @@ type aiGatewayExternalOIDCConfig struct {
 	ClientSecret      *string  `json:"clientSecret,omitempty" desc:"外部 OIDC Client Secret（仅写入加密存储，绝不回显；编辑时留空保留原值）"`
 	ClearClientSecret *bool    `json:"clearClientSecret,omitempty" desc:"显式清除外部 OIDC Client Secret"`
 	Scopes            []string `json:"scopes,omitempty" desc:"OIDC Scopes 列表（默认 [\"openid\", \"profile\", \"email\"]）"`
+	GroupClaim        *string  `json:"groupClaim,omitempty" desc:"用户组/角色所在的 Claim 名称（留空默认 groups；支持自定义如 Logto 的 roles 或点分嵌套路径如 realm_access.roles）"`
+	AllowedGroups     []string `json:"allowedGroups,omitempty" desc:"允许访问的用户组白名单（留空表示不限制；非空时用户须至少命中一个组）"`
 }
 
 type aiGatewayAuthConfig struct {
@@ -601,6 +603,12 @@ func mergeAIGatewayAuthConfig(base model.GatewayRouteAuthConfig, patch *aiGatewa
 		}
 		if patch.ExternalOIDC.Scopes != nil {
 			merged.ExternalOIDC.Scopes = append([]string(nil), patch.ExternalOIDC.Scopes...)
+		}
+		if patch.ExternalOIDC.GroupClaim != nil {
+			merged.ExternalOIDC.GroupClaim = strings.TrimSpace(*patch.ExternalOIDC.GroupClaim)
+		}
+		if patch.ExternalOIDC.AllowedGroups != nil {
+			merged.ExternalOIDC.AllowedGroups = append([]string(nil), patch.ExternalOIDC.AllowedGroups...)
 		}
 	}
 	return &merged

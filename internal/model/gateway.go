@@ -29,6 +29,8 @@ type GatewayRouteExternalOIDCConfig struct {
 	ClientSecretRef   string   `json:"-"`
 	ClientSecret      string   `json:"clientSecret,omitempty"`
 	Scopes            []string `json:"scopes,omitempty"`
+	GroupClaim        string   `json:"groupClaim,omitempty"`
+	AllowedGroups     []string `json:"allowedGroups,omitempty"`
 	ClearClientSecret bool     `json:"clearClientSecret,omitempty"`
 	ClientSecretSet   bool     `json:"clientSecretSet,omitempty"`
 }
@@ -48,6 +50,8 @@ type persistedGatewayRouteExternalOIDCConfig struct {
 	ClientID        string   `json:"clientId,omitempty"`
 	ClientSecretRef string   `json:"clientSecretRef,omitempty"`
 	Scopes          []string `json:"scopes,omitempty"`
+	GroupClaim      string   `json:"groupClaim,omitempty"`
+	AllowedGroups   []string `json:"allowedGroups,omitempty"`
 }
 
 type persistedGatewayRouteAuthConfig struct {
@@ -85,6 +89,8 @@ func DecodeGatewayRouteAuthConfig(raw string) GatewayRouteAuthConfig {
 			ClientSecretRef: secretRef,
 			ClientSecretSet: strings.HasPrefix(secretRef, "secret-id:"),
 			Scopes:          persisted.ExternalOIDC.Scopes,
+			GroupClaim:      strings.TrimSpace(persisted.ExternalOIDC.GroupClaim),
+			AllowedGroups:   persisted.ExternalOIDC.AllowedGroups,
 		}
 	}
 	return cfg
@@ -96,12 +102,15 @@ func EncodeGatewayRouteAuthConfig(cfg GatewayRouteAuthConfig) string {
 		issuerURL := strings.TrimSpace(cfg.ExternalOIDC.IssuerURL)
 		clientID := strings.TrimSpace(cfg.ExternalOIDC.ClientID)
 		secretRef := strings.TrimSpace(cfg.ExternalOIDC.ClientSecretRef)
-		if issuerURL != "" || clientID != "" || secretRef != "" || len(cfg.ExternalOIDC.Scopes) > 0 {
+		groupClaim := strings.TrimSpace(cfg.ExternalOIDC.GroupClaim)
+		if issuerURL != "" || clientID != "" || secretRef != "" || len(cfg.ExternalOIDC.Scopes) > 0 || groupClaim != "" || len(cfg.ExternalOIDC.AllowedGroups) > 0 {
 			externalOIDC = &persistedGatewayRouteExternalOIDCConfig{
 				IssuerURL:       issuerURL,
 				ClientID:        clientID,
 				ClientSecretRef: secretRef,
 				Scopes:          cfg.ExternalOIDC.Scopes,
+				GroupClaim:      groupClaim,
+				AllowedGroups:   cfg.ExternalOIDC.AllowedGroups,
 			}
 		}
 	}

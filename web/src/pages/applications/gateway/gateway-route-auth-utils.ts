@@ -62,6 +62,47 @@ export function validateGatewayOidcScopesText(raw: string): boolean {
   return tokens.every(token => oidcScopeTokenPattern.test(token))
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1F || code === 0x7F)
+      return true
+  }
+  return false
+}
+
+export function validateGatewayOidcGroupClaim(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return true
+  if (trimmed.length > 128 || /\s/.test(trimmed) || hasControlChar(trimmed))
+    return false
+  return true
+}
+
+export function parseGatewayOidcAllowedGroupsText(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of raw.split(/[,，]/)) {
+    const trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed))
+      continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
+export function validateGatewayOidcAllowedGroupsText(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return true
+  const groups = parseGatewayOidcAllowedGroupsText(trimmed)
+  if (groups.length > 64)
+    return false
+  return groups.every(group => group.length <= 128 && !hasControlChar(group))
+}
+
 export function validateGatewayOidcIssuerUrl(raw: string): boolean {
   const trimmed = raw.trim()
   if (!trimmed || trimmed.length > 1024 || /[\s\0]/.test(trimmed))

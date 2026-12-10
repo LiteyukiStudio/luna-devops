@@ -2377,6 +2377,8 @@ export interface GatewayRouteExternalOIDCConfig {
   clearClientSecret?: boolean
   clientSecretSet?: boolean
   scopes?: string[]
+  groupClaim?: string
+  allowedGroups?: string[]
 }
 
 export interface GatewayRouteAuthConfig {
