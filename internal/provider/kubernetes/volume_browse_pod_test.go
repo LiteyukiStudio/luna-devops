@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LiteyukiStudio/devops/internal/volumebrowse"
 	"go.opentelemetry.io/otel/trace"
@@ -362,5 +363,126 @@ func TestVolumeBrowseExecCommandAndControlParser(t *testing.T) {
 	rec, err = parseVolumeBrowseControl([]byte(volumebrowse.ControlRecordPrefix + `{"errorCode":"custom.unknown"}` + "\n"))
 	if err != nil || rec.ErrorCode != volumebrowse.CodeFailed {
 		t.Fatalf("expected sanitized error code, got rec=%+v err=%v", rec, err)
+	}
+}
+
+func TestCleanupTerminatedVolumeBrowsePods(t *testing.T) {
+	succeededSpec := testVolumeBrowseSpec()
+	succeededSpec.ProjectVolumeID = "vol_succeeded"
+	succeededSpec.Namespace = "proj-a"
+	succeededRef, err := volumeBrowseReference(succeededSpec.Namespace, succeededSpec.ProjectVolumeID)
+	if err != nil {
+		t.Fatalf("volumeBrowseReference(succeeded): %v", err)
+	}
+	succeededLabels := volumeBrowseLabels(succeededSpec, succeededRef.PodName)
+	succeededPod := volumeBrowsePod(succeededSpec, succeededRef.PodName, succeededLabels, "")
+	succeededPod.UID = types.UID("uid-succeeded")
+	succeededPod.Status.Phase = corev1.PodSucceeded
+	succeededPolicy := volumeBrowseDenyAllPolicy(succeededSpec.Namespace, succeededRef.NetworkPolicyName, succeededLabels)
+
+	failedSpec := testVolumeBrowseSpec()
+	failedSpec.ProjectVolumeID = "vol_failed"
+	failedSpec.Namespace = "proj-b"
+	failedRef, err := volumeBrowseReference(failedSpec.Namespace, failedSpec.ProjectVolumeID)
+	if err != nil {
+		t.Fatalf("volumeBrowseReference(failed): %v", err)
+	}
+	failedLabels := volumeBrowseLabels(failedSpec, failedRef.PodName)
+	failedPod := volumeBrowsePod(failedSpec, failedRef.PodName, failedLabels, "")
+	failedPod.UID = types.UID("uid-failed")
+	failedPod.Status.Phase = corev1.PodFailed
+	failedPolicy := volumeBrowseDenyAllPolicy(failedSpec.Namespace, failedRef.NetworkPolicyName, failedLabels)
+
+	runningSpec := testVolumeBrowseSpec()
+	runningSpec.ProjectVolumeID = "vol_running"
+	runningSpec.Namespace = "proj-a"
+	runningRef, err := volumeBrowseReference(runningSpec.Namespace, runningSpec.ProjectVolumeID)
+	if err != nil {
+		t.Fatalf("volumeBrowseReference(running): %v", err)
+	}
+	runningLabels := volumeBrowseLabels(runningSpec, runningRef.PodName)
+	runningPod := volumeBrowsePod(runningSpec, runningRef.PodName, runningLabels, "")
+	runningPod.UID = types.UID("uid-running")
+	runningPod.Status.Phase = corev1.PodRunning
+	runningPolicy := volumeBrowseDenyAllPolicy(runningSpec.Namespace, runningRef.NetworkPolicyName, runningLabels)
+
+	// Pod with matching labels but non-deterministic name must be ignored.
+	mismatchedNamePod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "unrelated-pod",
+			Namespace: "proj-a",
+			UID:       types.UID("uid-unrelated"),
+			Labels: map[string]string{
+				ManagedByLabel:       ManagedByValue,
+				ScopeLabel:           volumeBrowseScope,
+				ProjectVolumeIDLabel: "vol_other",
+			},
+		},
+		Status: corev1.PodStatus{Phase: corev1.PodSucceeded},
+	}
+
+	// Aged orphaned NetworkPolicy (Pod already gone) must be cleaned up.
+	orphanSpec := testVolumeBrowseSpec()
+	orphanSpec.ProjectVolumeID = "vol_orphan_netpol"
+	orphanSpec.Namespace = "proj-b"
+	orphanRef, err := volumeBrowseReference(orphanSpec.Namespace, orphanSpec.ProjectVolumeID)
+	if err != nil {
+		t.Fatalf("volumeBrowseReference(orphan): %v", err)
+	}
+	orphanPolicy := volumeBrowseDenyAllPolicy(orphanSpec.Namespace, orphanRef.NetworkPolicyName, volumeBrowseLabels(orphanSpec, orphanRef.PodName))
+	orphanPolicy.CreationTimestamp = metav1.NewTime(time.Now().Add(-time.Minute))
+
+	// Fresh NetworkPolicy (within grace window for in-flight EnsureVolumeBrowsePod) must be preserved.
+	freshSpec := testVolumeBrowseSpec()
+	freshSpec.ProjectVolumeID = "vol_fresh_netpol"
+	freshSpec.Namespace = "proj-b"
+	freshRef, err := volumeBrowseReference(freshSpec.Namespace, freshSpec.ProjectVolumeID)
+	if err != nil {
+		t.Fatalf("volumeBrowseReference(fresh): %v", err)
+	}
+	freshPolicy := volumeBrowseDenyAllPolicy(freshSpec.Namespace, freshRef.NetworkPolicyName, volumeBrowseLabels(freshSpec, freshRef.PodName))
+	freshPolicy.CreationTimestamp = metav1.NewTime(time.Now())
+
+	clientset := fake.NewSimpleClientset(
+		succeededPod, succeededPolicy,
+		failedPod, failedPolicy,
+		runningPod, runningPolicy,
+		mismatchedNamePod,
+		orphanPolicy,
+		freshPolicy,
+	)
+	client := NewClientForInterface(clientset)
+
+	cleaned, err := client.CleanupTerminatedVolumeBrowsePods(context.Background())
+	if err != nil {
+		t.Fatalf("CleanupTerminatedVolumeBrowsePods() error = %v", err)
+	}
+	if cleaned != 2 {
+		t.Fatalf("cleaned = %d, want 2", cleaned)
+	}
+
+	for _, deleted := range []VolumeBrowseReference{succeededRef, failedRef} {
+		if _, err := clientset.CoreV1().Pods(deleted.Namespace).Get(context.Background(), deleted.PodName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("expected terminated pod %s/%s to be deleted, got err=%v", deleted.Namespace, deleted.PodName, err)
+		}
+		if _, err := clientset.NetworkingV1().NetworkPolicies(deleted.Namespace).Get(context.Background(), deleted.NetworkPolicyName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("expected orphaned policy %s/%s to be deleted, got err=%v", deleted.Namespace, deleted.NetworkPolicyName, err)
+		}
+	}
+	if _, err := clientset.NetworkingV1().NetworkPolicies(orphanRef.Namespace).Get(context.Background(), orphanRef.NetworkPolicyName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected aged orphaned policy %s/%s to be deleted, got err=%v", orphanRef.Namespace, orphanRef.NetworkPolicyName, err)
+	}
+	if _, err := clientset.NetworkingV1().NetworkPolicies(freshRef.Namespace).Get(context.Background(), freshRef.NetworkPolicyName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected fresh policy %s/%s within grace window to remain, got err=%v", freshRef.Namespace, freshRef.NetworkPolicyName, err)
+	}
+
+	if _, err := clientset.CoreV1().Pods(runningRef.Namespace).Get(context.Background(), runningRef.PodName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected running browse pod to remain, got err=%v", err)
+	}
+	if _, err := clientset.NetworkingV1().NetworkPolicies(runningRef.Namespace).Get(context.Background(), runningRef.NetworkPolicyName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected running browse policy to remain, got err=%v", err)
+	}
+	if _, err := clientset.CoreV1().Pods("proj-a").Get(context.Background(), "unrelated-pod", metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected mismatched pod to remain, got err=%v", err)
 	}
 }

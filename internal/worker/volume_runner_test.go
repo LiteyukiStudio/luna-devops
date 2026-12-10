@@ -13,6 +13,7 @@ import (
 	"github.com/LiteyukiStudio/devops/internal/model"
 	kubeprovider "github.com/LiteyukiStudio/devops/internal/provider/kubernetes"
 	"github.com/LiteyukiStudio/devops/internal/tasks"
+	"github.com/LiteyukiStudio/devops/internal/testdb"
 	"github.com/LiteyukiStudio/devops/internal/volume"
 	"github.com/hibiken/asynq"
 	"go.opentelemetry.io/otel/trace"
@@ -1131,5 +1132,78 @@ func TestFailAndCleanupVolumeTransferSkipsKubernetesCleanupWhenCommitConflicts(t
 	err := runner.failAndCleanupVolumeTransfer(context.Background(), service, streamProvider, transfer, projectVolume, nil, volume.CodeStateConflict, errors.New("aborted"))
 	if err == nil || errors.Is(err, asynq.SkipRetry) {
 		t.Fatalf("err = %v, want retryable state_conflict error without cleanup side effects", err)
+	}
+}
+
+type volumeBrowseCleanupProviderStub struct {
+	projectVolumeProviderStub
+	cleanupTerminatedFn func(context.Context) (int, error)
+}
+
+func (s *volumeBrowseCleanupProviderStub) CleanupTerminatedVolumeBrowsePods(ctx context.Context) (int, error) {
+	if s.cleanupTerminatedFn != nil {
+		return s.cleanupTerminatedFn(ctx)
+	}
+	return 0, nil
+}
+
+func TestHandleVolumeReconcileCleansTerminatedBrowsePodsAcrossActiveClusters(t *testing.T) {
+	db := testdb.Open(t, testdb.Options{
+		SchemaPrefix: "volume_reconcile_browse_cleanup_test",
+		Migrate: func(db *gorm.DB) error {
+			return db.AutoMigrate(&model.RuntimeCluster{})
+		},
+	})
+	for _, cluster := range []model.RuntimeCluster{
+		{ID: "rcl_err", Name: "Err", Scope: "global", DeleteStatus: "active"},
+		{ID: "rcl_ok", Name: "OK", Scope: "global", DeleteStatus: "active"},
+		{ID: "rcl_deleting", Name: "Deleting", Scope: "global", DeleteStatus: "deleting"},
+	} {
+		if err := db.Create(&cluster).Error; err != nil {
+			t.Fatalf("create cluster %s: %v", cluster.ID, err)
+		}
+	}
+
+	var cleanedClusters []string
+	service := &volumeWorkerServiceStub{
+		listStaleVolumesFn: func(context.Context, volume.MaintenanceScanOptions) ([]model.ProjectVolume, error) {
+			return nil, nil
+		},
+		listStaleTransfersFn: func(context.Context, volume.MaintenanceScanOptions) ([]model.VolumeTransfer, error) {
+			return nil, nil
+		},
+	}
+	runner := &Runner{
+		db:            db,
+		volumeService: service,
+		projectVolumeProviderFactory: func(_ context.Context, clusterID string) (kubeprovider.ProjectVolumeProvider, error) {
+			if clusterID == "rcl_err" {
+				return &volumeBrowseCleanupProviderStub{
+					cleanupTerminatedFn: func(cleanupCtx context.Context) (int, error) {
+						if _, hasDeadline := cleanupCtx.Deadline(); !hasDeadline {
+							t.Errorf("expected bounded per-cluster deadline for %s", clusterID)
+						}
+						cleanedClusters = append(cleanedClusters, clusterID)
+						return 0, errors.New("cluster temporarily unreachable")
+					},
+				}, nil
+			}
+			return &volumeBrowseCleanupProviderStub{
+				cleanupTerminatedFn: func(cleanupCtx context.Context) (int, error) {
+					if _, hasDeadline := cleanupCtx.Deadline(); !hasDeadline {
+						t.Errorf("expected bounded per-cluster deadline for %s", clusterID)
+					}
+					cleanedClusters = append(cleanedClusters, clusterID)
+					return 2, nil
+				},
+			}, nil
+		},
+	}
+
+	if err := runner.handleVolumeReconcile(t.Context(), asynq.NewTask(tasks.TypeVolumeReconcile, []byte(`{}`))); err != nil {
+		t.Fatalf("handleVolumeReconcile() error = %v", err)
+	}
+	if len(cleanedClusters) != 2 || cleanedClusters[0] != "rcl_err" || cleanedClusters[1] != "rcl_ok" {
+		t.Fatalf("cleaned clusters = %#v, want [rcl_err rcl_ok]", cleanedClusters)
 	}
 }

@@ -20,6 +20,7 @@ import (
 const (
 	volumeTransferHeartbeatStaleAfter = 15 * time.Minute
 	volumeOperationRecoveryAfter      = 24 * time.Hour
+	volumeBrowseClusterCleanupTimeout = 30 * time.Second
 	volumeMaintenanceBatch            = 100
 )
 
@@ -292,7 +293,47 @@ func (r *Runner) handleVolumeReconcile(ctx context.Context, _ *asynq.Task) error
 			return safeVolumeTaskError(err)
 		}
 	}
+	_ = workerStage(ctx, "volume.cleanup_terminated_browse_pods", r.cleanupTerminatedVolumeBrowsePods)
 	return nil
+}
+
+type terminatedVolumeBrowseCleaner interface {
+	CleanupTerminatedVolumeBrowsePods(context.Context) (int, error)
+}
+
+func (r *Runner) cleanupTerminatedVolumeBrowsePods(ctx context.Context) error {
+	if r == nil || r.db == nil {
+		return nil
+	}
+	targets, err := r.activeRuntimeClusterTargets(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, target := range targets {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			errs = append(errs, ctxErr)
+			break
+		}
+		clusterCtx, cancel := context.WithTimeout(ctx, volumeBrowseClusterCleanupTimeout)
+		provider, providerErr := r.projectVolumeProvider(clusterCtx, target.ClusterID)
+		if providerErr != nil {
+			cancel()
+			errs = append(errs, providerErr)
+			continue
+		}
+		cleaner, ok := provider.(terminatedVolumeBrowseCleaner)
+		if !ok {
+			cancel()
+			continue
+		}
+		_, cleanupErr := cleaner.CleanupTerminatedVolumeBrowsePods(clusterCtx)
+		cancel()
+		if cleanupErr != nil {
+			errs = append(errs, cleanupErr)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (r *Runner) handleVolumeTransferCleanup(ctx context.Context, task *asynq.Task) error {

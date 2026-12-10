@@ -68,6 +68,7 @@ type VolumeBrowseProvider interface {
 	PreviewVolumeFile(context.Context, VolumeBrowseTarget, string, int64) (volumebrowse.PreviewResult, error)
 	OpenVolumeFileDownload(context.Context, VolumeBrowseTarget, string, int64) (*VolumeBrowseDownloadStream, error)
 	CleanupVolumeBrowsePod(context.Context, string, string) error
+	CleanupTerminatedVolumeBrowsePods(context.Context) (int, error)
 }
 
 type VolumeBrowseSpec struct {
@@ -417,6 +418,96 @@ func (c *Client) CleanupVolumeBrowsePod(ctx context.Context, namespace, projectV
 		}
 	}
 	return c.deleteVolumeBrowsePolicyIfOrphaned(cleanupCtx, reference, strings.TrimSpace(projectVolumeID))
+}
+
+// CleanupTerminatedVolumeBrowsePods sweeps idle-exited (Succeeded) or failed (Failed)
+// volume browse helper Pods and their orphaned NetworkPolicies across all namespaces.
+func (c *Client) CleanupTerminatedVolumeBrowsePods(ctx context.Context) (cleaned int, err error) {
+	ctx, end := telemetry.StartOperation(ctx, "volume", "browse_pod.cleanup_terminated")
+	defer func() {
+		recordVolumeBrowseMetric(ctx, "cleanup_terminated", err)
+		end(err)
+	}()
+	if c == nil || c.client == nil {
+		return 0, fmt.Errorf("%w: Kubernetes client is unavailable", ErrInvalidVolumeBrowseSpec)
+	}
+	selector := fmt.Sprintf("%s=%s,%s=%s", ManagedByLabel, ManagedByValue, ScopeLabel, volumeBrowseScope)
+	list, listErr := c.client.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{
+		LabelSelector: selector,
+	})
+	if listErr != nil {
+		return 0, listErr
+	}
+	var errs []error
+	for i := range list.Items {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			errs = append(errs, ctxErr)
+			break
+		}
+		pod := &list.Items[i]
+		if pod.DeletionTimestamp != nil {
+			continue
+		}
+		if pod.Status.Phase != corev1.PodSucceeded && pod.Status.Phase != corev1.PodFailed {
+			continue
+		}
+		if pod.Labels[ManagedByLabel] != ManagedByValue || pod.Labels[ScopeLabel] != volumeBrowseScope {
+			continue
+		}
+		projectVolumeID := strings.TrimSpace(pod.Labels[ProjectVolumeIDLabel])
+		if projectVolumeID == "" {
+			continue
+		}
+		reference, refErr := volumeBrowseReference(pod.Namespace, projectVolumeID)
+		if refErr != nil || pod.Name != reference.PodName {
+			continue
+		}
+		if recycleErr := c.recycleVolumeBrowsePod(ctx, reference, projectVolumeID, pod.UID); recycleErr != nil {
+			errs = append(errs, recycleErr)
+			continue
+		}
+		cleaned++
+	}
+	if ctxErr := ctx.Err(); ctxErr == nil {
+		policyList, policyListErr := c.client.NetworkingV1().NetworkPolicies(metav1.NamespaceAll).List(ctx, metav1.ListOptions{
+			LabelSelector: selector,
+		})
+		if policyListErr != nil {
+			errs = append(errs, policyListErr)
+		} else {
+			for i := range policyList.Items {
+				if loopCtxErr := ctx.Err(); loopCtxErr != nil {
+					errs = append(errs, loopCtxErr)
+					break
+				}
+				policy := &policyList.Items[i]
+				if policy.DeletionTimestamp != nil {
+					continue
+				}
+				if policy.Labels[ManagedByLabel] != ManagedByValue || policy.Labels[ScopeLabel] != volumeBrowseScope {
+					continue
+				}
+				projectVolumeID := strings.TrimSpace(policy.Labels[ProjectVolumeIDLabel])
+				if projectVolumeID == "" {
+					continue
+				}
+				reference, refErr := volumeBrowseReference(policy.Namespace, projectVolumeID)
+				if refErr != nil || policy.Name != reference.NetworkPolicyName {
+					continue
+				}
+				if !policy.CreationTimestamp.IsZero() && time.Since(policy.CreationTimestamp.Time) < volumeBrowseCleanupTimeout {
+					continue
+				}
+				cleanupCtx, cancel := context.WithTimeout(ctx, volumeBrowseCleanupTimeout)
+				delErr := c.deleteVolumeBrowsePolicyIfOrphaned(cleanupCtx, reference, projectVolumeID)
+				cancel()
+				if delErr != nil {
+					errs = append(errs, delErr)
+				}
+			}
+		}
+	}
+	return cleaned, errors.Join(errs...)
 }
 
 // recycleVolumeBrowsePod deletes a specific stale/terminal browse Pod instance by UID
