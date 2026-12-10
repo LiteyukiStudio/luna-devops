@@ -568,3 +568,62 @@ func TestNormalizeGatewayRouteAuthConfigValidation(t *testing.T) {
 		t.Fatalf("unexpected deduplicated bypassPaths: %#v", cfg.BypassPaths)
 	}
 }
+
+func TestGatewayBypassPathRegexAndRateLimitValidation(t *testing.T) {
+	// 1. 合法正则 bypassPaths
+	cfg, code, msg := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeBearer, &model.GatewayRouteAuthConfig{
+		BypassPaths: []string{"/healthz", "~^/api/v[0-9]+/webhook/[a-z0-9-]+$", "~^/public/.*\\.png$"},
+	}, nil, security.PublicEgressPolicy())
+	if code != "" {
+		t.Fatalf("expected valid regex bypassPaths, got code=%q msg=%q", code, msg)
+	}
+	if len(cfg.BypassPaths) != 3 {
+		t.Fatalf("expected 3 bypassPaths, got %#v", cfg.BypassPaths)
+	}
+
+	// 2. 非法正则：空正则、语法错、匹配根路径 /、匹配 /.luna-auth/*
+	for _, bad := range []string{"~", "~[unclosed", "~.*", "~/", "~^/.*", "~^/\\.luna-auth/callback$", "~^/a b$"} {
+		if _, code, _ := normalizeGatewayRouteAuthConfig(model.GatewayRouteAuthModeBearer, &model.GatewayRouteAuthConfig{
+			BypassPaths: []string{bad},
+		}, nil, security.PublicEgressPolicy()); code != "gateway_route.auth_bypass_path_invalid" {
+			t.Fatalf("regex %q expected gateway_route.auth_bypass_path_invalid, got %q", bad, code)
+		}
+	}
+
+	// 3. 运行时匹配：正常命中、不命中、含路径穿越拒绝
+	rules := []string{"/healthz", "~^/api/v[0-9]+/webhook/[a-z0-9-]+$"}
+	if !matchesGatewayBypassPath("/api/v2/webhook/github-1", "/api/v2/webhook/github-1", rules) {
+		t.Fatal("expected regex bypass path to match /api/v2/webhook/github-1")
+	}
+	if matchesGatewayBypassPath("/api/v2/admin", "/api/v2/admin", rules) {
+		t.Fatal("did not expect /api/v2/admin to match bypass rules")
+	}
+	if matchesGatewayBypassPath("/api/v2/webhook/../admin", "/api/v2/webhook/github-1", rules) {
+		t.Fatal("path traversal in raw URI must never match regex bypass")
+	}
+	if matchesGatewayBypassPath("/admin%0a/healthz", "/admin\n/healthz", []string{"~(?m)^/healthz$"}) {
+		t.Fatal("percent-encoded newline must never match regex bypass")
+	}
+	if matchesGatewayBypassPath("/admin%00.png", "/admin\x00.png", []string{"~\\.png$"}) {
+		t.Fatal("percent-encoded null byte must never match regex bypass")
+	}
+
+	// 4. RateLimit 校验
+	traefikCluster := model.RuntimeCluster{GatewayClassName: "traefik"}
+	rl, rlCode, rlMsg := normalizeGatewayRouteRateLimit(&model.GatewayRouteRateLimit{Average: 120}, traefikCluster)
+	if rlCode != "" {
+		t.Fatalf("expected valid rate limit, got code=%q msg=%q", rlCode, rlMsg)
+	}
+	if rl.Burst != 120 || rl.Period != "1s" {
+		t.Fatalf("expected default burst=120 period=1s, got %+v", rl)
+	}
+	if _, rlCode, _ := normalizeGatewayRouteRateLimit(&model.GatewayRouteRateLimit{Average: 0}, traefikCluster); rlCode != "gateway_route.rate_limit_invalid" {
+		t.Fatalf("expected rate_limit_invalid for average=0, got %q", rlCode)
+	}
+	if _, rlCode, _ := normalizeGatewayRouteRateLimit(&model.GatewayRouteRateLimit{Average: 10, Period: "5s"}, traefikCluster); rlCode != "gateway_route.rate_limit_invalid" {
+		t.Fatalf("expected rate_limit_invalid for unsupported period, got %q", rlCode)
+	}
+	if _, rlCode, _ := normalizeGatewayRouteRateLimit(&model.GatewayRouteRateLimit{Average: 10}, model.RuntimeCluster{GatewayClassName: "envoy-gateway"}); rlCode != "gateway_route.rate_limit_unsupported" {
+		t.Fatalf("expected rate_limit_unsupported for non-traefik cluster, got %q", rlCode)
+	}
+}

@@ -1,0 +1,2 @@
+ALTER TABLE gateway_routes
+	ADD COLUMN IF NOT EXISTS rate_limit_json TEXT NOT NULL DEFAULT '';

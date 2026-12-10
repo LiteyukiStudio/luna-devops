@@ -40,9 +40,17 @@ type GatewayTLSSecretRef struct {
 	Namespace string
 }
 
+type GatewayRateLimitSpec struct {
+	GatewayClassName string
+	Period           string
+	Average          int64
+	Burst            int64
+}
+
 type HTTPRouteSpec struct {
 	RequestHeaders         map[string]string
 	ResponseHeaders        map[string]string
+	RateLimit              *GatewayRateLimitSpec
 	Name                   string
 	Namespace              string
 	ProjectID              string
@@ -109,7 +117,18 @@ func (c *Client) ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error {
 	}
 	authSpec := spec.Auth
 	authMode := NormalizeGatewayAuthMode(authSpec.Mode)
-	var authFilters []gatewayv1.HTTPRouteFilter
+	var leadingFilters []gatewayv1.HTTPRouteFilter
+	rateLimitClass := strings.TrimSpace(authSpec.GatewayClassName)
+	if spec.RateLimit != nil && strings.TrimSpace(spec.RateLimit.GatewayClassName) != "" {
+		rateLimitClass = strings.TrimSpace(spec.RateLimit.GatewayClassName)
+	}
+	if spec.RateLimit != nil && spec.RateLimit.Average > 0 {
+		rlFilter, err := c.applyGatewayRateLimitMiddleware(ctx, spec, rateLimitClass)
+		if err != nil {
+			return err
+		}
+		leadingFilters = append(leadingFilters, rlFilter)
+	}
 	if authMode != GatewayAuthModeNone {
 		adapter, ok := ResolveGatewayAuthAdapter(authSpec.GatewayClassName)
 		if !ok {
@@ -136,13 +155,13 @@ func (c *Client) ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error {
 		if strings.TrimSpace(authSpec.ServiceName) == "" {
 			authSpec.ServiceName = spec.ServiceName
 		}
-		var err error
-		authFilters, err = adapter.Apply(ctx, c, authSpec)
+		authFilters, err := adapter.Apply(ctx, c, authSpec)
 		if err != nil {
 			return err
 		}
+		leadingFilters = append(leadingFilters, authFilters...)
 	}
-	route, err := httpRouteObjectWithExtraFilters(spec, authFilters)
+	route, err := httpRouteObjectWithExtraFilters(spec, leadingFilters)
 	if err != nil {
 		return err
 	}
@@ -150,7 +169,12 @@ func (c *Client) ApplyHTTPRoute(ctx context.Context, spec HTTPRouteSpec) error {
 		return err
 	}
 	if authMode == GatewayAuthModeNone {
-		if err := c.CleanupGatewayAuth(ctx, authSpec.GatewayClassName, spec.Namespace, spec.Name, spec.RouteID); err != nil {
+		if err := c.cleanupGatewayAuthOnly(ctx, authSpec.GatewayClassName, spec.Namespace, spec.Name, spec.RouteID); err != nil {
+			return err
+		}
+	}
+	if spec.RateLimit == nil || spec.RateLimit.Average <= 0 {
+		if err := c.CleanupGatewayRateLimit(ctx, rateLimitClass, spec.Namespace, spec.Name, spec.RouteID); err != nil {
 			return err
 		}
 	}
@@ -271,10 +295,21 @@ func httpRouteObject(spec HTTPRouteSpec) (*gatewayv1.HTTPRoute, error) {
 
 func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewayv1.HTTPRouteFilter) (*gatewayv1.HTTPRoute, error) {
 	pathType := gatewayv1.PathMatchPathPrefix
-	if spec.PathMatchType == "Exact" {
+	switch strings.TrimSpace(spec.PathMatchType) {
+	case "Exact":
 		pathType = gatewayv1.PathMatchExact
+	case "RegularExpression":
+		pathType = gatewayv1.PathMatchRegularExpression
 	}
-	path := normalizedGatewayPath(spec.Path)
+	var path string
+	if pathType == gatewayv1.PathMatchRegularExpression {
+		path = strings.TrimSpace(spec.Path)
+		if path == "" {
+			path = "^/.*"
+		}
+	} else {
+		path = normalizedGatewayPath(spec.Path)
+	}
 	parentNamespace := gatewayv1.Namespace(spec.ParentGatewayNamespace)
 	parent := gatewayv1.ParentReference{
 		Name:      gatewayv1.ObjectName(spec.ParentGatewayName),
@@ -325,7 +360,7 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 	}
 	if len(builtInAuthPaths) > 0 &&
 		len(leadingFilters) > 0 &&
-		(path != "/" || pathType == gatewayv1.PathMatchExact) {
+		(path != "/" || pathType == gatewayv1.PathMatchExact || pathType == gatewayv1.PathMatchRegularExpression) {
 		exactType := gatewayv1.PathMatchExact
 		callbackFilters := append([]gatewayv1.HTTPRouteFilter(nil), leadingFilters...)
 		callbackBackends := append([]gatewayv1.HTTPBackendRef(nil), rule.BackendRefs...)
@@ -404,12 +439,20 @@ func httpRouteFilters(spec HTTPRouteSpec) ([]gatewayv1.HTTPRouteFilter, error) {
 		if err != nil {
 			return nil, err
 		}
+		if strings.TrimSpace(spec.PathMatchType) != "" && strings.TrimSpace(spec.PathMatchType) != "PathPrefix" &&
+			rewrite.Path != nil && rewrite.Path.Type == gatewayv1.PrefixMatchHTTPPathModifier {
+			return nil, fmt.Errorf("URLRewrite replacePrefixMatch is only allowed with PathPrefix pathMatchType")
+		}
 		filters = append(filters, gatewayv1.HTTPRouteFilter{Type: gatewayv1.HTTPRouteFilterURLRewrite, URLRewrite: rewrite})
 	}
 	if strings.TrimSpace(spec.RequestRedirect) != "" {
 		redirect, err := parseRequestRedirectFilter(spec.RequestRedirect)
 		if err != nil {
 			return nil, err
+		}
+		if strings.TrimSpace(spec.PathMatchType) != "" && strings.TrimSpace(spec.PathMatchType) != "PathPrefix" &&
+			redirect.Path != nil && redirect.Path.Type == gatewayv1.PrefixMatchHTTPPathModifier {
+			return nil, fmt.Errorf("RequestRedirect replacePrefixMatch is only allowed with PathPrefix pathMatchType")
 		}
 		filters = append(filters, gatewayv1.HTTPRouteFilter{Type: gatewayv1.HTTPRouteFilterRequestRedirect, RequestRedirect: redirect})
 	}

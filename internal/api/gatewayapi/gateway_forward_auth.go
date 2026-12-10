@@ -9,8 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
@@ -1065,6 +1067,33 @@ func isLunaAuthPath(reqPath string) bool {
 	return lower == "/.luna-auth" || strings.HasPrefix(lower, "/.luna-auth/")
 }
 
+const maxGatewayBypassRegexCacheSize = 256
+
+var (
+	gatewayBypassRegexCacheMu sync.RWMutex
+	gatewayBypassRegexCache   = make(map[string]*regexp.Regexp)
+)
+
+func compileGatewayBypassRegex(pattern string) (*regexp.Regexp, error) {
+	gatewayBypassRegexCacheMu.RLock()
+	cached, ok := gatewayBypassRegexCache[pattern]
+	gatewayBypassRegexCacheMu.RUnlock()
+	if ok {
+		return cached, nil
+	}
+	compiled, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	gatewayBypassRegexCacheMu.Lock()
+	if len(gatewayBypassRegexCache) >= maxGatewayBypassRegexCacheSize {
+		gatewayBypassRegexCache = make(map[string]*regexp.Regexp, maxGatewayBypassRegexCacheSize)
+	}
+	gatewayBypassRegexCache[pattern] = compiled
+	gatewayBypassRegexCacheMu.Unlock()
+	return compiled, nil
+}
+
 func matchesGatewayBypassPath(rawURI, decodedPath string, bypassPaths []string) bool {
 	if len(bypassPaths) == 0 {
 		return false
@@ -1073,12 +1102,15 @@ func matchesGatewayBypassPath(rawURI, decodedPath string, bypassPaths []string) 
 	if idx := strings.IndexAny(rawPath, "?#"); idx >= 0 {
 		rawPath = rawPath[:idx]
 	}
-	// 拒绝路径遍历、双重编码（%25）、矩阵参数（; / %3b）、反斜杠及空段（//）。
+	// 拒绝路径遍历、双重编码（%25）、编码控制字节（%00/%0a/%0d）、矩阵参数（; / %3b）、反斜杠及空段（//）。
 	lowerRaw := strings.ToLower(rawPath)
-	for _, forbidden := range []string{"%25", "%2e", "%2f", "%5c", "%3b", ";", "\\", "//"} {
+	for _, forbidden := range []string{"%25", "%2e", "%2f", "%5c", "%3b", "%00", "%0a", "%0d", ";", "\\", "//"} {
 		if strings.Contains(lowerRaw, forbidden) {
 			return false
 		}
+	}
+	if containsControlRune(decodedPath) {
+		return false
 	}
 	lowerDecoded := strings.ToLower(decodedPath)
 	for _, forbidden := range []string{"%2e", "%2f", "%5c", ";", "\\", "//"} {
@@ -1098,17 +1130,31 @@ func matchesGatewayBypassPath(rawURI, decodedPath string, bypassPaths []string) 
 			return false
 		}
 	}
-	for _, prefix := range bypassPaths {
-		if prefix == "" || prefix == "/" || isLunaAuthPath(prefix) {
+	for _, entry := range bypassPaths {
+		if entry == "" || entry == "/" || isLunaAuthPath(entry) {
 			continue
 		}
-		if strings.HasSuffix(prefix, "/") {
-			if strings.HasPrefix(decodedPath, prefix) {
+		if strings.HasPrefix(entry, "~") {
+			pattern := entry[1:]
+			if pattern == "" {
+				continue
+			}
+			re, err := compileGatewayBypassRegex(pattern)
+			if err != nil || re.MatchString("/") {
+				continue
+			}
+			if re.MatchString(decodedPath) {
 				return true
 			}
 			continue
 		}
-		if decodedPath == prefix || strings.HasPrefix(decodedPath, prefix+"/") {
+		if strings.HasSuffix(entry, "/") {
+			if strings.HasPrefix(decodedPath, entry) {
+				return true
+			}
+			continue
+		}
+		if decodedPath == entry || strings.HasPrefix(decodedPath, entry+"/") {
 			return true
 		}
 	}

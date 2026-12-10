@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/LiteyukiStudio/devops/internal/authz"
@@ -15,6 +16,7 @@ import (
 type GatewayRouteInput struct {
 	Enabled                *bool                         `json:"enabled"`
 	AuthConfig             *model.GatewayRouteAuthConfig `json:"authConfig"`
+	RateLimit              *model.GatewayRouteRateLimit  `json:"rateLimit"`
 	ApplicationID          string                        `json:"applicationId" binding:"required"`
 	DeploymentTargetID     string                        `json:"deploymentTargetId" binding:"required"`
 	Host                   string                        `json:"host"`
@@ -96,6 +98,17 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 	if !ok {
 		return model.GatewayRoute{}, false
 	}
+	routePath := fallback(strings.TrimSpace(input.Path), "/")
+	if advanced.PathMatchType == "RegularExpression" {
+		if len(routePath) > maxGatewayPathRegexLen || strings.ContainsAny(routePath, " \t\r\n\x00") || containsControlRune(routePath) {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.path_regex_invalid", "regular expression path must be 1-512 non-whitespace characters")
+			return model.GatewayRoute{}, false
+		}
+		if _, err := regexp.Compile(routePath); err != nil {
+			writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.path_regex_invalid", fmt.Sprintf("invalid regular expression path: %s", err.Error()))
+			return model.GatewayRoute{}, false
+		}
+	}
 	authMode, validAuthMode := normalizeGatewayRouteAuthMode(input.AuthMode)
 	if !validAuthMode {
 		writeErrorCode(ctx, http.StatusBadRequest, "gateway_route.auth_mode_invalid", "unsupported gateway route auth mode")
@@ -110,6 +123,11 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 		writeErrorCode(ctx, http.StatusBadRequest, errCode, errMsg)
 		return model.GatewayRoute{}, false
 	}
+	rateLimit, rlErrCode, rlErrMsg := normalizeGatewayRouteRateLimit(input.RateLimit, cluster)
+	if rlErrCode != "" {
+		writeErrorCode(ctx, http.StatusBadRequest, rlErrCode, rlErrMsg)
+		return model.GatewayRoute{}, false
+	}
 
 	return model.GatewayRoute{
 		ID:                     routeID,
@@ -118,12 +136,14 @@ func (h *Handlers) gatewayRouteFromInput(ctx *gin.Context, project model.Project
 		DeploymentTargetID:     target.ID,
 		Host:                   host,
 		DomainSuffix:           domainSuffix,
-		Path:                   fallback(strings.TrimSpace(input.Path), "/"),
+		Path:                   routePath,
 		ServicePort:            servicePort,
 		TLSMode:                normalizeTLSMode(input.TLSMode),
 		AuthMode:               authMode,
 		AuthConfigJSON:         model.EncodeGatewayRouteAuthConfig(authConfig),
 		AuthConfig:             authConfig,
+		RateLimitJSON:          model.EncodeGatewayRouteRateLimit(rateLimit),
+		RateLimit:              rateLimit,
 		CNAMEName:              host,
 		CNAMETarget:            h.gatewayCNAMETarget(cluster, domainSuffix),
 		Enabled:                gatewayRouteInputEnabled(input.Enabled),
@@ -250,6 +270,12 @@ func (h *Handlers) gatewayRouteAdvancedConfig(ctx *gin.Context, projectID string
 	if config.URLRewrite != "" && config.RequestRedirect != "" {
 		writeError(ctx, http.StatusBadRequest, "URL rewrite 和请求重定向不能同时配置")
 		return gatewayRouteAdvancedConfig{}, false
+	}
+	if config.PathMatchType != "PathPrefix" {
+		if filterJSONUsesReplacePrefixMatch(config.URLRewrite) || filterJSONUsesReplacePrefixMatch(config.RequestRedirect) {
+			writeError(ctx, http.StatusBadRequest, "仅 PathPrefix 路径匹配方式支持 replacePrefixMatch，Exact 或 RegularExpression 请改用 replaceFullPath")
+			return gatewayRouteAdvancedConfig{}, false
+		}
 	}
 	return config, true
 }

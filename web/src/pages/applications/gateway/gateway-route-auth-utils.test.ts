@@ -4,10 +4,13 @@ import {
   DEFAULT_GATEWAY_OIDC_SCOPES,
   parseGatewayOidcAllowedGroupsText,
   parseGatewayOidcScopesText,
+  parseStrictRateLimitInt,
+  validateGatewayBypassPathsText,
   validateGatewayOidcAllowedGroupsText,
   validateGatewayOidcGroupClaim,
   validateGatewayOidcIssuerUrl,
   validateGatewayOidcScopesText,
+  validateGatewayRegexPath,
 } from './gateway-route-auth-utils'
 
 describe('gateway external OIDC auth utils', () => {
@@ -42,6 +45,37 @@ describe('gateway external OIDC auth utils', () => {
     expect(validateGatewayOidcAllowedGroupsText('admin, dev, Platform Admins')).toBe(true)
     expect(validateGatewayOidcAllowedGroupsText(Array.from({ length: 65 }, (_, i) => `g${i}`).join(','))).toBe(false)
     expect(validateGatewayOidcAllowedGroupsText('a'.repeat(129))).toBe(false)
+  })
+
+  it('validates bypass paths with both prefix and regex (~) rules', () => {
+    expect(validateGatewayBypassPathsText('')).toBe(true)
+    expect(validateGatewayBypassPathsText('/healthz\n/api/webhook/\n~^/api/v[0-9]+/public/')).toBe(true)
+    expect(validateGatewayBypassPathsText('~(?i)^/healthz$')).toBe(true)
+    expect(validateGatewayBypassPathsText('/')).toBe(false)
+    expect(validateGatewayBypassPathsText('~')).toBe(false)
+    expect(validateGatewayBypassPathsText('~[unclosed')).toBe(false)
+    expect(validateGatewayBypassPathsText('~.*')).toBe(false)
+    expect(validateGatewayBypassPathsText('~^/\\.luna-auth/callback$')).toBe(false)
+    expect(validateGatewayBypassPathsText('~(?i)^/\\.LUNA-AUTH/callback$')).toBe(false)
+  })
+
+  it('validates regular expression route paths', () => {
+    expect(validateGatewayRegexPath('^/api/v[0-9]+/.*')).toBe(true)
+    expect(validateGatewayRegexPath('(?i)^/api/v[0-9]+/.*')).toBe(true)
+    expect(validateGatewayRegexPath('')).toBe(false)
+    expect(validateGatewayRegexPath('^/api/ bad')).toBe(false)
+    expect(validateGatewayRegexPath('[invalid')).toBe(false)
+    expect(validateGatewayRegexPath('a'.repeat(513))).toBe(false)
+  })
+
+  it('parses rate limit integers strictly without scientific notation or decimals', () => {
+    expect(parseStrictRateLimitInt('100')).toBe(100)
+    expect(parseStrictRateLimitInt('1000000')).toBe(1000000)
+    expect(parseStrictRateLimitInt('0')).toBeNull()
+    expect(parseStrictRateLimitInt('1000001')).toBeNull()
+    expect(parseStrictRateLimitInt('1e3')).toBeNull()
+    expect(parseStrictRateLimitInt('1.5')).toBeNull()
+    expect(parseStrictRateLimitInt('100abc')).toBeNull()
   })
 
   it('validates OIDC issuer URLs strictly', () => {

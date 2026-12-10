@@ -41,6 +41,9 @@ const (
 	maxGatewayOIDCGroupClaimLen   = 128
 	maxGatewayOIDCAllowedGroups   = 64
 	maxGatewayOIDCGroupLen        = 128
+
+	maxGatewayRateLimitValue = 1000000
+	maxGatewayPathRegexLen   = 512
 )
 
 var basicAuthUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
@@ -640,8 +643,32 @@ func normalizeGatewayAuthBypassPaths(paths []string) ([]string, error) {
 		if len(trimmed) > maxGatewayAuthBypassPathLen {
 			return nil, fmt.Errorf("bypass path %q exceeds %d characters", trimmed, maxGatewayAuthBypassPathLen)
 		}
+		if strings.HasPrefix(trimmed, "~") {
+			pattern := trimmed[1:]
+			if pattern == "" || strings.ContainsAny(pattern, " \t\r\n\x00") || containsControlRune(pattern) {
+				return nil, fmt.Errorf("bypass path regex %q is invalid", trimmed)
+			}
+			re, err := regexp.Compile(pattern)
+			if err != nil {
+				return nil, fmt.Errorf("bypass path regex %q failed to compile: %w", trimmed, err)
+			}
+			// 禁止正则匹配根路径或内置 /.luna-auth 端点，防止误配导致整站免鉴权或绕过认证回调。
+			if re.MatchString("/") ||
+				re.MatchString("/.luna-auth") ||
+				re.MatchString("/.luna-auth/callback") ||
+				re.MatchString("/.luna-auth/login") ||
+				re.MatchString("/.luna-auth/logout") ||
+				re.MatchString("/.luna-auth/oidc/callback") {
+				return nil, fmt.Errorf("bypass path regex %q must not match / or /.luna-auth", trimmed)
+			}
+			if !seen[trimmed] {
+				seen[trimmed] = true
+				out = append(out, trimmed)
+			}
+			continue
+		}
 		if !strings.HasPrefix(trimmed, "/") {
-			return nil, fmt.Errorf("bypass path %q must start with /", trimmed)
+			return nil, fmt.Errorf("bypass path %q must start with / or ~", trimmed)
 		}
 		if trimmed == "/" {
 			return nil, fmt.Errorf("bypass path cannot be root /")
@@ -673,6 +700,40 @@ func normalizeGatewayAuthBypassPaths(paths []string) ([]string, error) {
 		return nil, nil
 	}
 	return out, nil
+}
+
+func normalizeGatewayRouteRateLimit(raw *model.GatewayRouteRateLimit, cluster model.RuntimeCluster) (*model.GatewayRouteRateLimit, string, string) {
+	if raw == nil {
+		return nil, "", ""
+	}
+	gatewayClass := strings.TrimSpace(cluster.GatewayClassName)
+	if _, ok := kubeprovider.ResolveGatewayAuthAdapter(gatewayClass); !ok {
+		return nil, "gateway_route.rate_limit_unsupported", fmt.Sprintf("gateway rate limiting is not supported for GatewayClass %q", gatewayClass)
+	}
+	if raw.Average < 1 || raw.Average > maxGatewayRateLimitValue {
+		return nil, "gateway_route.rate_limit_invalid", fmt.Sprintf("rateLimit.average must be between 1 and %d", maxGatewayRateLimitValue)
+	}
+	burst := raw.Burst
+	if burst == 0 {
+		burst = raw.Average
+	}
+	if burst < 1 || burst > maxGatewayRateLimitValue {
+		return nil, "gateway_route.rate_limit_invalid", fmt.Sprintf("rateLimit.burst must be between 1 and %d", maxGatewayRateLimitValue)
+	}
+	period := strings.TrimSpace(raw.Period)
+	if period == "" {
+		period = "1s"
+	}
+	switch period {
+	case "1s", "10s", "1m", "1h":
+	default:
+		return nil, "gateway_route.rate_limit_invalid", "rateLimit.period must be one of 1s, 10s, 1m, 1h"
+	}
+	return &model.GatewayRouteRateLimit{
+		Average: raw.Average,
+		Burst:   burst,
+		Period:  period,
+	}, "", ""
 }
 
 func validateGatewayRouteAuthForCluster(ctx *gin.Context, authMode string, cluster model.RuntimeCluster, publicBaseURL string) bool {
@@ -725,6 +786,7 @@ func (h *Handlers) populateGatewayRouteAuthCounts(ctx context.Context, routes []
 	for i := range routes {
 		routes[i].AuthMode = kubeprovider.NormalizeGatewayAuthMode(routes[i].AuthMode)
 		routes[i].AuthConfig = model.DecodeGatewayRouteAuthConfig(routes[i].AuthConfigJSON)
+		routes[i].RateLimit = model.DecodeGatewayRouteRateLimit(routes[i].RateLimitJSON)
 		if strings.TrimSpace(routes[i].ID) != "" {
 			routeIDs = append(routeIDs, routes[i].ID)
 		}

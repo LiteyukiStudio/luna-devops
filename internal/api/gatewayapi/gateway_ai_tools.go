@@ -137,7 +137,13 @@ type aiGatewayAuthConfig struct {
 	AllowBearerBypass *bool                        `json:"allowBearerBypass,omitempty" desc:"platform_sso / external_oidc 模式下是否允许路由专用 lgwt_* Bearer Token 绕过浏览器登录"`
 	AllowAnonymous    *bool                        `json:"allowAnonymous,omitempty" desc:"external_oidc 模式下是否开启可选匿名访问（软鉴权：未登录直接放行并清空 X-Luna-User-*）"`
 	ExternalOIDC      *aiGatewayExternalOIDCConfig `json:"externalOidc,omitempty" desc:"external_oidc 外部 OIDC 身份源配置"`
-	BypassPaths       []string                     `json:"bypassPaths,omitempty" desc:"免鉴权路径前缀列表（最多 20 条，不可包含 .. 或 /.luna-auth）"`
+	BypassPaths       []string                     `json:"bypassPaths,omitempty" desc:"免鉴权路径列表（最多 20 条；支持 / 开头路径前缀或 ~ 开头的 RE2 正则，不可匹配 / 或 /.luna-auth）"`
+}
+
+type aiGatewayRateLimit struct {
+	Period  *string `json:"period,omitempty" enum:"1s|10s|1m|1h" default:"1s" desc:"限流统计周期（1s / 10s / 1m / 1h）"`
+	Burst   *int64  `json:"burst,omitempty" min:"1" max:"1000000" desc:"突发请求上限（省略时默认等于 average）"`
+	Average int64   `json:"average" min:"1" max:"1000000" desc:"每周期允许的平均请求数（1~1000000，仅 Traefik 网关支持）"`
 }
 
 type aiGatewayRouteDTO struct {
@@ -147,6 +153,7 @@ type aiGatewayRouteDTO struct {
 	ResponseHeaders        map[string]string            `json:"responseHeaders"`
 	URLRewrite             *aiGatewayURLRewrite         `json:"urlRewrite,omitempty"`
 	RequestRedirect        *aiGatewayRequestRedirect    `json:"requestRedirect,omitempty"`
+	RateLimit              *model.GatewayRouteRateLimit `json:"rateLimit,omitempty"`
 	CertificateNotAfter    *time.Time                   `json:"certificateNotAfter"`
 	ObservedAt             *time.Time                   `json:"observedAt,omitempty"`
 	DeleteStartedAt        *time.Time                   `json:"deleteStartedAt"`
@@ -297,6 +304,7 @@ func toAIGatewayRouteDTO(route model.GatewayRoute) aiGatewayRouteDTO {
 		TLSMode:                route.TLSMode,
 		AuthMode:               fallback(strings.TrimSpace(route.AuthMode), model.GatewayRouteAuthModeNone),
 		AuthConfig:             model.DecodeGatewayRouteAuthConfig(route.AuthConfigJSON),
+		RateLimit:              model.DecodeGatewayRouteRateLimit(route.RateLimitJSON),
 		AuthCredentialCount:    route.AuthCredentialCount,
 		SectionName:            route.SectionName,
 		ParentGatewayName:      route.ParentGatewayName,
@@ -405,8 +413,8 @@ func validateStrictPathMatchType(raw *string, fallbackDefault string) (string, e
 		return fallbackDefault, nil
 	}
 	val := strings.TrimSpace(*raw)
-	if val != "PathPrefix" && val != "Exact" {
-		return "", aitool.BadRequest("argument_invalid", fmt.Sprintf("invalid pathMatchType %q; allowed values: PathPrefix, Exact", val))
+	if val != "PathPrefix" && val != "Exact" && val != "RegularExpression" {
+		return "", aitool.BadRequest("argument_invalid", fmt.Sprintf("invalid pathMatchType %q; allowed values: PathPrefix, Exact, RegularExpression", val))
 	}
 	return val, nil
 }
@@ -614,6 +622,22 @@ func mergeAIGatewayAuthConfig(base model.GatewayRouteAuthConfig, patch *aiGatewa
 	return &merged
 }
 
+func aiGatewayRateLimitToModel(in *aiGatewayRateLimit) *model.GatewayRouteRateLimit {
+	if in == nil {
+		return nil
+	}
+	out := &model.GatewayRouteRateLimit{
+		Average: in.Average,
+	}
+	if in.Burst != nil {
+		out.Burst = *in.Burst
+	}
+	if in.Period != nil {
+		out.Period = strings.TrimSpace(*in.Period)
+	}
+	return out
+}
+
 func previewGatewayAuthConfigJSON(cfg model.GatewayRouteAuthConfig) string {
 	hasPendingSecret := cfg.ExternalOIDC != nil && strings.TrimSpace(cfg.ExternalOIDC.ClientSecret) != ""
 	sanitized := model.SanitizeGatewayRouteAuthConfigForResponse(cfg)
@@ -653,11 +677,12 @@ type networkCreateGatewayRouteInput struct {
 	Host                   *string              `json:"host,omitempty" desc:"自定义域名或子域名前缀（省略自动生成默认域名）"`
 	DomainSuffix           *string              `json:"domainSuffix,omitempty" desc:"集群允许的网关域名后缀"`
 	Path                   *string              `json:"path,omitempty" default:"/" desc:"路由匹配路径"`
-	PathMatchType          *string              `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" default:"PathPrefix" desc:"路径匹配类型（Exact 需项目 Owner/Admin）"`
+	PathMatchType          *string              `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact|RegularExpression" default:"PathPrefix" desc:"路径匹配类型（Exact / RegularExpression 需项目 Owner/Admin）"`
 	ServicePort            *int                 `json:"servicePort,omitempty" min:"1" max:"65535" desc:"目标服务端口（省略默认取首个服务端口）"`
 	TLSMode                *string              `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" default:"http-only" desc:"TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动上传证书；external: 外部 CDN/证书桥接托管）"`
 	AuthMode               *string              `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso|external_oidc" default:"none" desc:"网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO；external_oidc: 外部 OIDC/IAP，仅支持 Traefik 网关）"`
 	AuthConfig             *aiGatewayAuthConfig `json:"authConfig,omitempty" desc:"ForwardAuth 鉴权策略（仅 bearer / platform_sso / external_oidc 模式生效）"`
+	RateLimit              *aiGatewayRateLimit  `json:"rateLimit,omitempty" desc:"可选 Traefik 请求限流配置（每客户端 IP 速率限制）"`
 	SectionName            *string              `json:"sectionName,omitempty" desc:"父 Gateway 监听器名称（如 web 或 websecure）"`
 	ParentGatewayName      *string              `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
 	ParentGatewayNamespace *string              `json:"parentGatewayNamespace,omitempty" desc:"自定义入口 Gateway 所在命名空间（需项目 Owner/Admin）"`
@@ -683,11 +708,13 @@ type networkUpdateGatewayRouteInput struct {
 	Host                        *string                   `json:"host,omitempty" desc:"修改路由域名（单路由单域名；如需额外备用域名请用 network_create_gateway_route 新建独立路由）"`
 	DomainSuffix                *string                   `json:"domainSuffix,omitempty" desc:"修改网关域名后缀"`
 	Path                        *string                   `json:"path,omitempty" desc:"修改路由路径"`
-	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact" desc:"修改路径匹配类型（Exact 需项目 Owner/Admin）"`
+	PathMatchType               *string                   `json:"pathMatchType,omitempty" enum:"PathPrefix|Exact|RegularExpression" desc:"修改路径匹配类型（Exact / RegularExpression 需项目 Owner/Admin）"`
 	ServicePort                 *int                      `json:"servicePort,omitempty" min:"1" max:"65535" desc:"修改后端服务端口"`
 	TLSMode                     *string                   `json:"tlsMode,omitempty" enum:"http-only|http-challenge|manual-cert|external" desc:"修改 TLS 证书模式（http-only: 纯 HTTP；http-challenge: 集群内自动签发 HTTP-01 证书；manual-cert: 手动证书；external: 外部 CDN/证书桥接托管）"`
 	AuthMode                    *string                   `json:"authMode,omitempty" enum:"none|basic|bearer|platform_sso|external_oidc" desc:"修改网关级访问保护模式（none: 公开；basic: Basic Auth；bearer: Bearer Token；platform_sso: 平台 SSO；external_oidc: 外部 OIDC/IAP，仅支持 Traefik 网关）"`
 	AuthConfig                  *aiGatewayAuthConfig      `json:"authConfig,omitempty" desc:"增量更新 ForwardAuth 鉴权策略（仅 bearer / platform_sso / external_oidc 模式生效）"`
+	RateLimit                   *aiGatewayRateLimit       `json:"rateLimit,omitempty" desc:"设置或更新 Traefik 请求限流配置"`
+	ClearRateLimit              *bool                     `json:"clearRateLimit,omitempty" desc:"关闭并清除请求限流配置"`
 	SectionName                 *string                   `json:"sectionName,omitempty" desc:"指定父 Gateway 监听器名称"`
 	ClearSectionName            *bool                     `json:"clearSectionName,omitempty" desc:"清空自定义监听器名称"`
 	ParentGatewayName           *string                   `json:"parentGatewayName,omitempty" desc:"自定义入口 Gateway 名称（需项目 Owner/Admin）"`
@@ -839,6 +866,10 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 		authModeVal = strings.TrimSpace(*in.AuthMode)
 	}
 	authCfgPtr := mergeAIGatewayAuthConfig(model.GatewayRouteAuthConfig{}, in.AuthConfig)
+	var rateLimitPtr *model.GatewayRouteRateLimit
+	if in.RateLimit != nil {
+		rateLimitPtr = aiGatewayRateLimitToModel(in.RateLimit)
+	}
 	gwInput := gatewayRouteInput{
 		ApplicationID:          app.ID,
 		DeploymentTargetID:     target.ID,
@@ -850,6 +881,7 @@ func (h *Handler) prepareAIGatewayRouteCreate(
 		TLSMode:                tlsMode,
 		AuthMode:               authModeVal,
 		AuthConfig:             authCfgPtr,
+		RateLimit:              rateLimitPtr,
 		Enabled:                in.Enabled,
 		IsDefault:              isDefault,
 		SectionName:            sectionName,
@@ -946,6 +978,10 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 	if in.URLRewrite != nil && in.RequestRedirect != nil {
 		return model.User{}, model.Project{}, model.GatewayRoute{}, model.GatewayRoute{},
 			aitool.BadRequest("argument_invalid", "urlRewrite and requestRedirect are mutually exclusive")
+	}
+	if in.ClearRateLimit != nil && *in.ClearRateLimit && in.RateLimit != nil {
+		return model.User{}, model.Project{}, model.GatewayRoute{}, model.GatewayRoute{},
+			aitool.BadRequest("argument_invalid", "cannot specify both rateLimit and clearRateLimit=true")
 	}
 
 	// Cross-side filter conflict protection (catalog §3B.2 #31 rule 2)
@@ -1093,6 +1129,12 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 		baseAuthCfg = model.GatewayRouteAuthConfig{}
 	}
 	authCfgPtr := mergeAIGatewayAuthConfig(baseAuthCfg, in.AuthConfig)
+	rateLimitPtr := model.DecodeGatewayRouteRateLimit(existing.RateLimitJSON)
+	if in.ClearRateLimit != nil && *in.ClearRateLimit {
+		rateLimitPtr = nil
+	} else if in.RateLimit != nil {
+		rateLimitPtr = aiGatewayRateLimitToModel(in.RateLimit)
+	}
 	gwInput := gatewayRouteInput{
 		ApplicationID:          appID,
 		DeploymentTargetID:     targetID,
@@ -1103,6 +1145,7 @@ func (h *Handler) prepareAIGatewayRouteUpdate(
 		TLSMode:                tlsMode,
 		AuthMode:               authModeVal,
 		AuthConfig:             authCfgPtr,
+		RateLimit:              rateLimitPtr,
 		Enabled:                &enabled,
 		IsDefault:              isDefault,
 		ParentGatewayName:      parentGwName,
@@ -1377,6 +1420,9 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			if previewCfg := previewGatewayAuthConfigJSON(route.AuthConfig); previewCfg != "{}" {
 				changes = append(changes, aitool.PreviewChange{Field: "authConfig", After: previewCfg, Action: "create"})
 			}
+			if route.RateLimitJSON != "" {
+				changes = append(changes, aitool.PreviewChange{Field: "rateLimit", After: route.RateLimitJSON, Action: "create"})
+			}
 			impact := []string{
 				fmt.Sprintf("Exposes %s (%s) externally at %s", app.Identifier, target.Stage, firstNonEmpty(route.AccessURL, route.Host+route.Path)),
 			}
@@ -1470,6 +1516,7 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			addDiff("deploymentTargetId", existing.DeploymentTargetID, next.DeploymentTargetID)
 			addDiff("servicePort", existing.ServicePort, next.ServicePort)
 			addDiff("tlsMode", existing.TLSMode, next.TLSMode)
+			addDiff("rateLimit", existing.RateLimitJSON, next.RateLimitJSON)
 			addDiff("authMode", fallback(strings.TrimSpace(existing.AuthMode), model.GatewayRouteAuthModeNone), next.AuthMode)
 			addDiff("authConfig", previewGatewayAuthConfigJSON(model.DecodeGatewayRouteAuthConfig(existing.AuthConfigJSON)), previewGatewayAuthConfigJSON(next.AuthConfig))
 			addDiff("enabled", existing.Enabled, next.Enabled)
@@ -1534,6 +1581,8 @@ func (h *Handler) registerGatewayAITools(reg *aitool.Registry) {
 			route.AuthMode = next.AuthMode
 			route.AuthConfigJSON = next.AuthConfigJSON
 			route.AuthConfig = next.AuthConfig
+			route.RateLimitJSON = next.RateLimitJSON
+			route.RateLimit = next.RateLimit
 			route.CNAMEName = next.CNAMEName
 			route.CNAMETarget = next.CNAMETarget
 			route.Enabled = next.Enabled

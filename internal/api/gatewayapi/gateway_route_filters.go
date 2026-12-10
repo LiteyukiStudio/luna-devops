@@ -116,10 +116,14 @@ func looksLikeSecretValue(value string) bool {
 }
 
 func normalizeHTTPRoutePathMatchType(value string) string {
-	if strings.TrimSpace(value) == "Exact" {
+	switch strings.TrimSpace(value) {
+	case "Exact":
 		return "Exact"
+	case "RegularExpression":
+		return "RegularExpression"
+	default:
+		return "PathPrefix"
 	}
-	return "PathPrefix"
 }
 
 func normalizeBackendWeight(value int) int {
@@ -144,4 +148,17 @@ func validateGatewayRouteFilterJSON(label string, value string) error {
 		}
 	}
 	return nil
+}
+
+func filterJSONUsesReplacePrefixMatch(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return false
+	}
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &raw); err != nil {
+		return false
+	}
+	v, ok := raw["replacePrefixMatch"].(string)
+	return ok && strings.TrimSpace(v) != ""
 }

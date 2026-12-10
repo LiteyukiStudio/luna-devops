@@ -151,6 +151,54 @@ func SanitizeGatewayRouteAuthConfigForResponse(cfg GatewayRouteAuthConfig) Gatew
 	return cfg
 }
 
+type GatewayRouteRateLimit struct {
+	Period  string `json:"period,omitempty"`
+	Average int64  `json:"average"`
+	Burst   int64  `json:"burst,omitempty"`
+}
+
+func DecodeGatewayRouteRateLimit(raw string) *GatewayRouteRateLimit {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "{}" {
+		return nil
+	}
+	var cfg GatewayRouteRateLimit
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil || cfg.Average <= 0 {
+		return nil
+	}
+	cfg.Period = strings.TrimSpace(cfg.Period)
+	if cfg.Period == "" {
+		cfg.Period = "1s"
+	}
+	if cfg.Burst <= 0 {
+		cfg.Burst = cfg.Average
+	}
+	return &cfg
+}
+
+func EncodeGatewayRouteRateLimit(cfg *GatewayRouteRateLimit) string {
+	if cfg == nil || cfg.Average <= 0 {
+		return ""
+	}
+	period := strings.TrimSpace(cfg.Period)
+	if period == "" {
+		period = "1s"
+	}
+	burst := cfg.Burst
+	if burst <= 0 {
+		burst = cfg.Average
+	}
+	data, err := json.Marshal(GatewayRouteRateLimit{
+		Average: cfg.Average,
+		Burst:   burst,
+		Period:  period,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
 type GatewayRoute struct {
 	CreatedAt              time.Time              `json:"createdAt"`
 	UpdatedAt              time.Time              `json:"updatedAt"`
@@ -158,6 +206,7 @@ type GatewayRoute struct {
 	ObservedAt             *time.Time             `gorm:"-" json:"observedAt,omitempty"`
 	DeleteStartedAt        *time.Time             `json:"deleteStartedAt"`
 	DeleteFinishedAt       *time.Time             `json:"deleteFinishedAt"`
+	RateLimit              *GatewayRouteRateLimit `gorm:"-" json:"rateLimit,omitempty"`
 	DeletedAt              gorm.DeletedAt         `gorm:"index" json:"-"`
 	ID                     string                 `gorm:"primaryKey" json:"id"`
 	ProjectID              string                 `gorm:"index;not null" json:"projectId"`
@@ -169,6 +218,7 @@ type GatewayRoute struct {
 	TLSMode                string                 `gorm:"not null;default:http-only" json:"tlsMode"`
 	AuthMode               string                 `gorm:"not null;default:none" json:"authMode"`
 	AuthConfigJSON         string                 `gorm:"column:auth_config_json;type:text;not null;default:'{}'" json:"-"`
+	RateLimitJSON          string                 `gorm:"column:rate_limit_json;type:text;not null;default:''" json:"-"`
 	ParentGatewayName      string                 `gorm:"not null;default:''" json:"parentGatewayName"`
 	ParentGatewayNamespace string                 `gorm:"not null;default:''" json:"parentGatewayNamespace"`
 	SectionName            string                 `gorm:"not null;default:''" json:"sectionName"`

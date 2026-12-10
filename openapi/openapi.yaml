@@ -18772,6 +18772,7 @@ components:
         host: { type: string }
         authMode: { type: string, enum: [none, basic, bearer, platform_sso, external_oidc] }
         authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
+        rateLimit: { $ref: "#/components/schemas/GatewayRouteRateLimit" }
         authCredentialCount: { type: integer, format: int64, minimum: 0 }
         status: { type: string, enum: [pending, progressing, ready, active, failed, rejected, unavailable] }
         observationCode: { type: string }
@@ -19258,6 +19259,7 @@ components:
         tlsMode: { type: string }
         authMode: { type: string, enum: [none, basic, bearer, platform_sso, external_oidc] }
         authConfig: { $ref: "#/components/schemas/GatewayRouteAuthConfig" }
+        rateLimit: { $ref: "#/components/schemas/GatewayRouteRateLimit" }
         dnsStatus: { type: string }
         status: { type: string }
         enabled: { type: boolean }
@@ -19265,7 +19267,7 @@ components:
         parentGatewayName: { type: string }
         parentGatewayNamespace: { type: string }
         sectionName: { type: string }
-        pathMatchType: { type: string, enum: [PathPrefix, Exact] }
+        pathMatchType: { type: string, enum: [PathPrefix, Exact, RegularExpression] }
         requestHeaders: { type: string }
         responseHeaders: { type: string }
         urlRewrite: { type: string }
@@ -19293,6 +19295,14 @@ components:
           maxItems: 64
           items: { type: string, minLength: 1, maxLength: 128 }
           description: "Optional group whitelist; when non-empty, only users belonging to at least one listed group are permitted."
+    GatewayRouteRateLimit:
+      type: object
+      nullable: true
+      required: [average]
+      properties:
+        average: { type: integer, format: int64, minimum: 1, maximum: 1000000 }
+        burst: { type: integer, format: int64, minimum: 1, maximum: 1000000 }
+        period: { type: string, enum: ["1s", "10s", "1m", "1h"], default: "1s" }
     GatewayRouteAuthConfig:
       type: object
       properties:

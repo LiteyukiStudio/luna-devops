@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import type { Control, FieldErrors, UseFormRegisterReturn } from 'react-hook-form'
-import type { GatewayRoute, GatewayRouteSSOScope } from '@/api'
+import type { GatewayRoute, GatewayRouteRateLimitPeriod, GatewayRouteSSOScope } from '@/api'
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Controller, useController, useWatch } from 'react-hook-form'
@@ -23,7 +23,7 @@ import {
 
 export type GatewayRouteFormValues = Omit<
   GatewayRoute,
-  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authConfig' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
+  'id' | 'projectId' | 'createdBy' | 'createdAt' | 'authConfig' | 'rateLimit' | 'authCredentialCount' | 'certificateStatus' | 'certificateMessage' | 'certificateNotAfter' | 'certificateIssuerKind' | 'certificateIssuerName' | 'cnameName' | 'cnameTarget' | 'accessUrl' | 'deleteStatus' | 'deleteMessage' | 'deleteStartedAt' | 'deleteFinishedAt' | 'routeSummary' | 'conditions'
 > & {
   authSsoScope: GatewayRouteSSOScope
   authBypassPathsText: string
@@ -39,6 +39,10 @@ export type GatewayRouteFormValues = Omit<
   authOidcScopesText: string
   authOidcGroupClaim: string
   authOidcAllowedGroupsText: string
+  rateLimitEnabled: boolean
+  rateLimitAverage: string
+  rateLimitBurst: string
+  rateLimitPeriod: GatewayRouteRateLimitPeriod
 }
 
 export function GatewayRouteFormFields({
@@ -99,6 +103,7 @@ export function GatewayRouteFormFields({
   const watchedHost = useWatch({ control, name: 'host' }) || ''
   const watchedDomainSuffix = useWatch({ control, name: 'domainSuffix' }) || ''
   const watchedTlsMode = useWatch({ control, name: 'tlsMode' }) || 'http-only'
+  const watchedPathMatchType = useWatch({ control, name: 'pathMatchType' }) || 'PathPrefix'
   const allowBearerBypass = useWatch({ control, name: 'authAllowBearerBypass' })
   const allowPlatformPAT = useWatch({ control, name: 'authAllowPlatformPAT' })
   const oidcClientSecretSet = useWatch({ control, name: 'authOidcClientSecretSet' })
@@ -270,8 +275,16 @@ export function GatewayRouteFormFields({
           </div>
         )}
       </Field>
-      <Field error={errors?.path?.message} label={t('gatewayRoutesPage.path')}>
-        <Input {...pathField} aria-invalid={Boolean(errors?.path)} />
+      <Field
+        error={errors?.path?.message}
+        hint={watchedPathMatchType === 'RegularExpression' ? t('gatewayRoutesPage.pathRegexHint') : undefined}
+        label={t('gatewayRoutesPage.path')}
+      >
+        <Input
+          {...pathField}
+          aria-invalid={Boolean(errors?.path)}
+          placeholder={watchedPathMatchType === 'RegularExpression' ? '^/api/v[0-9]+/.*' : '/'}
+        />
       </Field>
       <Field error={errors?.servicePort?.message} label={t('gatewayRoutesPage.servicePort')}>
         {fieldControl => (
@@ -672,7 +685,7 @@ export function GatewayRouteFormFields({
                     {...field}
                     {...fieldControl}
                     aria-invalid={Boolean(errors?.authBypassPathsText)}
-                    placeholder="/healthz&#10;/api/webhook/"
+                    placeholder="/healthz&#10;/api/webhook/&#10;~^/api/v[0-9]+/public/"
                     rows={3}
                   />
                 )}

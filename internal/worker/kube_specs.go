@@ -246,6 +246,15 @@ func httpRouteSpec(route model.GatewayRoute, project model.Project, application 
 	for key, value := range forwardedHeaderOverrides(cluster) {
 		requestHeaders[key] = value
 	}
+	var rateLimitSpec *kubeprovider.GatewayRateLimitSpec
+	if rl := model.DecodeGatewayRouteRateLimit(route.RateLimitJSON); rl != nil {
+		rateLimitSpec = &kubeprovider.GatewayRateLimitSpec{
+			GatewayClassName: firstNonEmpty(cluster.GatewayClassName, "traefik"),
+			Average:          rl.Average,
+			Burst:            rl.Burst,
+			Period:           rl.Period,
+		}
+	}
 	return kubeprovider.HTTPRouteSpec{
 		Name:                   gatewayRuntimeName(route),
 		Namespace:              namespace,
@@ -266,6 +275,7 @@ func httpRouteSpec(route model.GatewayRoute, project model.Project, application 
 		ResponseHeaders:        responseHeaders,
 		URLRewrite:             route.URLRewrite,
 		RequestRedirect:        route.RequestRedirect,
+		RateLimit:              rateLimitSpec,
 		Auth: kubeprovider.GatewayAuthSpec{
 			GatewayClassName:   firstNonEmpty(cluster.GatewayClassName, "traefik"),
 			Mode:               kubeprovider.NormalizeGatewayAuthMode(route.AuthMode),

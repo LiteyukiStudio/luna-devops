@@ -23,7 +23,7 @@ import (
 
 const (
 	baselineMigrationVersion = 103
-	latestMigrationVersion   = 152
+	latestMigrationVersion   = 153
 )
 
 func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
@@ -79,6 +79,7 @@ func TestEmbeddedMigrationsContainExpectedFiles(t *testing.T) {
 		"000150_add_deployment_target_previous_replicas",
 		"000151_gateway_route_auth",
 		"000152_gateway_route_forward_auth",
+		"000153_gateway_route_rate_limit",
 	}
 	migrationFiles := make(map[string]bool, len(stems)*2)
 	for _, stem := range stems {

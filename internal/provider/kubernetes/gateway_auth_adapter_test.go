@@ -369,3 +369,92 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 		t.Fatalf("unexpected external_oidc built-in paths: %#v", gotBuiltIn)
 	}
 }
+
+func TestApplyHTTPRouteWithRegularExpressionPathAndTraefikRateLimit(t *testing.T) {
+	ctx := context.Background()
+	client, _, dynamicClient := newGatewayAuthTestClient(t)
+
+	spec := HTTPRouteSpec{
+		Name:                   "gwr-regex-rl",
+		Namespace:              "ns-demo",
+		ProjectID:              "prj_1",
+		ApplicationID:          "app_1",
+		DeploymentTargetID:     "tgt_1",
+		RouteID:                "gwr_regex_rl",
+		Host:                   "api.example.com",
+		Path:                   "^/api/v[0-9]+/.*",
+		PathMatchType:          "RegularExpression",
+		ParentGatewayName:      "luna-gateway",
+		ParentGatewayNamespace: "kube-system",
+		ServiceName:            "svc-api",
+		ServicePort:            8080,
+		RateLimit: &GatewayRateLimitSpec{
+			GatewayClassName: "traefik",
+			Average:          100,
+			Burst:            200,
+			Period:           "1m",
+		},
+		Auth: GatewayAuthSpec{
+			GatewayClassName: "traefik",
+			Mode:             GatewayAuthModePlatformSSO,
+			ForwardAuthURL:   "https://devops.example.com/api/v1/gateway/forward-auth?routeId=gwr_regex_rl",
+		},
+	}
+
+	if err := client.ApplyHTTPRoute(ctx, spec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(regex + rateLimit) error = %v", err)
+	}
+
+	// 验证 Traefik RateLimit Middleware 创建正确
+	rlName := gatewayRateLimitResourceName(spec.Name)
+	mw, err := dynamicClient.Resource(traefikMiddlewareGVR).Namespace("ns-demo").Get(ctx, rlName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("expected rateLimit Middleware %s: %v", rlName, err)
+	}
+	rlSpec, _ := mw.Object["spec"].(map[string]any)["rateLimit"].(map[string]any)
+	if rlSpec["average"] != int64(100) || rlSpec["burst"] != int64(200) || rlSpec["period"] != "1m" {
+		t.Fatalf("unexpected rateLimit spec: %#v", rlSpec)
+	}
+
+	// 验证 HTTPRoute 保留 RegularExpression 路径且未误加前导 /，且同时生成 /.luna-auth/callback Exact 规则
+	routeObj, err := httpRouteObjectWithExtraFilters(spec, []gatewayv1.HTTPRouteFilter{
+		{
+			Type: gatewayv1.HTTPRouteFilterExtensionRef,
+			ExtensionRef: &gatewayv1.LocalObjectReference{
+				Group: traefikMiddlewareGroup,
+				Kind:  traefikMiddlewareKind,
+				Name:  gatewayv1.ObjectName(rlName),
+			},
+		},
+		{
+			Type: gatewayv1.HTTPRouteFilterExtensionRef,
+			ExtensionRef: &gatewayv1.LocalObjectReference{
+				Group: traefikMiddlewareGroup,
+				Kind:  traefikMiddlewareKind,
+				Name:  gatewayv1.ObjectName(gatewayAuthResourceName(spec.Name)),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("httpRouteObjectWithExtraFilters error = %v", err)
+	}
+	primaryPath := routeObj.Spec.Rules[0].Matches[0].Path
+	if primaryPath == nil || primaryPath.Type == nil || *primaryPath.Type != gatewayv1.PathMatchRegularExpression {
+		t.Fatalf("expected PathMatchRegularExpression, got %#v", primaryPath)
+	}
+	if primaryPath.Value == nil || *primaryPath.Value != "^/api/v[0-9]+/.*" {
+		t.Fatalf("regex path must not be prefixed with /, got %#v", primaryPath.Value)
+	}
+	if len(routeObj.Spec.Rules) != 2 || *routeObj.Spec.Rules[1].Matches[0].Path.Value != "/.luna-auth/callback" {
+		t.Fatalf("expected built-in /.luna-auth/callback rule for RegularExpression SSO route, got %d rules", len(routeObj.Spec.Rules))
+	}
+
+	// 关闭限流 -> 自动清理 RateLimit Middleware
+	spec.RateLimit = nil
+	if err := client.ApplyHTTPRoute(ctx, spec); err != nil {
+		t.Fatalf("ApplyHTTPRoute(disable rateLimit) error = %v", err)
+	}
+	if _, err := dynamicClient.Resource(traefikMiddlewareGVR).Namespace("ns-demo").Get(ctx, rlName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected rateLimit Middleware to be deleted when disabled, got err=%v", err)
+	}
+}

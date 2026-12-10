@@ -1,12 +1,13 @@
 import type { GatewayRouteFormValues } from './application-gateway-form-fields'
-import type { DeploymentTarget, GatewayRoute, GatewayRouteAuthConfig, RuntimeCluster } from '@/api'
+import type { DeploymentTarget, GatewayRoute, GatewayRouteAuthConfig, GatewayRouteRateLimit, RuntimeCluster } from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2, UserCheck } from 'lucide-react'
+import { Gauge, KeyRound, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SearchCheck, ShieldCheck, Trash2, UserCheck } from 'lucide-react'
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Controller, useController, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api'
+import { ControlledCheckboxField } from '@/components/common/checkbox-field'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { DataList } from '@/components/common/data-list'
 import { EgressExceptionWarning } from '@/components/common/egress-exception-warning'
@@ -34,6 +35,8 @@ import {
   parseGatewayBypassPathsText,
   parseGatewayOidcAllowedGroupsText,
   parseGatewayOidcScopesText,
+  parseStrictRateLimitInt,
+  validateGatewayRegexPath,
 } from './gateway-route-auth-utils'
 import { gatewayRouteAccessUrl } from './gateway-route-url'
 
@@ -68,6 +71,10 @@ const routeDefaults: RouteForm = {
   parentGatewayNamespace: '',
   path: '/',
   pathMatchType: 'PathPrefix',
+  rateLimitAverage: '100',
+  rateLimitBurst: '200',
+  rateLimitEnabled: false,
+  rateLimitPeriod: '1s',
   requestHeaders: '',
   requestRedirect: '',
   responseHeaders: '',
@@ -126,6 +133,21 @@ function buildGatewayAuthConfigPayload(values: RouteForm): GatewayRouteAuthConfi
   }
 }
 
+function buildGatewayRateLimitPayload(values: RouteForm): GatewayRouteRateLimit | null {
+  if (!values.rateLimitEnabled)
+    return null
+  const average = parseStrictRateLimitInt(values.rateLimitAverage || '')
+  if (average === null)
+    return null
+  const rawBurst = (values.rateLimitBurst || '').trim()
+  const burst = rawBurst ? parseStrictRateLimitInt(rawBurst) : average
+  return {
+    average,
+    burst: burst ?? average,
+    period: values.rateLimitPeriod || '1s',
+  }
+}
+
 function routeSupportsManagedCredentials(route: GatewayRoute | null | undefined) {
   if (!route)
     return false
@@ -168,6 +190,7 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   }
   const form = useForm<RouteForm>({ defaultValues: routeDefaults, mode: 'onChange' })
   const enabledField = useController({ control: form.control, name: 'enabled' }).field
+  const rateLimitEnabledField = useController({ control: form.control, name: 'rateLimitEnabled' }).field
   const runtimeClusters = useQuery({
     queryKey: ['runtime-clusters', projectId],
     queryFn: () => api.listRuntimeClusters(projectId),
@@ -181,6 +204,11 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
   const selectedDeploymentTargetId = form.watch('deploymentTargetId')
   const selectedDomainSuffix = form.watch('domainSuffix')
   const selectedAuthMode = form.watch('authMode') || 'none'
+  const selectedPathMatchType = form.watch('pathMatchType') || 'PathPrefix'
+  const selectedRateLimitEnabled = form.watch('rateLimitEnabled')
+  const selectedRateLimitAverage = form.watch('rateLimitAverage')
+  const selectedRateLimitBurst = form.watch('rateLimitBurst')
+  const selectedRateLimitPeriod = form.watch('rateLimitPeriod') || '1s'
   const selectedAllowBearerBypass = form.watch('authAllowBearerBypass')
   const selectedAllowPlatformPAT = form.watch('authAllowPlatformPAT')
   const selectedDeploymentTarget = deploymentTargets.find(target => target.id === selectedDeploymentTargetId) ?? deploymentTargets[0]
@@ -225,6 +253,22 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
     if (!gatewayAuthLoading && selectedAuthMode !== 'none')
       void form.trigger('authMode')
   }, [dialogOpen, form, gatewayAuthLoading, gatewayAuthSupported, selectedAuthMode])
+  useEffect(() => {
+    if (!dialogOpen)
+      return
+    void form.trigger('path')
+  }, [dialogOpen, form, selectedPathMatchType])
+  useEffect(() => {
+    if (!dialogOpen)
+      return
+    if (selectedRateLimitEnabled) {
+      void form.trigger(['rateLimitAverage', 'rateLimitBurst'])
+    }
+    else {
+      form.clearErrors(['rateLimitAverage', 'rateLimitBurst'])
+      void form.trigger('path')
+    }
+  }, [dialogOpen, form, selectedRateLimitEnabled])
   const saveRoute = useMutation({
     mutationFn: (values: RouteForm) => {
       const target = deploymentTargets.find(item => item.id === values.deploymentTargetId)
@@ -244,6 +288,10 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
         authOidcScopesText: _ost,
         authPassUserHeaders: _pu,
         authSsoScope: _ss,
+        rateLimitAverage: _rla,
+        rateLimitBurst: _rlb,
+        rateLimitEnabled: _rle,
+        rateLimitPeriod: _rlp,
         ...rest
       } = values
       const payload = {
@@ -251,6 +299,7 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
         applicationId,
         authConfig: buildGatewayAuthConfigPayload(values),
         domainSuffix,
+        rateLimit: buildGatewayRateLimitPayload(values),
         sectionName: '',
         servicePort: Number(values.servicePort) || deploymentTargetPrimaryServicePort(target),
       }
@@ -337,6 +386,10 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
           authSsoScope: route.authConfig?.ssoScope || 'project_members',
           deploymentTargetId: route.deploymentTargetId || target?.id || '',
           domainSuffix,
+          rateLimitAverage: route.rateLimit?.average ? String(route.rateLimit.average) : '100',
+          rateLimitBurst: route.rateLimit?.burst ? String(route.rateLimit.burst) : (route.rateLimit?.average ? String(route.rateLimit.average) : '200'),
+          rateLimitEnabled: Boolean(route.rateLimit?.average),
+          rateLimitPeriod: route.rateLimit?.period || '1s',
         }
       : { ...routeDefaults, applicationId, deploymentTargetId: defaultTarget?.id ?? '', domainSuffix, servicePort: deploymentTargetPrimaryServicePort(defaultTarget) })
     setDialogOpen(true)
@@ -462,7 +515,12 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                   gatewayPublicScheme={selectedRuntimeCluster?.gatewayPublicScheme}
                   hostField={form.register('host')}
                   hostPlaceholder={defaultHostPlaceholder}
-                  pathField={form.register('path')}
+                  pathField={form.register('path', {
+                    validate: (value, formValues) =>
+                      formValues.pathMatchType !== 'RegularExpression'
+                      || validateGatewayRegexPath(value || '')
+                      || t('gatewayRoutesPage.pathRegexInvalid'),
+                  })}
                   savedOidcClientId={editingRoute?.authConfig?.externalOidc?.clientId}
                   savedOidcIssuerUrl={editingRoute?.authConfig?.externalOidc?.issuerUrl}
                   servicePortOptions={servicePortOptions}
@@ -479,9 +537,14 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                     form.setValue('servicePort', deploymentTargetPrimaryServicePort(target), { shouldDirty: true, shouldValidate: true })
                     form.setValue('domainSuffix', firstGatewayDomainSuffix(target, runtimeClusters.data ?? []), { shouldDirty: true, shouldValidate: true })
                     const nextCluster = runtimeClusterForDeploymentTarget(target, runtimeClusters.data ?? [])
-                    if (!runtimeClusterSupportsGatewayAuth(nextCluster) && form.getValues('authMode') !== 'none') {
-                      form.setValue('authMode', 'none', { shouldDirty: true, shouldValidate: true })
-                      toast.info(t('gatewayRoutesPage.authModeResetToPublicNotice'))
+                    if (!runtimeClusterSupportsGatewayAuth(nextCluster)) {
+                      if (form.getValues('authMode') !== 'none') {
+                        form.setValue('authMode', 'none', { shouldDirty: true, shouldValidate: true })
+                        toast.info(t('gatewayRoutesPage.authModeResetToPublicNotice'))
+                      }
+                      if (form.getValues('rateLimitEnabled')) {
+                        form.setValue('rateLimitEnabled', false, { shouldDirty: true, shouldValidate: true })
+                      }
                     }
                   }}
                   onRetryDomainSuffix={() => void runtimeClusters.refetch()}
@@ -528,6 +591,105 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                 )}
               </ProgressiveSection>
               <ProgressiveSection
+                key={`rate-limit-${editingRoute?.id ?? 'new'}`}
+                defaultOpen={Boolean(editingRoute?.rateLimit?.average)}
+                description={t('gatewayRoutesPage.rateLimitSectionDescription')}
+                summary={
+                  selectedRateLimitEnabled
+                    ? t('gatewayRoutesPage.rateLimitSummaryOn', {
+                        average: selectedRateLimitAverage || '100',
+                        burst: selectedRateLimitBurst || selectedRateLimitAverage || '100',
+                        period: selectedRateLimitPeriod,
+                      })
+                    : t('gatewayRoutesPage.rateLimitSummaryOff')
+                }
+                title={t('gatewayRoutesPage.rateLimitSectionTitle')}
+              >
+                <ControlledCheckboxField
+                  description={!gatewayAuthLoading && !gatewayAuthSupported ? t('gatewayRoutesPage.rateLimitUnsupportedHint') : t('gatewayRoutesPage.rateLimitEnabledHint')}
+                  disabled={gatewayAuthLoading || !gatewayAuthSupported}
+                  field={rateLimitEnabledField}
+                >
+                  {t('gatewayRoutesPage.rateLimitEnabled')}
+                </ControlledCheckboxField>
+                {selectedRateLimitEnabled && (
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <Field
+                      error={form.formState.errors.rateLimitAverage?.message}
+                      hint={t('gatewayRoutesPage.rateLimitAverageHint')}
+                      label={t('gatewayRoutesPage.rateLimitAverage')}
+                      required
+                    >
+                      <Input
+                        {...form.register('rateLimitAverage', {
+                          validate: (value, formValues) => {
+                            if (!formValues.rateLimitEnabled)
+                              return true
+                            return parseStrictRateLimitInt(value || '') !== null || t('gatewayRoutesPage.rateLimitValueInvalid')
+                          },
+                        })}
+                        aria-invalid={Boolean(form.formState.errors.rateLimitAverage)}
+                        inputMode="numeric"
+                        max={1000000}
+                        min={1}
+                        placeholder="100"
+                        step={1}
+                        type="number"
+                      />
+                    </Field>
+                    <Field
+                      error={form.formState.errors.rateLimitBurst?.message}
+                      hint={t('gatewayRoutesPage.rateLimitBurstHint')}
+                      label={t('gatewayRoutesPage.rateLimitBurst')}
+                    >
+                      <Input
+                        {...form.register('rateLimitBurst', {
+                          validate: (value, formValues) => {
+                            if (!formValues.rateLimitEnabled)
+                              return true
+                            const trimmed = (value || '').trim()
+                            if (!trimmed)
+                              return true
+                            return parseStrictRateLimitInt(trimmed) !== null || t('gatewayRoutesPage.rateLimitValueInvalid')
+                          },
+                        })}
+                        aria-invalid={Boolean(form.formState.errors.rateLimitBurst)}
+                        inputMode="numeric"
+                        max={1000000}
+                        min={1}
+                        placeholder="200"
+                        step={1}
+                        type="number"
+                      />
+                    </Field>
+                    <Field
+                      hint={t('gatewayRoutesPage.rateLimitPeriodHint')}
+                      label={t('gatewayRoutesPage.rateLimitPeriod')}
+                    >
+                      {fieldControl => (
+                        <Controller
+                          control={form.control}
+                          name="rateLimitPeriod"
+                          render={({ field }) => (
+                            <Select value={field.value || '1s'} onValueChange={field.onChange}>
+                              <SelectTrigger {...fieldControl} className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="1s">{t('gatewayRoutesPage.rateLimitPeriod1s')}</SelectItem>
+                                <SelectItem value="10s">{t('gatewayRoutesPage.rateLimitPeriod10s')}</SelectItem>
+                                <SelectItem value="1m">{t('gatewayRoutesPage.rateLimitPeriod1m')}</SelectItem>
+                                <SelectItem value="1h">{t('gatewayRoutesPage.rateLimitPeriod1h')}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                )}
+              </ProgressiveSection>
+              <ProgressiveSection
                 description={t('gatewayRoutesPage.advancedGatewayConfigDescription')}
                 title={t('gatewayRoutesPage.advancedGatewayConfig')}
               >
@@ -551,6 +713,7 @@ export function ApplicationGatewayPanel({ applicationId, applicationIdentifier, 
                             <SelectContent>
                               <SelectItem value="PathPrefix">{t('gatewayRoutesPage.pathMatchPrefix')}</SelectItem>
                               <SelectItem value="Exact">{t('gatewayRoutesPage.pathMatchExact')}</SelectItem>
+                              <SelectItem value="RegularExpression">{t('gatewayRoutesPage.pathMatchRegex')}</SelectItem>
                             </SelectContent>
                           </Select>
                         )}
@@ -727,6 +890,15 @@ function GatewayRouteSummary({ item }: { item: GatewayRoute }) {
             {item.authConfig?.allowAnonymous
               ? t('gatewayRoutesPage.authBadgeExternalOidcAnonymous')
               : t('gatewayRoutesPage.authBadgeExternalOidcRequired')}
+          </StatusBadge>
+        )}
+        {item.rateLimit?.average && (
+          <StatusBadge tone="neutral">
+            <Gauge aria-hidden="true" className="size-3" />
+            {t('gatewayRoutesPage.rateLimitBadge', {
+              average: item.rateLimit.average,
+              period: item.rateLimit.period || '1s',
+            })}
           </StatusBadge>
         )}
       </div>

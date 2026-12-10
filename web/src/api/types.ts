@@ -2381,6 +2381,14 @@ export interface GatewayRouteExternalOIDCConfig {
   allowedGroups?: string[]
 }
 
+export type GatewayRouteRateLimitPeriod = '1s' | '10s' | '1m' | '1h'
+
+export interface GatewayRouteRateLimit {
+  average: number
+  burst?: number
+  period?: GatewayRouteRateLimitPeriod
+}
+
 export interface GatewayRouteAuthConfig {
   ssoScope?: GatewayRouteSSOScope
   bypassPaths?: string[]
@@ -2434,6 +2442,7 @@ export interface GatewayRoute {
   tlsMode: 'http-only' | 'http-challenge' | 'manual-cert' | 'external'
   authMode?: GatewayRouteAuthMode
   authConfig?: GatewayRouteAuthConfig
+  rateLimit?: GatewayRouteRateLimit | null
   authCredentialCount?: number
   certificateStatus: 'disabled' | 'pending' | 'issued' | 'ready' | 'degraded' | 'failed' | 'expired' | 'not-configured' | 'unavailable'
   certificateMessage?: string
@@ -2449,7 +2458,7 @@ export interface GatewayRoute {
   parentGatewayName: string
   parentGatewayNamespace: string
   sectionName: string
-  pathMatchType: 'PathPrefix' | 'Exact'
+  pathMatchType: 'PathPrefix' | 'Exact' | 'RegularExpression'
   requestHeaders: string
   responseHeaders: string
   urlRewrite: string

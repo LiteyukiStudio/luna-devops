@@ -165,6 +165,8 @@ func (h *Handlers) UpdateGatewayRoute(ctx *gin.Context) {
 	route.AuthMode = next.AuthMode
 	route.AuthConfigJSON = next.AuthConfigJSON
 	route.AuthConfig = next.AuthConfig
+	route.RateLimitJSON = next.RateLimitJSON
+	route.RateLimit = next.RateLimit
 	route.CNAMEName = next.CNAMEName
 	route.CNAMETarget = next.CNAMETarget
 	route.Enabled = next.Enabled

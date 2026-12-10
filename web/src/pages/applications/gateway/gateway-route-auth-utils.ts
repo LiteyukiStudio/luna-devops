@@ -11,12 +11,73 @@ export function parseGatewayBypassPathsText(raw: string): string[] {
   return out
 }
 
+const strictPositiveIntPattern = /^\d+$/
+
+export function parseStrictRateLimitInt(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!strictPositiveIntPattern.test(trimmed))
+    return null
+  const value = Number(trimmed)
+  if (!Number.isSafeInteger(value) || value < 1 || value > 1000000)
+    return null
+  return value
+}
+
+function compileGatewayRegexForValidation(pattern: string): RegExp | null {
+  let hasCaseInsensitive = false
+  let hasMultiline = false
+  let normalized = pattern.replace(/\(\?([imsU-]+)\)/g, (_, flags: string) => {
+    const enabled = flags.split('-')[0] || ''
+    if (enabled.includes('i'))
+      hasCaseInsensitive = true
+    if (enabled.includes('m'))
+      hasMultiline = true
+    return ''
+  })
+  normalized = normalized.replace(/\(\?([imsU-]+):/g, (_, flags: string) => {
+    const enabled = flags.split('-')[0] || ''
+    if (enabled.includes('i'))
+      hasCaseInsensitive = true
+    if (enabled.includes('m'))
+      hasMultiline = true
+    return '(?:'
+  })
+  try {
+    const jsFlags = `${hasCaseInsensitive ? 'i' : ''}${hasMultiline ? 'm' : ''}`
+    return new RegExp(normalized, jsFlags)
+  }
+  catch {
+    return null
+  }
+}
+
 export function validateGatewayBypassPathsText(raw: string): boolean {
   const paths = parseGatewayBypassPathsText(raw)
   if (paths.length > 20)
     return false
   for (const item of paths) {
-    if (item.length > 256 || !item.startsWith('/') || item === '/')
+    if (item.length > 256)
+      return false
+    if (item.startsWith('~')) {
+      const pattern = item.slice(1)
+      if (!pattern || /\s/.test(pattern) || hasControlChar(pattern))
+        return false
+      const re = compileGatewayRegexForValidation(pattern)
+      if (!re)
+        return false
+      if (
+        re.test('/')
+        || re.test('/.luna-auth')
+        || re.test('/.luna-auth/callback')
+        || re.test('/.luna-auth/login')
+        || re.test('/.luna-auth/logout')
+        || re.test('/.luna-auth/oidc/callback')
+      ) {
+        return false
+      }
+      continue
+    }
+    if (!item.startsWith('/') || item === '/')
       return false
     if (/[\s?#\\]/.test(item))
       return false
@@ -29,6 +90,13 @@ export function validateGatewayBypassPathsText(raw: string): boolean {
       return false
   }
   return true
+}
+
+export function validateGatewayRegexPath(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 512 || /\s/.test(trimmed) || hasControlChar(trimmed))
+    return false
+  return compileGatewayRegexForValidation(trimmed) !== null
 }
 
 export const DEFAULT_GATEWAY_OIDC_SCOPES = ['openid', 'profile', 'email']

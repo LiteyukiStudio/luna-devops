@@ -89,13 +89,105 @@ func NormalizeGatewayAuthMode(mode string) string {
 	return trimmed
 }
 
-// CleanupGatewayAuth 清理该访问入口对应的网关鉴权资源（供路由停用或删除时调用）。
+// CleanupGatewayAuth 清理该访问入口对应的网关鉴权及限流中间件资源（供路由停用或删除时调用）。
 func (c *Client) CleanupGatewayAuth(ctx context.Context, gatewayClassName, namespace, routeName, routeID string) error {
+	if err := c.cleanupGatewayAuthOnly(ctx, gatewayClassName, namespace, routeName, routeID); err != nil {
+		return err
+	}
+	return c.CleanupGatewayRateLimit(ctx, gatewayClassName, namespace, routeName, routeID)
+}
+
+func (c *Client) cleanupGatewayAuthOnly(ctx context.Context, gatewayClassName, namespace, routeName, routeID string) error {
 	adapter, ok := ResolveGatewayAuthAdapter(gatewayClassName)
 	if !ok {
 		return nil
 	}
 	return adapter.Cleanup(ctx, c, namespace, routeName, routeID)
+}
+
+func (c *Client) applyGatewayRateLimitMiddleware(ctx context.Context, spec HTTPRouteSpec, gatewayClassName string) (gatewayv1.HTTPRouteFilter, error) {
+	if _, ok := ResolveGatewayAuthAdapter(gatewayClassName); !ok {
+		return gatewayv1.HTTPRouteFilter{}, fmt.Errorf("gateway rate limiting is not supported for GatewayClass %q", strings.TrimSpace(gatewayClassName))
+	}
+	if c.dynamic == nil {
+		return gatewayv1.HTTPRouteFilter{}, fmt.Errorf("kubernetes dynamic client is not configured for gateway rate limit")
+	}
+	namespace := strings.TrimSpace(spec.Namespace)
+	routeName := strings.TrimSpace(spec.Name)
+	if namespace == "" || routeName == "" {
+		return gatewayv1.HTTPRouteFilter{}, fmt.Errorf("gateway rate limit namespace and route name are required")
+	}
+	rl := spec.RateLimit
+	burst := rl.Burst
+	if burst <= 0 {
+		burst = rl.Average
+	}
+	period := strings.TrimSpace(rl.Period)
+	if period == "" {
+		period = "1s"
+	}
+	mwName := gatewayRateLimitResourceName(routeName)
+	labels := gatewayLabelsForSpec(spec.ProjectID, spec.ApplicationID, spec.DeploymentTargetID, spec.RouteID, spec.ServiceName)
+	middlewareObj := &unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "traefik.io/v1alpha1",
+			"kind":       traefikMiddlewareKind,
+			"metadata": map[string]any{
+				"name":      mwName,
+				"namespace": namespace,
+				"labels":    stringMapToAnyMap(labels),
+			},
+			"spec": map[string]any{
+				"rateLimit": map[string]any{
+					"average": rl.Average,
+					"burst":   burst,
+					"period":  period,
+				},
+			},
+		},
+	}
+	if err := c.applyTraefikMiddleware(ctx, namespace, mwName, spec.RouteID, middlewareObj); err != nil {
+		return gatewayv1.HTTPRouteFilter{}, err
+	}
+	return gatewayv1.HTTPRouteFilter{
+		Type: gatewayv1.HTTPRouteFilterExtensionRef,
+		ExtensionRef: &gatewayv1.LocalObjectReference{
+			Group: traefikMiddlewareGroup,
+			Kind:  traefikMiddlewareKind,
+			Name:  gatewayv1.ObjectName(mwName),
+		},
+	}, nil
+}
+
+// CleanupGatewayRateLimit 清理该访问入口对应的 Traefik RateLimit Middleware（供关闭限流、路由停用或删除时调用）。
+func (c *Client) CleanupGatewayRateLimit(ctx context.Context, gatewayClassName, namespace, routeName, routeID string) error {
+	if _, ok := ResolveGatewayAuthAdapter(gatewayClassName); !ok {
+		return nil
+	}
+	namespace = strings.TrimSpace(namespace)
+	routeName = strings.TrimSpace(routeName)
+	if namespace == "" || routeName == "" || c.dynamic == nil {
+		return nil
+	}
+	mwName := gatewayRateLimitResourceName(routeName)
+	mwRes := c.dynamic.Resource(traefikMiddlewareGVR).Namespace(namespace)
+	existing, err := mwRes.Get(ctx, mwName, metav1.GetOptions{})
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("get traefik rate limit Middleware %s/%s: %w", namespace, mwName, err)
+	}
+	if existing == nil {
+		return nil
+	}
+	if err := verifyGatewayAuthOwnership("Middleware", existing.GetLabels(), routeID); err != nil {
+		return err
+	}
+	if err := mwRes.Delete(ctx, mwName, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete traefik rate limit Middleware %s/%s: %w", namespace, mwName, err)
+	}
+	return nil
 }
 
 type traefikAuthAdapter struct{}
@@ -376,8 +468,15 @@ func buildBasicAuthUsersPayload(users []string) (string, error) {
 }
 
 func gatewayAuthResourceName(routeName string) string {
+	return gatewaySubResourceName(routeName, "-auth")
+}
+
+func gatewayRateLimitResourceName(routeName string) string {
+	return gatewaySubResourceName(routeName, "-ratelimit")
+}
+
+func gatewaySubResourceName(routeName, suffix string) string {
 	trimmed := strings.TrimSpace(routeName)
-	const suffix = "-auth"
 	if len(trimmed)+len(suffix) <= 63 {
 		return trimmed + suffix
 	}
