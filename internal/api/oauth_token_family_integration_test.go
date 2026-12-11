@@ -653,7 +653,12 @@ func startFixtureAuthorizationCode(t *testing.T, fixture oauthFamilyTestFixture,
 
 func issueOAuthCodeFamily(t *testing.T, fixture oauthFamilyTestFixture) issuedOAuthCodeFamily {
 	t.Helper()
-	pending := startFixtureAuthorizationCode(t, fixture, "user:read")
+	return issueOAuthCodeFamilyWithScope(t, fixture, "user:read")
+}
+
+func issueOAuthCodeFamilyWithScope(t *testing.T, fixture oauthFamilyTestFixture, scope string) issuedOAuthCodeFamily {
+	t.Helper()
+	pending := startFixtureAuthorizationCode(t, fixture, scope)
 	exchange := exchangeOAuthAuthorizationCode(fixture, pending)
 	if exchange.Code != http.StatusOK {
 		t.Fatalf("code token exchange = %d %s", exchange.Code, exchange.Body.String())
@@ -758,4 +763,104 @@ func performCookieJSONRequest(router http.Handler, method, path, sessionToken, b
 	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: sessionToken})
 	router.ServeHTTP(recorder, request)
 	return recorder
+}
+
+func TestUpdateMyOAuthGrantScopeSynchronizesActiveTokensAndEnforcesBoundaries(t *testing.T) {
+	fixture := newOAuthFamilyTestFixture(t)
+	if err := fixture.db.Model(&model.OAuthApplication{}).
+		Where("id = ?", fixture.application.ID).
+		Update("allowed_scopes", "project:read,user:read").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	issued := issueOAuthCodeFamilyWithScope(t, fixture, "project:read,user:read")
+	grantID := issued.accessToken.OAuthGrantID
+	pending := startFixtureAuthorizationCode(t, fixture, "project:read,user:read")
+
+	// OAuth bearer tokens cannot mutate their own grant scope (cookie session is required).
+	selfMutate := performBearerRequest(
+		fixture.router,
+		http.MethodPut,
+		"/api/v1/oauth/grants/"+grantID,
+		issued.tokens.AccessToken,
+		`{"scope":"project:read"}`,
+	)
+	if selfMutate.Code != http.StatusUnauthorized {
+		t.Fatalf("OAuth bearer grant scope update = %d %s, want 401", selfMutate.Code, selfMutate.Body.String())
+	}
+
+	// Scope outside application.AllowedScopes is rejected.
+	outOfBounds := performCookieJSONRequest(
+		fixture.router,
+		http.MethodPut,
+		"/api/v1/oauth/grants/"+grantID,
+		fixture.sessionToken,
+		`{"scope":"project:read,config:write"}`,
+	)
+	if outOfBounds.Code != http.StatusForbidden {
+		t.Fatalf("out-of-bounds grant scope update = %d %s, want 403", outOfBounds.Code, outOfBounds.Body.String())
+	}
+
+	// Narrowing grant scope immediately narrows active access token, refresh token, and invalidates pending codes.
+	narrow := performCookieJSONRequest(
+		fixture.router,
+		http.MethodPut,
+		"/api/v1/oauth/grants/"+grantID,
+		fixture.sessionToken,
+		`{"scope":"project:read"}`,
+	)
+	if narrow.Code != http.StatusOK {
+		t.Fatalf("narrow grant scope = %d %s", narrow.Code, narrow.Body.String())
+	}
+	if got := jsonString(t, narrow.Body.Bytes(), "scope"); got != "project:read" {
+		t.Fatalf("narrowed grant response scope = %q, want project:read", got)
+	}
+	if meAfterNarrow := performBearerRequest(fixture.router, http.MethodGet, "/api/v1/users/me", issued.tokens.AccessToken, ""); meAfterNarrow.Code != http.StatusForbidden {
+		t.Fatalf("existing token after removing user:read = %d %s, want 403", meAfterNarrow.Code, meAfterNarrow.Body.String())
+	}
+	if pendingExchange := exchangeOAuthAuthorizationCode(fixture, pending); pendingExchange.Code != http.StatusBadRequest {
+		t.Fatalf("pending authorization code after grant scope update = %d %s, want 400", pendingExchange.Code, pendingExchange.Body.String())
+	}
+	refreshedNarrow := refreshOAuthFamily(t, fixture, issued.tokens.RefreshToken)
+	if refreshedNarrow.Scope != "project:read" {
+		t.Fatalf("refreshed token scope after narrowing = %q, want project:read", refreshedNarrow.Scope)
+	}
+
+	// Expanding grant scope within allowedScopes immediately restores access on active tokens.
+	expand := performCookieJSONRequest(
+		fixture.router,
+		http.MethodPut,
+		"/api/v1/oauth/grants/"+grantID,
+		fixture.sessionToken,
+		`{"scope":"project:read,user:read"}`,
+	)
+	if expand.Code != http.StatusOK {
+		t.Fatalf("expand grant scope = %d %s", expand.Code, expand.Body.String())
+	}
+	if meAfterExpand := performBearerRequest(fixture.router, http.MethodGet, "/api/v1/users/me", refreshedNarrow.AccessToken, ""); meAfterExpand.Code != http.StatusOK {
+		t.Fatalf("existing token after re-adding user:read = %d %s, want 200", meAfterExpand.Code, meAfterExpand.Body.String())
+	}
+	refreshedExpanded := refreshOAuthFamily(t, fixture, refreshedNarrow.RefreshToken)
+	if refreshedExpanded.Scope != "project:read user:read" {
+		t.Fatalf("refreshed token scope after expanding = %q, want %q", refreshedExpanded.Scope, "project:read user:read")
+	}
+
+	var auditCount int64
+	if err := fixture.db.Model(&model.AuditLog{}).
+		Where("action = ? and target = ?", "oauth_grant.update_scope", grantID).
+		Count(&auditCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 2 {
+		t.Fatalf("oauth_grant.update_scope audit log count = %d, want 2", auditCount)
+	}
+
+	// ListOAuthScopes returns OAuth-only scopes such as volume:import.
+	scopesRec := performCookieJSONRequest(fixture.router, http.MethodGet, "/api/v1/oauth/scopes", fixture.sessionToken, "")
+	if scopesRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/oauth/scopes = %d %s", scopesRec.Code, scopesRec.Body.String())
+	}
+	if !strings.Contains(scopesRec.Body.String(), `"volume:import"`) {
+		t.Fatalf("GET /api/v1/oauth/scopes missing OAuth-only volume:import: %s", scopesRec.Body.String())
+	}
 }

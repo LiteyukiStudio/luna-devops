@@ -43,6 +43,7 @@ type OAuthTokenInput = oauthTokenInput
 type OAuthTokenRevocationInput = oauthTokenRevocationInput
 type OAuthApplicationResponse = oauthApplicationResponse
 type OAuthApplicationSecretResponse = oauthApplicationSecretResponse
+type OAuthGrantScopeInput = oauthGrantScopeInput
 type OAuthGrantResponse = oauthGrantResponse
 type OAuthAuthorizationRequest = oauthAuthorizationRequest
 type OAuthAuthorizationDecisionInput = oauthAuthorizationDecisionInput

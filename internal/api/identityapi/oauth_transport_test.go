@@ -241,3 +241,52 @@ func TestManualRedirectURIsAndPublicLoopbackEphemeralPortMatching(t *testing.T) 
 		t.Fatal("confidential client must require exact port match")
 	}
 }
+
+func TestReconcileOAuthTokenScopeOnGrantUpdate(t *testing.T) {
+	tests := []struct {
+		name           string
+		tokenScope     string
+		prevGrantScope string
+		nextGrantScope string
+		want           string
+	}{
+		{
+			name:           "narrowing grant does not escalate downscoped token",
+			tokenScope:     "project:read",
+			prevGrantScope: "project:read,user:read,secret:view_value",
+			nextGrantScope: "project:read,secret:view_value",
+			want:           "project:read",
+		},
+		{
+			name:           "expanding grant propagates only newly added scopes to downscoped token",
+			tokenScope:     "project:read",
+			prevGrantScope: "project:read,secret:view_value",
+			nextGrantScope: "project:read,secret:view_value,volume:import",
+			want:           "project:read,volume:import",
+		},
+		{
+			name:           "removing all scopes held by downscoped token signals revocation",
+			tokenScope:     "user:read",
+			prevGrantScope: "project:read,user:read",
+			nextGrantScope: "project:read",
+			want:           "",
+		},
+		{
+			name:           "full-scope token tracks grant narrowing and expansion",
+			tokenScope:     "project:read,user:read",
+			prevGrantScope: "project:read,user:read",
+			nextGrantScope: "project:read,volume:import",
+			want:           "project:read,volume:import",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for range 20 {
+				if got := reconcileOAuthTokenScopeOnGrantUpdate(test.tokenScope, test.prevGrantScope, test.nextGrantScope); got != test.want {
+					t.Fatalf("reconcileOAuthTokenScopeOnGrantUpdate(%q, %q, %q) = %q, want %q", test.tokenScope, test.prevGrantScope, test.nextGrantScope, got, test.want)
+				}
+			}
+		})
+	}
+}

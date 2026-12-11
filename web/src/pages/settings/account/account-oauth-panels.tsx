@@ -44,6 +44,12 @@ const oauthApplicationSchema = z.object({
 
 type OAuthApplicationForm = z.infer<typeof oauthApplicationSchema>
 
+const oauthGrantScopeSchema = z.object({
+  scopes: z.array(z.string()).min(1, { error: () => i18next.t('oauthApps.validation.scopeRequired') }),
+})
+
+type OAuthGrantScopeForm = z.infer<typeof oauthGrantScopeSchema>
+
 const DEFAULT_APPLICATION_FORM: OAuthApplicationForm = {
   name: '',
   description: '',
@@ -71,7 +77,7 @@ export function OAuthApplicationsPanel({ createDialogOpen, onCreateDialogOpenCha
     queryKey: ['oauth-applications', page, pageSize, search],
     queryFn: () => api.listOAuthApplications({ page, pageSize, search, sortBy: 'createdAt', sortOrder: 'desc' }),
   })
-  const scopes = useQuery({ queryKey: ['access-token-scopes'], queryFn: api.listAccessTokenScopes, staleTime: 5 * 60 * 1000 })
+  const scopes = useQuery({ queryKey: ['oauth-scopes'], queryFn: api.listOAuthScopes, staleTime: 5 * 60 * 1000 })
   const form = useForm<OAuthApplicationForm>({
     resolver: zodResolver(oauthApplicationSchema),
     mode: 'onChange',
@@ -175,6 +181,7 @@ export function OAuthApplicationsPanel({ createDialogOpen, onCreateDialogOpenCha
       key: 'actions',
       header: t('common.actions'),
       className: 'text-right whitespace-nowrap',
+      mobileActions: 'inline',
       sticky: 'right',
       width: 'actions',
       render: application => (
@@ -290,18 +297,63 @@ export function OAuthGrantsPanel() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [editingGrant, setEditingGrant] = useState<OAuthGrant>()
+  const [revokeTarget, setRevokeTarget] = useState<OAuthGrant>()
   const grants = useQuery({
     queryKey: ['oauth-grants', page, pageSize],
     queryFn: () => api.listMyOAuthGrants({ page, pageSize, sortBy: 'updatedAt', sortOrder: 'desc' }),
+  })
+  const oauthScopes = useQuery({
+    queryKey: ['oauth-scopes'],
+    queryFn: api.listOAuthScopes,
+    staleTime: 5 * 60 * 1000,
+    enabled: Boolean(editingGrant),
+  })
+  const grantForm = useForm<OAuthGrantScopeForm>({
+    resolver: zodResolver(oauthGrantScopeSchema),
+    mode: 'onChange',
+    defaultValues: { scopes: [] },
+  })
+  const updateScope = useMutation({
+    mutationFn: ({ grantId, scopes }: { grantId: string, scopes: string[] }) =>
+      api.updateMyOAuthGrant(grantId, { scope: scopes.join(',') }),
+    onSuccess: () => {
+      toast.success(t('oauthApps.authorizationUpdated'))
+      setEditingGrant(undefined)
+      grantForm.reset({ scopes: [] })
+      queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
+    },
+    onError: error => toast.error(error.message),
   })
   const revoke = useMutation({
     mutationFn: api.revokeMyOAuthGrant,
     onSuccess: () => {
       toast.success(t('oauthApps.authorizationRevoked'))
+      setRevokeTarget(undefined)
       queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
     },
     onError: error => toast.error(error.message),
   })
+
+  const openEditGrant = (grant: OAuthGrant) => {
+    setEditingGrant(grant)
+    const allowedSet = grant.application.allowedScopes.trim() !== '*'
+      ? new Set(splitAccessTokenScopes(grant.application.allowedScopes))
+      : null
+    const initialScopes = splitAccessTokenScopes(grant.scope).filter(scope => !allowedSet || allowedSet.has(scope))
+    grantForm.reset({ scopes: initialScopes })
+  }
+  const closeEditGrant = () => {
+    setEditingGrant(undefined)
+    grantForm.reset({ scopes: [] })
+  }
+  const allowedGrantScopeSet = editingGrant && editingGrant.application.allowedScopes.trim() !== '*'
+    ? new Set(splitAccessTokenScopes(editingGrant.application.allowedScopes))
+    : null
+  const grantScopeItems = (oauthScopes.data?.items ?? []).filter(item =>
+    !allowedGrantScopeSet || allowedGrantScopeSet.has(item.value),
+  )
+
   const columns: DataListColumn<OAuthGrant>[] = [
     {
       key: 'application',
@@ -327,39 +379,131 @@ export function OAuthGrantsPanel() {
       sticky: 'right',
       width: 'actions',
       render: grant => (
-        <ConfirmDialog
-          confirmText={t('oauthApps.revokeAuthorization')}
-          confirmVariant="destructive"
-          description={t('oauthApps.revokeAuthorizationDescription', { name: grant.application.name })}
-          pending={revoke.isPending}
-          title={t('oauthApps.revokeAuthorizationTitle')}
-          onConfirm={() => revoke.mutate(grant.id)}
-        >
-          <Button size="sm" variant="ghost">
+        <div className="flex items-center justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => openEditGrant(grant)}>
+            <Pencil className="size-4" />
+            {t('oauthApps.editAuthorization')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRevokeTarget(grant)}>
             <ShieldX className="size-4" />
             {t('oauthApps.revokeAuthorization')}
           </Button>
-        </ConfirmDialog>
+        </div>
       ),
     },
   ]
   return (
-    <DataList
-      columns={columns}
-      emptyTitle={t('oauthApps.emptyGrants')}
-      error={grants.isError
-        ? {
-            description: grants.error.message,
-            onRetry: () => void grants.refetch(),
-            retrying: grants.isFetching,
-            title: t('oauthApps.loadFailed'),
-          }
-        : undefined}
-      items={grants.data?.items ?? []}
-      loading={grants.isPending}
-      pagination={paginationProps(grants.data, page, pageSize, setPage, setPageSize, t)}
-      rowKey={grant => grant.id}
-    />
+    <>
+      <DataList
+        columns={columns}
+        emptyTitle={t('oauthApps.emptyGrants')}
+        error={grants.isError
+          ? {
+              description: grants.error.message,
+              onRetry: () => void grants.refetch(),
+              retrying: grants.isFetching,
+              title: t('oauthApps.loadFailed'),
+            }
+          : undefined}
+        items={grants.data?.items ?? []}
+        loading={grants.isPending}
+        pagination={paginationProps(grants.data, page, pageSize, setPage, setPageSize, t)}
+        rowKey={grant => grant.id}
+      />
+      <OAuthGrantScopeDialog
+        form={grantForm}
+        grant={editingGrant}
+        pending={updateScope.isPending}
+        scopeItems={grantScopeItems}
+        scopesError={oauthScopes.isError}
+        scopesLoading={oauthScopes.isPending}
+        scopesRetrying={oauthScopes.isFetching}
+        onClose={closeEditGrant}
+        onRetryScopes={() => void oauthScopes.refetch()}
+        onSubmit={values => editingGrant && updateScope.mutate({ grantId: editingGrant.id, scopes: values.scopes })}
+      />
+      <ConfirmDialog
+        confirmText={t('oauthApps.revokeAuthorization')}
+        confirmVariant="destructive"
+        description={t('oauthApps.revokeAuthorizationDescription', { name: revokeTarget?.application.name ?? '' })}
+        open={Boolean(revokeTarget)}
+        pending={revoke.isPending}
+        title={t('oauthApps.revokeAuthorizationTitle')}
+        onConfirm={() => revokeTarget && revoke.mutateAsync(revokeTarget.id).then(() => undefined)}
+        onOpenChange={(open) => {
+          if (!open && !revoke.isPending)
+            setRevokeTarget(undefined)
+        }}
+      />
+    </>
+  )
+}
+
+function OAuthGrantScopeDialog({ grant, form, pending, scopeItems, scopesError = false, scopesLoading = false, scopesRetrying = false, onClose, onRetryScopes, onSubmit }: {
+  grant?: OAuthGrant
+  form: UseFormReturn<OAuthGrantScopeForm>
+  pending: boolean
+  scopeItems: AccessTokenScopeDefinition[]
+  scopesError?: boolean
+  scopesLoading?: boolean
+  scopesRetrying?: boolean
+  onClose: () => void
+  onRetryScopes?: () => void
+  onSubmit: (values: OAuthGrantScopeForm) => void
+}) {
+  const { t } = useTranslation()
+  const rawSelectedScopes = form.watch('scopes') ?? []
+  const selectableScopeSet = new Set(scopeItems.filter(item => !item.requiresAdminRole).map(item => item.value))
+  const effectiveSelectedScopes = scopesLoading
+    ? rawSelectedScopes
+    : rawSelectedScopes.filter(scope => selectableScopeSet.has(scope))
+  const handleFormSubmit = form.handleSubmit((values) => {
+    const sanitized = values.scopes.filter(scope => selectableScopeSet.has(scope))
+    if (sanitized.length === 0) {
+      form.setValue('scopes', [], { shouldDirty: true, shouldValidate: true })
+      return
+    }
+    onSubmit({ scopes: sanitized })
+  })
+
+  return (
+    <Dialog open={Boolean(grant)} onOpenChange={nextOpen => !nextOpen && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{t('oauthApps.editAuthorizationTitle')}</DialogTitle>
+          <DialogDescription>
+            {t('oauthApps.editAuthorizationDescription', { name: grant?.application.name ?? '' })}
+          </DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-3" onSubmit={handleFormSubmit}>
+          <Field error={form.formState.errors.scopes?.message} label={t('oauthApps.authorizedScopes')} required>
+            {scopesError
+              ? (
+                  <ErrorState
+                    retrying={scopesRetrying}
+                    title={t('oauthApps.loadFailed')}
+                    onRetry={onRetryScopes}
+                  />
+                )
+              : (
+                  <AccessTokenScopeSelector
+                    items={scopeItems}
+                    loading={scopesLoading}
+                    value={effectiveSelectedScopes}
+                    onChange={value => form.setValue('scopes', value.filter(scope => selectableScopeSet.has(scope)), { shouldDirty: true, shouldValidate: true })}
+                  />
+                )}
+          </Field>
+          <DialogFooter>
+            <Button disabled={pending} type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button disabled={pending || scopesLoading || scopesError || effectiveSelectedScopes.length === 0} type="submit">
+              <KeyRound size={16} />
+              {t('common.save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

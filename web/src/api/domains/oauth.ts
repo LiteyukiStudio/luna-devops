@@ -1,7 +1,9 @@
-import type { OAuthApplication, OAuthApplicationInput, OAuthApplicationSecretResponse, OAuthAuthorizationDecision, OAuthAuthorizationDecisionResponse, OAuthAuthorizationRequest, OAuthGrant, PaginatedResponse, PaginationParams } from '../types'
+import type { AccessTokenScopeDefinition, OAuthApplication, OAuthApplicationInput, OAuthApplicationSecretResponse, OAuthAuthorizationDecision, OAuthAuthorizationDecisionResponse, OAuthAuthorizationRequest, OAuthGrant, OAuthGrantScopeInput, PaginatedResponse, PaginationParams } from '../types'
 import { paginationQuery, request } from '../core'
 
 export const oauthApi = {
+  listOAuthScopes: () =>
+    request<{ items: AccessTokenScopeDefinition[] }>('/oauth/scopes'),
   listOAuthApplications: (params: PaginationParams) =>
     request<PaginatedResponse<OAuthApplication>>(`/oauth/applications?${paginationQuery(params)}`),
   createOAuthApplication: (payload: OAuthApplicationInput) =>
@@ -14,6 +16,8 @@ export const oauthApi = {
     request<void>(`/oauth/applications/${applicationId}`, { method: 'DELETE' }),
   listMyOAuthGrants: (params: PaginationParams) =>
     request<PaginatedResponse<OAuthGrant>>(`/oauth/grants?${paginationQuery(params)}`),
+  updateMyOAuthGrant: (grantId: string, payload: OAuthGrantScopeInput) =>
+    request<OAuthGrant>(`/oauth/grants/${grantId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   revokeMyOAuthGrant: (grantId: string) =>
     request<void>(`/oauth/grants/${grantId}`, { method: 'DELETE' }),
   getOAuthAuthorizationRequest: (query: string) =>

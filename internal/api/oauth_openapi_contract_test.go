@@ -55,6 +55,8 @@ func TestOAuthOpenAPITracksRuntimeTransportDTOs(t *testing.T) {
 		{name: "update application response", path: "/api/v1/oauth/applications/{applicationId}", method: "put", status: "200", runtimeType: reflect.TypeOf(oauthApplicationResponse{}), mode: oauthTransportOutput},
 		{name: "rotate application response", path: "/api/v1/oauth/applications/{applicationId}/rotate-secret", method: "post", status: "200", runtimeType: reflect.TypeOf(oauthApplicationSecretResponse{}), mode: oauthTransportOutput},
 		{name: "grant page", path: "/api/v1/oauth/grants", method: "get", status: "200", runtimeType: reflect.TypeOf(transportapi.PaginatedResponseBody[oauthGrantResponse]{}), mode: oauthTransportOutput},
+		{name: "update grant input", path: "/api/v1/oauth/grants/{grantId}", method: "put", request: true, contentType: "application/json", runtimeType: reflect.TypeOf(oauthGrantScopeInput{}), mode: oauthTransportInput},
+		{name: "update grant response", path: "/api/v1/oauth/grants/{grantId}", method: "put", status: "200", runtimeType: reflect.TypeOf(oauthGrantResponse{}), mode: oauthTransportOutput},
 		{name: "authorization request", path: "/api/v1/oauth/authorize", method: "get", status: "200", runtimeType: reflect.TypeOf(oauthAuthorizationRequest{}), mode: oauthTransportOutput},
 		{name: "authorization decision input", path: "/api/v1/oauth/authorize", method: "post", request: true, contentType: "application/json", runtimeType: reflect.TypeOf(oauthAuthorizationDecisionInput{}), mode: oauthTransportInput},
 		{name: "authorization decision response", path: "/api/v1/oauth/authorize", method: "post", status: "200", runtimeType: reflect.TypeOf(oauthAuthorizationDecisionResponse{}), mode: oauthTransportOutput},

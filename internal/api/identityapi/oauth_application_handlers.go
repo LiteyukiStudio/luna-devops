@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"github.com/gin-gonic/gin"
@@ -133,6 +134,16 @@ func (h *Handlers) DeleteOAuthApplication(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+func (h *Handlers) ListOAuthScopes(ctx *gin.Context) {
+	user, ok := h.currentUser(ctx)
+	if !ok {
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"items": authz.OAuthScopeCatalog(user.Role),
+	})
+}
+
 func (h *Handlers) ListMyOAuthGrants(ctx *gin.Context) {
 	user, ok := h.oauthCookieUser(ctx)
 	if !ok {
@@ -164,6 +175,38 @@ func (h *Handlers) ListMyOAuthGrants(ctx *gin.Context) {
 		})
 	}
 	ctx.JSON(http.StatusOK, paginatedResponse(items, total, pagination))
+}
+
+func (h *Handlers) UpdateMyOAuthGrant(ctx *gin.Context) {
+	user, ok := h.oauthCookieUser(ctx)
+	if !ok {
+		return
+	}
+	var input oauthGrantScopeInput
+	if !bindJSON(ctx, &input) {
+		return
+	}
+	grant, application, err := updateOAuthGrantScope(h.host.DBFor(ctx), ctx.Param("grantId"), user.ID, input.Scope, time.Now())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		writeError(ctx, http.StatusNotFound, "OAuth authorization not found")
+		return
+	}
+	if errors.Is(err, errOAuthInvalidScope) || errors.Is(err, errOAuthInvalidGrant) {
+		writeErrorCode(ctx, http.StatusForbidden, "oauth.scope.forbidden", "OAuth authorization scope is not allowed")
+		return
+	}
+	if err != nil {
+		writeError(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.auditWithContext(user.ID, "oauth_grant.update_scope", grant.ID, true, grant.Scope, ctx.Request.Context())
+	ctx.JSON(http.StatusOK, oauthGrantResponse{
+		ID:          grant.ID,
+		Application: oauthApplicationToResponse(application),
+		Scope:       grant.Scope,
+		CreatedAt:   grant.CreatedAt,
+		UpdatedAt:   grant.UpdatedAt,
+	})
 }
 
 func (h *Handlers) RevokeMyOAuthGrant(ctx *gin.Context) {

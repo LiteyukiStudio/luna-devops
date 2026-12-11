@@ -56,6 +56,10 @@ type oauthApplicationSecretResponse struct {
 	Application  oauthApplicationResponse `json:"application"`
 }
 
+type oauthGrantScopeInput struct {
+	Scope string `json:"scope" binding:"required"`
+}
+
 type oauthGrantResponse struct {
 	CreatedAt   time.Time                `json:"createdAt"`
 	UpdatedAt   time.Time                `json:"updatedAt"`

@@ -474,6 +474,11 @@ const errors = {
       secret_store_failed: 'Cloudflare Turnstile Secret Key 저장에 실패했습니다. 잠시 후 다시 시도하세요.',
     },
   },
+  oauth: {
+    scope: {
+      forbidden: '요청한 OAuth 권한 범위가 이 앱의 허용 범위 또는 현재 계정 역할 권한을 초과합니다.',
+    },
+  },
 }
 
 export default errors

@@ -474,6 +474,11 @@ const errors = {
       secret_store_failed: 'Cloudflare Turnstile Secret Key 儲存失敗，請稍後重試。',
     },
   },
+  oauth: {
+    scope: {
+      forbidden: '請求的 OAuth 許可權範圍超出該應用允許範圍或當前帳號角色許可權。',
+    },
+  },
 }
 
 export default errors

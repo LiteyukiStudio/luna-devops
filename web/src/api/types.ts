@@ -2569,6 +2569,10 @@ export interface OAuthApplicationSecretResponse {
   clientSecret: string
 }
 
+export interface OAuthGrantScopeInput {
+  scope: string
+}
+
 export interface OAuthGrant {
   id: string
   application: OAuthApplication

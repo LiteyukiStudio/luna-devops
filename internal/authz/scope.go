@@ -111,6 +111,20 @@ func AccessTokenScopeCatalog(userRole string) []AccessTokenScopeDefinition {
 	return output
 }
 
+func OAuthScopeCatalog(userRole string) []AccessTokenScopeDefinition {
+	output := make([]AccessTokenScopeDefinition, 0, len(scopeCatalog))
+	for _, definition := range scopeCatalog {
+		if !allowedOAuthScopes[definition.Value] {
+			continue
+		}
+		scope := definition.AccessTokenScopeDefinition
+		scope.CreatableByUser = definition.OAuthAuthorizableByUser
+		scope.RequiresAdminRole = !IsPlatformAdmin(userRole) && !definition.OAuthAuthorizableByUser
+		output = append(output, scope)
+	}
+	return output
+}
+
 func SupportedOAuthScopes() []string {
 	output := make([]string, 0, len(scopeCatalog))
 	for _, definition := range scopeCatalog {

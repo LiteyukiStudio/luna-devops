@@ -355,6 +355,161 @@ func revokeOAuthGrant(tx *gorm.DB, grantID string, now time.Time) error {
 	return revokeLockedOAuthGrant(tx, grant, now, true)
 }
 
+func updateOAuthGrantScope(
+	db *gorm.DB,
+	grantID string,
+	userID string,
+	requestedScope string,
+	now time.Time,
+) (model.OAuthGrant, model.OAuthApplication, error) {
+	scope := normalizeOAuthScope(requestedScope)
+	if scope == "" {
+		return model.OAuthGrant{}, model.OAuthApplication{}, errOAuthInvalidScope
+	}
+	var updatedGrant model.OAuthGrant
+	var updatedApplication model.OAuthApplication
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var snapshot model.OAuthGrant
+		if err := tx.First(&snapshot, "id = ? and user_id = ? and revoked_at is null", strings.TrimSpace(grantID), strings.TrimSpace(userID)).Error; err != nil {
+			return err
+		}
+		application, err := lockOAuthApplication(tx, snapshot.ApplicationID, true)
+		if err != nil {
+			if errors.Is(err, errOAuthInvalidGrant) {
+				return gorm.ErrRecordNotFound
+			}
+			return err
+		}
+		if !oauthApplicationAllowsScope(application, scope) {
+			return errOAuthInvalidScope
+		}
+		if _, err := lockOAuthExchangeUser(tx, application, userID, scope); err != nil {
+			return err
+		}
+		var grant model.OAuthGrant
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(
+			&grant,
+			"id = ? and application_id = ? and user_id = ? and revoked_at is null",
+			snapshot.ID,
+			application.ID,
+			snapshot.UserID,
+		).Error; err != nil {
+			return err
+		}
+		if grant.Scope != scope {
+			prevGrantScope := grant.Scope
+			if err := tx.Model(&grant).Updates(map[string]any{
+				"scope":      scope,
+				"updated_at": now,
+			}).Error; err != nil {
+				return err
+			}
+			var activeAccessTokens []model.AccessToken
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("oauth_grant_id = ? and revoked_at is null", grant.ID).
+				Find(&activeAccessTokens).Error; err != nil {
+				return err
+			}
+			for _, token := range activeAccessTokens {
+				nextTokenScope := reconcileOAuthTokenScopeOnGrantUpdate(token.Scope, prevGrantScope, scope)
+				if nextTokenScope == "" {
+					if err := tx.Model(&model.AccessToken{}).
+						Where("id = ? and revoked_at is null", token.ID).
+						Updates(map[string]any{"revoked_at": now, "updated_at": now}).Error; err != nil {
+						return err
+					}
+					continue
+				}
+				if nextTokenScope != token.Scope {
+					if err := tx.Model(&model.AccessToken{}).
+						Where("id = ? and revoked_at is null", token.ID).
+						Updates(map[string]any{"scope": nextTokenScope, "updated_at": now}).Error; err != nil {
+						return err
+					}
+				}
+			}
+			var activeRefreshTokens []model.OAuthRefreshToken
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("grant_id = ? and revoked_at is null and consumed_at is null", grant.ID).
+				Find(&activeRefreshTokens).Error; err != nil {
+				return err
+			}
+			for _, refreshToken := range activeRefreshTokens {
+				nextRefreshScope := reconcileOAuthTokenScopeOnGrantUpdate(refreshToken.Scope, prevGrantScope, scope)
+				if nextRefreshScope == "" {
+					if err := tx.Model(&model.OAuthRefreshToken{}).
+						Where("id = ? and revoked_at is null", refreshToken.ID).
+						Updates(map[string]any{"revoked_at": now, "updated_at": now}).Error; err != nil {
+						return err
+					}
+					continue
+				}
+				if nextRefreshScope != refreshToken.Scope {
+					if err := tx.Model(&model.OAuthRefreshToken{}).
+						Where("id = ? and revoked_at is null", refreshToken.ID).
+						Updates(map[string]any{"scope": nextRefreshScope, "updated_at": now}).Error; err != nil {
+						return err
+					}
+				}
+			}
+			if err := invalidateOAuthPendingConsent(tx, application.ID, grant.UserID, now); err != nil {
+				return err
+			}
+			grant.Scope = scope
+			grant.UpdatedAt = now
+		}
+		updatedGrant = grant
+		updatedApplication = application
+		return nil
+	})
+	return updatedGrant, updatedApplication, err
+}
+
+// reconcileOAuthTokenScopeOnGrantUpdate preserves least-privilege downscoped tokens and
+// narrower token families: it retains (tokenScope ∩ nextGrantScope) and propagates only
+// scopes newly added to the grant (nextGrantScope \ prevGrantScope). An empty result
+// signals that none of the token's original scopes remain and the token must be revoked.
+func reconcileOAuthTokenScopeOnGrantUpdate(tokenScope, prevGrantScope, nextGrantScope string) string {
+	normalizedToken := normalizeOAuthScope(tokenScope)
+	normalizedNext := normalizeOAuthScope(nextGrantScope)
+	if normalizedNext == "" {
+		return ""
+	}
+	tokenSet := oauthScopeSet(normalizedToken)
+	prevSet := oauthScopeSet(prevGrantScope)
+	nextSet := oauthScopeSet(normalizedNext)
+	combined := make([]string, 0, len(nextSet))
+	if normalizedToken != "" {
+		for _, item := range strings.Split(normalizedToken, ",") {
+			if nextSet[item] {
+				combined = append(combined, item)
+			}
+		}
+	}
+	for _, item := range strings.Split(normalizedNext, ",") {
+		if !prevSet[item] && !tokenSet[item] {
+			combined = append(combined, item)
+		}
+	}
+	if len(combined) == 0 {
+		return ""
+	}
+	return normalizeOAuthScope(strings.Join(combined, ","))
+}
+
+func oauthScopeSet(raw string) map[string]bool {
+	normalized := normalizeOAuthScope(raw)
+	if normalized == "" {
+		return nil
+	}
+	parts := strings.Split(normalized, ",")
+	set := make(map[string]bool, len(parts))
+	for _, part := range parts {
+		set[part] = true
+	}
+	return set
+}
+
 func revokeOAuthApplication(tx *gorm.DB, applicationID string, now time.Time) error {
 	application, err := lockOAuthApplication(tx, applicationID, false)
 	if err != nil {

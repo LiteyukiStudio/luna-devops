@@ -474,6 +474,11 @@ const errors = {
       secret_store_failed: 'Failed to store Cloudflare Turnstile Secret Key. Please try again later.',
     },
   },
+  oauth: {
+    scope: {
+      forbidden: 'Requested OAuth scope is not allowed for this application or your account role.',
+    },
+  },
 }
 
 export default errors

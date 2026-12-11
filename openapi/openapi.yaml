@@ -5244,6 +5244,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/oauth/scopes:
+    get:
+      operationId: listOAuthScopes
+      x-luna-cli:
+        requiredScopes: ["token:manage"]
+      tags:
+        - OAuthApplications
+      summary: List OAuth scope definitions
+      description: Returns the canonical OAuth scope catalog and the current user's authorization constraints.
+      responses:
+        "200":
+          description: OAuth scope catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccessTokenScopeDefinition" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/v1/oauth/grants:
     get:
       operationId: listMyOAuthGrants
@@ -5273,6 +5297,43 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
   /api/v1/oauth/grants/{grantId}:
+    put:
+      operationId: updateMyOAuthGrant
+      x-luna-cli:
+        requiredScopes: ["token:manage"]
+      tags:
+        - OAuthApplications
+      summary: Update My OAuth Grant Scope
+      description: Updates the authorized scope of an active OAuth grant and immediately synchronizes all active access and refresh tokens belonging to that grant.
+      x-luna-agent:
+        effect: write
+        verification:
+          - { operationId: listMyOAuthGrants, family: resource, idFrom: argument.grantId, collection: true, expect: present }
+      parameters:
+        - name: grantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthGrantScopeInput"
+      responses:
+        "200":
+          description: Updated OAuth grant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthGrant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: revokeMyOAuthGrant
       x-luna-cli:
@@ -17409,6 +17470,12 @@ components:
       required: [redirectUrl]
       properties:
         redirectUrl: { type: string, format: uri }
+    OAuthGrantScopeInput:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: { type: string }
     OAuthGrant:
       type: object
       additionalProperties: false

@@ -45,6 +45,7 @@ type oauthTokenInput = identityapi.OAuthTokenInput
 type oauthTokenRevocationInput = identityapi.OAuthTokenRevocationInput
 type oauthApplicationResponse = identityapi.OAuthApplicationResponse
 type oauthApplicationSecretResponse = identityapi.OAuthApplicationSecretResponse
+type oauthGrantScopeInput = identityapi.OAuthGrantScopeInput
 type oauthGrantResponse = identityapi.OAuthGrantResponse
 type oauthAuthorizationRequest = identityapi.OAuthAuthorizationRequest
 type oauthAuthorizationDecisionInput = identityapi.OAuthAuthorizationDecisionInput
