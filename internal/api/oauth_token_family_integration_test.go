@@ -847,7 +847,7 @@ func TestUpdateMyOAuthGrantScopeSynchronizesActiveTokensAndEnforcesBoundaries(t 
 
 	var auditCount int64
 	if err := fixture.db.Model(&model.AuditLog{}).
-		Where("action = ? and target = ?", "oauth_grant.update_scope", grantID).
+		Where("action = ? and resource = ?", "oauth_grant.update_scope", grantID).
 		Count(&auditCount).Error; err != nil {
 		t.Fatal(err)
 	}

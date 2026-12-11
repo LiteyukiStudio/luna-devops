@@ -27,7 +27,7 @@ COPY scripts/fetch-outline-docs.mjs ./scripts/fetch-outline-docs.mjs
 RUN OUTLINE_DOCS_SHARE_URL="${OUTLINE_DOCS_SHARE_URL}" node ./scripts/fetch-outline-docs.mjs --out /src/docs/snapshot/outline.json
 
 # 准备 Go 源码和依赖缓存，后续普通构建与内嵌前端构建共用该阶段。
-FROM golang:1.26.11-alpine AS source
+FROM golang:1.26.12-alpine AS source
 
 WORKDIR /src
 
