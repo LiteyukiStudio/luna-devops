@@ -15,6 +15,11 @@ export interface RecentLoginUser {
   name: string
 }
 
+export interface LogoutOptions {
+  redirectTo?: string
+  replace?: boolean
+}
+
 export interface SessionContextValue {
   initialized: boolean
   isLoading: boolean
@@ -25,7 +30,7 @@ export interface SessionContextValue {
   user?: CurrentUser
   login: (input: LoginInput) => Promise<CurrentUser>
   applyAuthenticatedUser?: (user: CurrentUser) => void
-  logout: () => Promise<void>
+  logout: (options?: LogoutOptions) => Promise<void>
   refreshUser: () => Promise<void>
   updateProfile: (input: { name: string, avatarUrl: string, language: CurrentUser['language'], brandColorPreset: CurrentUser['brandColorPreset'] }) => Promise<CurrentUser>
   updateLanguage: (language: CurrentUser['language']) => Promise<CurrentUser>

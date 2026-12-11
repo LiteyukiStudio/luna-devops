@@ -26,20 +26,23 @@ import (
 )
 
 const (
-	gatewaySSOCookieName        = "__luna_gw_auth"
-	gatewayHostSSOCookieName    = "__Host-luna_gw_auth"
-	gatewaySSOStateCookieName   = "__luna_gw_state"
-	gatewayHostSSOStateCookie   = "__Host-luna_gw_state"
-	gatewayAuthCallbackPath     = "/.luna-auth/callback"
-	gatewayAuthCodePrefix       = "lgwc_"
-	gatewayAuthStatePrefix      = "lgwst_"
-	gatewayAuthSessionPrefix    = "lgws_"
-	gatewaySSOSessionKeyDomain  = "gateway:platform_sso:session:v1"
-	gatewayBearerTokenKeyDomain = "gateway:bearer:token:v1"
-	gatewayAuthCodeTTL          = 30 * time.Second
-	gatewayAuthStateTTL         = 5 * time.Minute
-	gatewayAuthSessionMaxTTL    = 12 * time.Hour
-	gatewayAuthLastUsedInterval = 5 * time.Minute
+	gatewaySSOCookieName            = "__luna_gw_auth"
+	gatewayHostSSOCookieName        = "__Host-luna_gw_auth"
+	gatewaySSOStateCookieName       = "__luna_gw_state"
+	gatewayHostSSOStateCookie       = "__Host-luna_gw_state"
+	gatewayAuthCallbackPath         = "/.luna-auth/callback"
+	gatewayAuthLogoutPath           = "/.luna-auth/logout"
+	gatewayAuthCodePrefix           = "lgwc_"
+	gatewayAuthStatePrefix          = "lgwst_"
+	gatewayAuthSessionPrefix        = "lgws_"
+	gatewaySSOSessionKeyDomain      = "gateway:platform_sso:session:v1"
+	gatewaySSOLogoutReturnKeyDomain = "gateway:platform_sso:logout_return:v1"
+	gatewayBearerTokenKeyDomain     = "gateway:bearer:token:v1"
+	gatewayAuthCodeTTL              = 30 * time.Second
+	gatewayAuthStateTTL             = 5 * time.Minute
+	gatewayAuthSessionMaxTTL        = 12 * time.Hour
+	gatewaySSOLogoutReturnTTL       = 30 * time.Minute
+	gatewayAuthLastUsedInterval     = 5 * time.Minute
 
 	gatewayForwardAuthFailureLimit  = 60
 	gatewayForwardAuthFailureWindow = time.Minute
@@ -57,6 +60,12 @@ type GatewayRouteSSOAuthorizeResponse struct {
 	CallbackURL      string `json:"callbackUrl"`
 	RouteHost        string `json:"routeHost"`
 	ExpiresInSeconds int    `json:"expiresInSeconds"`
+}
+
+type GatewayRouteSSOLogoutTargetResponse struct {
+	RedirectURL string `json:"redirectUrl,omitempty"`
+	TargetHost  string `json:"targetHost,omitempty"`
+	Valid       bool   `json:"valid"`
 }
 
 type gatewayRouteEndpointPolicy struct {
@@ -145,10 +154,16 @@ func (h *Handlers) ForwardAuthGatewayRoute(ctx *gin.Context) {
 		return
 	}
 
-	// 2. 平台 SSO 回调换取域隔离 Cookie：GET /.luna-auth/callback?code=...
-	if authMode == model.GatewayRouteAuthModePlatformSSO && reqPath == gatewayAuthCallbackPath {
-		h.handleGatewayForwardAuthCallback(ctx, route, authConfig, forwardedHost, isHTTPS, parsedURI)
-		return
+	// 2. 平台 SSO 内置路径：回调换取域隔离 Cookie 与主动退出网关登录。
+	if authMode == model.GatewayRouteAuthModePlatformSSO {
+		switch reqPath {
+		case gatewayAuthCallbackPath:
+			h.handleGatewayForwardAuthCallback(ctx, route, authConfig, forwardedHost, isHTTPS, parsedURI)
+			return
+		case gatewayAuthLogoutPath:
+			h.handleGatewayPlatformSSOLogout(ctx, route, rawForwardedHost, forwardedHost, parsedURI, endpointPolicy, isHTTPS)
+			return
+		}
 	}
 
 	// 3. Bearer Token / 平台 PAT 校验（bearer 模式，或 platform_sso 开启 allowBearerBypass）。
@@ -451,6 +466,127 @@ func (h *Handlers) handleGatewayForwardAuthCallback(
 	ctx.SetSameSite(http.SameSiteLaxMode)
 	ctx.SetCookie(gatewaySessionCookieName(isHTTPS), plainSessionToken, maxAge, "/", "", isHTTPS, true)
 	ctx.Redirect(http.StatusFound, consumed.RedirectURI)
+}
+
+// handleGatewayPlatformSSOLogout 主动撤销当前路由的平台 SSO 网关会话并清理域隔离 Cookie，
+// 随后跳转至平台主域已退出页，避免直接回跳受保护路由触发自动静默重登循环。
+func (h *Handlers) handleGatewayPlatformSSOLogout(
+	ctx *gin.Context,
+	route model.GatewayRoute,
+	rawForwardedHost string,
+	forwardedHost string,
+	parsedURI *url.URL,
+	endpointPolicy gatewayRouteEndpointPolicy,
+	isHTTPS bool,
+) {
+	forwardedMethod := strings.ToUpper(strings.TrimSpace(ctx.GetHeader("X-Forwarded-Method")))
+	if forwardedMethod != "" && forwardedMethod != http.MethodGet {
+		ctx.Status(http.StatusMethodNotAllowed)
+		return
+	}
+	if ctx.Request != nil {
+		cookieName := gatewaySessionCookieName(isHTTPS)
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		seenTokens := make(map[string]struct{}, 8)
+		trustedCount := 0
+		untrustedCount := 0
+		for _, c := range ctx.Request.Cookies() {
+			if c.Name != cookieName {
+				continue
+			}
+			cookieToken := strings.TrimSpace(c.Value)
+			if cookieToken == "" || !strings.HasPrefix(cookieToken, gatewayAuthSessionPrefix) {
+				continue
+			}
+			tokenHash := transportapi.HashToken(cookieToken)
+			if _, dup := seenTokens[tokenHash]; dup {
+				continue
+			}
+			hmacTrusted := h.verifySignedGatewaySSOSessionToken(cookieToken, route.ID, forwardedHost)
+			if hmacTrusted {
+				if trustedCount >= 4 {
+					continue
+				}
+				trustedCount++
+				seenTokens[tokenHash] = struct{}{}
+				if h.isForwardAuthTokenRateLimited(ctx, route.ID, tokenHash) {
+					continue
+				}
+			} else {
+				if untrustedCount >= 4 {
+					continue
+				}
+				untrustedCount++
+				seenTokens[tokenHash] = struct{}{}
+				if h.isForwardAuthRateLimited(ctx, route.ID) {
+					continue
+				}
+			}
+			res := h.host.DBFor(ctx).Model(&model.GatewayAuthSession{}).
+				Where("token_hash = ? AND route_id = ? AND host = ? AND revoked_at IS NULL",
+					tokenHash, route.ID, forwardedHost).
+				Update("revoked_at", &now)
+			if res.Error == nil && res.RowsAffected == 0 {
+				if hmacTrusted {
+					h.recordForwardAuthTokenFailure(ctx, route.ID, tokenHash)
+				} else {
+					h.recordForwardAuthFailure(ctx, route.ID)
+				}
+			}
+		}
+	}
+	clearGatewaySSOCookie(ctx, isHTTPS)
+	clearGatewaySSOStateCookie(ctx, isHTTPS)
+
+	publicBaseURL := strings.TrimRight(strings.TrimSpace(h.host.PublicBaseURL()), "/")
+	if publicBaseURL == "" {
+		writeErrorCode(ctx, http.StatusServiceUnavailable, "gateway_route.sso_public_base_url_missing", "PUBLIC_BASE_URL is not configured")
+		return
+	}
+
+	returnURL := buildExternalOIDCRedirectURL(rawForwardedHost, forwardedHost, endpointPolicy, isHTTPS, parsedURI.Query().Get("redirect"))
+	exp := time.Now().UTC().Add(gatewaySSOLogoutReturnTTL).Unix()
+	loggedOutURL := publicBaseURL + "/gateway-auth/logged-out"
+	if sig, ok := h.signGatewaySSOLogoutReturn(route.ID, returnURL, exp); ok {
+		loggedOutURL += "?routeId=" + url.QueryEscape(route.ID) +
+			"&redirect=" + url.QueryEscape(returnURL) +
+			"&exp=" + strconv.FormatInt(exp, 10) +
+			"&sig=" + url.QueryEscape(sig)
+	}
+	ctx.Redirect(http.StatusFound, loggedOutURL)
+}
+
+// VerifyGatewayRouteSSOLogoutTarget 无状态验签已退出页的回跳目标，防止攻击者构造开放重定向钓鱼链接。
+func (h *Handlers) VerifyGatewayRouteSSOLogoutTarget(ctx *gin.Context) {
+	markLiveObservationResponse(ctx)
+
+	routeID := strings.TrimSpace(ctx.Query("routeId"))
+	rawRedirect := strings.TrimSpace(ctx.Query("redirect"))
+	rawExp := strings.TrimSpace(ctx.Query("exp"))
+	sig := strings.TrimSpace(ctx.Query("sig"))
+	if routeID == "" || rawRedirect == "" || len(rawRedirect) > 2048 || rawExp == "" || sig == "" || strings.ContainsAny(rawRedirect, "\r\n\x00") {
+		ctx.JSON(http.StatusOK, GatewayRouteSSOLogoutTargetResponse{Valid: false})
+		return
+	}
+	exp, err := strconv.ParseInt(rawExp, 10, 64)
+	if err != nil || exp <= time.Now().UTC().Unix() {
+		ctx.JSON(http.StatusOK, GatewayRouteSSOLogoutTargetResponse{Valid: false})
+		return
+	}
+	parsed, err := url.Parse(rawRedirect)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil || strings.TrimSpace(parsed.Host) == "" || isLunaAuthPath(parsed.Path) {
+		ctx.JSON(http.StatusOK, GatewayRouteSSOLogoutTargetResponse{Valid: false})
+		return
+	}
+	if !h.verifyGatewaySSOLogoutReturn(routeID, rawRedirect, exp, sig) {
+		ctx.JSON(http.StatusOK, GatewayRouteSSOLogoutTargetResponse{Valid: false})
+		return
+	}
+	ctx.JSON(http.StatusOK, GatewayRouteSSOLogoutTargetResponse{
+		Valid:       true,
+		RedirectURL: parsed.String(),
+		TargetHost:  parsed.Host,
+	})
 }
 
 func (h *Handlers) handleGatewayForwardAuthBearer(
@@ -886,6 +1022,28 @@ func (h *Handlers) verifySignedGatewaySSOSessionToken(token, routeID, forwardedH
 		return false
 	}
 	return verifyGatewayTokenMAC(key, routeID+"\x00"+forwardedHost+"\x00"+raw, sig)
+}
+
+func (h *Handlers) signGatewaySSOLogoutReturn(routeID, returnURL string, exp int64) (string, bool) {
+	if h == nil || !h.secrets.Available() {
+		return "", false
+	}
+	key := h.secrets.DeriveKey(gatewaySSOLogoutReturnKeyDomain)
+	if len(key) == 0 {
+		return "", false
+	}
+	return computeGatewayTokenMAC(key, routeID+"\x00"+returnURL+"\x00"+strconv.FormatInt(exp, 10)), true
+}
+
+func (h *Handlers) verifyGatewaySSOLogoutReturn(routeID, returnURL string, exp int64, sig string) bool {
+	if h == nil || !h.secrets.Available() {
+		return false
+	}
+	key := h.secrets.DeriveKey(gatewaySSOLogoutReturnKeyDomain)
+	if len(key) == 0 {
+		return false
+	}
+	return verifyGatewayTokenMAC(key, routeID+"\x00"+returnURL+"\x00"+strconv.FormatInt(exp, 10), sig)
 }
 
 func (h *Handlers) mintGatewayBearerToken(routeID string) string {

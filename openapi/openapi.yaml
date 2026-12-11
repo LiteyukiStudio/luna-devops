@@ -804,6 +804,40 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
+  /api/v1/gateway/auth/logged-out-target:
+    get:
+      operationId: verifyGatewayRouteSSOLogoutTarget
+      tags: [Gateway]
+      summary: Verify a signed return target shown on the gateway SSO logged-out page
+      security: []
+      x-luna-cli:
+        hidden: true
+        exclusionReason: Protocol endpoint consumed by a browser, webhook, probe, stream, or terminal adapter instead of a regular CLI command.
+      parameters:
+        - name: routeId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: redirect
+          in: query
+          required: true
+          schema: { type: string }
+        - name: exp
+          in: query
+          required: true
+          schema: { type: string }
+        - name: sig
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Signature verification outcome.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatewayRouteSSOLogoutTargetResponse"
+
   /api/v1/auth/providers:
     get:
       operationId: listAuthProviders
@@ -19424,6 +19458,13 @@ components:
         callbackUrl: { type: string }
         routeHost: { type: string }
         expiresInSeconds: { type: integer, minimum: 1 }
+    GatewayRouteSSOLogoutTargetResponse:
+      type: object
+      required: [valid]
+      properties:
+        valid: { type: boolean }
+        redirectUrl: { type: string }
+        targetHost: { type: string }
     BillingRateRule:
       type: object
       required: [id, meter, unit, creditsPerUnit, enabled, description, createdAt, updatedAt]

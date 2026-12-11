@@ -1,4 +1,4 @@
-import type { AccessToken, AccessTokenScopeCatalog, ExternalCertTriggerResult, GatewayDomainCheckResult, GatewayRoute, GatewayRouteAuthCredential, GatewayRouteAuthCredentialInput, GatewayRouteAuthCredentialKind, GatewayRouteSSOAuthorizeResponse, PaginatedResponse, PaginationParams, PlatformExternalCertSettings, PlatformExternalCertSettingsPayload } from '../types'
+import type { AccessToken, AccessTokenScopeCatalog, ExternalCertTriggerResult, GatewayDomainCheckResult, GatewayRoute, GatewayRouteAuthCredential, GatewayRouteAuthCredentialInput, GatewayRouteAuthCredentialKind, GatewayRouteSSOAuthorizeResponse, GatewayRouteSSOLogoutTargetResponse, PaginatedResponse, PaginationParams, PlatformExternalCertSettings, PlatformExternalCertSettingsPayload } from '../types'
 import { paginationQuery, request } from '../core'
 import { selectionItems, selectionPageParams } from '../selection-page'
 
@@ -33,6 +33,8 @@ export const gatewayApi = {
     request<void>(`/projects/${projectId}/gateway-routes/${routeId}/auth-credentials/${credentialId}`, { method: 'DELETE' }),
   authorizeGatewayRouteSSO: (payload: { routeId: string, redirect: string, state: string }) =>
     request<GatewayRouteSSOAuthorizeResponse>('/gateway/auth/authorize', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyGatewayRouteSSOLogoutTarget: (params: { routeId: string, redirect: string, exp: string, sig: string }, signal?: AbortSignal) =>
+    request<GatewayRouteSSOLogoutTargetResponse>(`/gateway/auth/logged-out-target?${new URLSearchParams(params).toString()}`, { signal }),
   triggerGatewayRouteExternalCertificate: (projectId: string, routeId: string, payload: { force?: boolean } = {}) =>
     request<ExternalCertTriggerResult>(`/projects/${projectId}/gateway-routes/${routeId}/certificate/trigger`, { method: 'POST', body: JSON.stringify(payload) }),
   getPlatformExternalCertSettings: () =>

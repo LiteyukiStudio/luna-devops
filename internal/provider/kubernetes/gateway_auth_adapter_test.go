@@ -289,15 +289,19 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 	if err != nil {
 		t.Fatalf("httpRouteObjectWithExtraFilters error = %v", err)
 	}
-	if len(routeObj.Spec.Rules) != 2 {
-		t.Fatalf("expected 2 HTTPRoute rules for non-root platform_sso route, got %d", len(routeObj.Spec.Rules))
+	if len(routeObj.Spec.Rules) != 3 {
+		t.Fatalf("expected 3 HTTPRoute rules for non-root platform_sso route, got %d", len(routeObj.Spec.Rules))
 	}
 	cbMatch := routeObj.Spec.Rules[1].Matches[0].Path
 	if cbMatch == nil || cbMatch.Type == nil || *cbMatch.Type != gatewayv1.PathMatchExact || cbMatch.Value == nil || *cbMatch.Value != "/.luna-auth/callback" {
 		t.Fatalf("expected Exact /.luna-auth/callback rule, got %#v", cbMatch)
 	}
+	logoutMatch := routeObj.Spec.Rules[2].Matches[0].Path
+	if logoutMatch == nil || logoutMatch.Type == nil || *logoutMatch.Type != gatewayv1.PathMatchExact || logoutMatch.Value == nil || *logoutMatch.Value != "/.luna-auth/logout" {
+		t.Fatalf("expected Exact /.luna-auth/logout rule, got %#v", logoutMatch)
+	}
 
-	// 2.5 RequestRedirect 非根路径路由也须生成合法的 callbackRule（附带兜底 RequestRedirect 以满足 Gateway API CEL 校验）。
+	// 2.5 RequestRedirect 非根路径路由也须生成合法的 callback/logout 规则（附带兜底 RequestRedirect 以满足 Gateway API CEL 校验）。
 	redirectSpec := ssoSpec
 	redirectSpec.RequestRedirect = `{"scheme":"https","statusCode":301}`
 	redirectObj, err := httpRouteObjectWithExtraFilters(redirectSpec, []gatewayv1.HTTPRouteFilter{{
@@ -311,8 +315,10 @@ func TestTraefikAuthAdapterForwardAuthBearerAndSSOAndSecretCleanup(t *testing.T)
 	if err != nil {
 		t.Fatalf("httpRouteObjectWithExtraFilters(redirect) error = %v", err)
 	}
-	if len(redirectObj.Spec.Rules) != 2 || len(redirectObj.Spec.Rules[1].Filters) != 2 || redirectObj.Spec.Rules[1].Filters[1].Type != gatewayv1.HTTPRouteFilterRequestRedirect {
-		t.Fatalf("expected redirect callbackRule to include fallback RequestRedirect filter, got %#v", redirectObj.Spec.Rules)
+	if len(redirectObj.Spec.Rules) != 3 ||
+		len(redirectObj.Spec.Rules[1].Filters) != 2 || redirectObj.Spec.Rules[1].Filters[1].Type != gatewayv1.HTTPRouteFilterRequestRedirect ||
+		len(redirectObj.Spec.Rules[2].Filters) != 2 || redirectObj.Spec.Rules[2].Filters[1].Type != gatewayv1.HTTPRouteFilterRequestRedirect {
+		t.Fatalf("expected redirect built-in auth rules to include fallback RequestRedirect filter, got %#v", redirectObj.Spec.Rules)
 	}
 
 	// 3. 拒绝含凭据或非法 scheme 的 ForwardAuthURL。
@@ -445,8 +451,10 @@ func TestApplyHTTPRouteWithRegularExpressionPathAndTraefikRateLimit(t *testing.T
 	if primaryPath.Value == nil || *primaryPath.Value != "^/api/v[0-9]+/.*" {
 		t.Fatalf("regex path must not be prefixed with /, got %#v", primaryPath.Value)
 	}
-	if len(routeObj.Spec.Rules) != 2 || *routeObj.Spec.Rules[1].Matches[0].Path.Value != "/.luna-auth/callback" {
-		t.Fatalf("expected built-in /.luna-auth/callback rule for RegularExpression SSO route, got %d rules", len(routeObj.Spec.Rules))
+	if len(routeObj.Spec.Rules) != 3 ||
+		*routeObj.Spec.Rules[1].Matches[0].Path.Value != "/.luna-auth/callback" ||
+		*routeObj.Spec.Rules[2].Matches[0].Path.Value != "/.luna-auth/logout" {
+		t.Fatalf("expected built-in /.luna-auth/callback and /.luna-auth/logout rules for RegularExpression SSO route, got %d rules", len(routeObj.Spec.Rules))
 	}
 
 	// 关闭限流 -> 自动清理 RateLimit Middleware

@@ -354,7 +354,7 @@ func httpRouteObjectWithExtraFilters(spec HTTPRouteSpec, leadingFilters []gatewa
 	var builtInAuthPaths []string
 	switch NormalizeGatewayAuthMode(spec.Auth.Mode) {
 	case GatewayAuthModePlatformSSO:
-		builtInAuthPaths = []string{"/.luna-auth/callback"}
+		builtInAuthPaths = []string{"/.luna-auth/callback", "/.luna-auth/logout"}
 	case GatewayAuthModeExternalOIDC:
 		builtInAuthPaths = []string{"/.luna-auth/login", "/.luna-auth/logout", "/.luna-auth/oidc/callback"}
 	}

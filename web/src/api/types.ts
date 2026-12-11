@@ -2430,6 +2430,12 @@ export interface GatewayRouteSSOAuthorizeResponse {
   expiresInSeconds: number
 }
 
+export interface GatewayRouteSSOLogoutTargetResponse {
+  valid: boolean
+  redirectUrl?: string
+  targetHost?: string
+}
+
 export interface GatewayRoute {
   id: string
   projectId: string

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { LoginInput, RecentLoginUser, SessionContextValue } from './session-context'
+import type { LoginInput, LogoutOptions, RecentLoginUser, SessionContextValue } from './session-context'
 import type { CurrentUser } from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
@@ -46,11 +46,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   })
 
   const logoutMutation = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
+    mutationFn: async (_options?: LogoutOptions) => api.logout(),
+    onSuccess: (_data, options) => {
       clearActiveUserBrandColorPreference()
       queryClient.clear()
-      navigate('/login')
+      navigate(options?.redirectTo ?? '/login', options?.replace ? { replace: true } : undefined)
     },
   })
 
@@ -96,8 +96,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCurrentUser(queryClient, user)
       setRecentLoginUsers(cacheRecentLoginUser(user))
     },
-    async logout() {
-      await logoutMutation.mutateAsync()
+    async logout(options?: LogoutOptions) {
+      await logoutMutation.mutateAsync(options)
     },
     async refreshUser() {
       await queryClient.invalidateQueries({ queryKey: currentUserQueryKey })

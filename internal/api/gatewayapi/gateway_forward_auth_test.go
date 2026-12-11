@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
+	"github.com/LiteyukiStudio/devops/internal/secret"
 	"github.com/LiteyukiStudio/devops/internal/security"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -71,6 +73,7 @@ func newForwardAuthTestEnv(t *testing.T) (*Handler, *aiGatewayTestHost, *gorm.DB
 	router := gin.New()
 	router.GET("/api/v1/gateway/forward-auth", handler.ForwardAuthGatewayRoute)
 	router.POST("/api/v1/gateway/auth/authorize", handler.AuthorizeGatewayRouteSSO)
+	router.GET("/api/v1/gateway/auth/logged-out-target", handler.VerifyGatewayRouteSSOLogoutTarget)
 	router.GET("/api/v1/projects/:projectId/gateway-routes/:routeId/auth-credentials", handler.ListGatewayRouteAuthCredentials)
 	router.POST("/api/v1/projects/:projectId/gateway-routes/:routeId/auth-credentials", handler.CreateGatewayRouteAuthCredential)
 	router.DELETE("/api/v1/projects/:projectId/gateway-routes/:routeId/auth-credentials/:credentialId", handler.DeleteGatewayRouteAuthCredential)
@@ -534,6 +537,232 @@ func TestForwardAuthPlatformSSOFullFlowAndRevocation(t *testing.T) {
 	router.ServeHTTP(loggedOutRec, loggedOutReq)
 	if loggedOutRec.Code != http.StatusFound {
 		t.Fatalf("logged-out platform session status = %d, want 302", loggedOutRec.Code)
+	}
+}
+
+func TestForwardAuthPlatformSSOLogoutFlow(t *testing.T) {
+	handler, host, db, router := newForwardAuthTestEnv(t)
+	codec, err := secret.NewCodec("test-gateway-platform-sso-master-key-32bytes")
+	if err != nil {
+		t.Fatalf("new codec: %v", err)
+	}
+	handler.secrets = secret.NewStore(db, nil, codec)
+
+	cfg := model.GatewayRouteAuthConfig{
+		SSOScope:        model.GatewayRouteSSOScopeProjectMembers,
+		PassUserHeaders: true,
+	}
+	route := model.GatewayRoute{
+		ID:                 "gwr_sso_logout",
+		ProjectID:          "prj_1",
+		ApplicationID:      "app_1",
+		DeploymentTargetID: "tgt_1",
+		Host:               "app.custom.com",
+		Path:               "/",
+		TLSMode:            "http-challenge",
+		AuthMode:           model.GatewayRouteAuthModePlatformSSO,
+		AuthConfigJSON:     model.EncodeGatewayRouteAuthConfig(cfg),
+		Enabled:            true,
+		DeleteStatus:       "active",
+	}
+	db.Create(&route)
+
+	now := time.Now().UTC()
+	userSession := model.UserSession{
+		ID:        "sess_logout_1",
+		UserID:    "usr_owner",
+		TokenHash: "hash_sess_logout_1",
+		ExpiresAt: now.Add(24 * time.Hour),
+		CreatedAt: now,
+	}
+	db.Create(&userSession)
+	host.cookieSession = &userSession
+
+	// 1. 走完整授权回调拿到 __Host-luna_gw_auth Cookie。
+	initReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+	initReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	initReq.Header.Set("X-Forwarded-Proto", "https")
+	initReq.Header.Set("X-Forwarded-Uri", "/dashboard")
+	initReq.Header.Set("X-Forwarded-Method", "GET")
+	initReq.Header.Set("Accept", "text/html")
+	initRec := httptest.NewRecorder()
+	router.ServeHTTP(initRec, initReq)
+	if initRec.Code != http.StatusFound {
+		t.Fatalf("init status = %d, want 302", initRec.Code)
+	}
+	initLoc, _ := url.Parse(initRec.Header().Get("Location"))
+	ssoState := initLoc.Query().Get("state")
+	var stateCookie *http.Cookie
+	for _, c := range initRec.Result().Cookies() {
+		if c.Name == gatewayHostSSOStateCookie {
+			stateCookie = c
+		}
+	}
+	if stateCookie == nil {
+		t.Fatal("missing state cookie")
+	}
+
+	authzReq := httptest.NewRequest(http.MethodPost, "/api/v1/gateway/auth/authorize",
+		bytes.NewBufferString(`{"routeId":"gwr_sso_logout","redirect":"https://app.custom.com/dashboard","state":"`+ssoState+`"}`))
+	authzReq.Header.Set("Content-Type", "application/json")
+	authzRec := httptest.NewRecorder()
+	router.ServeHTTP(authzRec, authzReq)
+	if authzRec.Code != http.StatusOK {
+		t.Fatalf("authorize status = %d, body = %s", authzRec.Code, authzRec.Body.String())
+	}
+	var authzResp GatewayRouteSSOAuthorizeResponse
+	if err := json.Unmarshal(authzRec.Body.Bytes(), &authzResp); err != nil {
+		t.Fatalf("unmarshal authorize resp: %v", err)
+	}
+	cbURL, _ := url.Parse(authzResp.CallbackURL)
+
+	cbReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+	cbReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	cbReq.Header.Set("X-Forwarded-Proto", "https")
+	cbReq.Header.Set("X-Forwarded-Uri", cbURL.RequestURI())
+	cbReq.Header.Set("X-Forwarded-Method", "GET")
+	cbReq.AddCookie(stateCookie)
+	cbRec := httptest.NewRecorder()
+	router.ServeHTTP(cbRec, cbReq)
+	if cbRec.Code != http.StatusFound {
+		t.Fatalf("callback status = %d, want 302", cbRec.Code)
+	}
+	var gwCookie *http.Cookie
+	for _, c := range cbRec.Result().Cookies() {
+		if c.Name == gatewayHostSSOCookieName {
+			gwCookie = c
+		}
+	}
+	if gwCookie == nil || !strings.HasPrefix(gwCookie.Value, gatewayAuthSessionPrefix) {
+		t.Fatalf("expected gateway session cookie, got %+v", gwCookie)
+	}
+
+	// 2. 非 GET 方法访问 /.luna-auth/logout -> 返回 405。
+	postLogoutReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+	postLogoutReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	postLogoutReq.Header.Set("X-Forwarded-Proto", "https")
+	postLogoutReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect=/")
+	postLogoutReq.Header.Set("X-Forwarded-Method", "POST")
+	postLogoutReq.AddCookie(gwCookie)
+	postLogoutRec := httptest.NewRecorder()
+	router.ServeHTTP(postLogoutRec, postLogoutReq)
+	if postLogoutRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST logout status = %d, want 405", postLogoutRec.Code)
+	}
+
+	// 3. GET /.luna-auth/logout?redirect=/dashboard?tab=1（前置 4 个伪造 Cookie Tossing 模拟）
+	//    -> 仍须成功撤销第 5 个合法 HMAC 签名会话、清 Cookie、302 跳转带签名的平台已退出页。
+	logoutReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+	logoutReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	logoutReq.Header.Set("X-Forwarded-Proto", "https")
+	logoutReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect="+url.QueryEscape("/dashboard?tab=1"))
+	logoutReq.Header.Set("X-Forwarded-Method", "GET")
+	logoutReq.Header.Set("Accept", "text/html")
+	for i := 1; i <= 4; i++ {
+		logoutReq.AddCookie(&http.Cookie{Name: gatewayHostSSOCookieName, Value: gatewayAuthSessionPrefix + "forged_" + strconv.Itoa(i)})
+	}
+	logoutReq.AddCookie(gwCookie)
+	logoutRec := httptest.NewRecorder()
+	router.ServeHTTP(logoutRec, logoutReq)
+	if logoutRec.Code != http.StatusFound {
+		t.Fatalf("logout status = %d, want 302", logoutRec.Code)
+	}
+	logoutLoc, err := url.Parse(logoutRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse logout location: %v", err)
+	}
+	if logoutLoc.Scheme+"://"+logoutLoc.Host != "https://devops.example.com" || logoutLoc.Path != "/gateway-auth/logged-out" {
+		t.Fatalf("unexpected logout redirect target: %q", logoutLoc.String())
+	}
+	if logoutLoc.Query().Get("routeId") != "gwr_sso_logout" {
+		t.Fatalf("unexpected logout routeId: %q", logoutLoc.Query().Get("routeId"))
+	}
+	if logoutLoc.Query().Get("redirect") != "https://app.custom.com/dashboard?tab=1" {
+		t.Fatalf("unexpected logout redirect param: %q", logoutLoc.Query().Get("redirect"))
+	}
+	if logoutLoc.Query().Get("exp") == "" || logoutLoc.Query().Get("sig") == "" {
+		t.Fatalf("expected signed exp and sig query params, got %q", logoutLoc.RawQuery)
+	}
+
+	// 3.5 无状态验签接口：合法签名返回 valid=true，篡改 redirect 或过期均返回 valid=false。
+	verifyReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/auth/logged-out-target?"+logoutLoc.RawQuery, nil)
+	verifyRec := httptest.NewRecorder()
+	router.ServeHTTP(verifyRec, verifyReq)
+	if verifyRec.Code != http.StatusOK {
+		t.Fatalf("verify logged-out target status = %d, want 200", verifyRec.Code)
+	}
+	var verifyResp GatewayRouteSSOLogoutTargetResponse
+	if err := json.Unmarshal(verifyRec.Body.Bytes(), &verifyResp); err != nil {
+		t.Fatalf("unmarshal verify resp: %v", err)
+	}
+	if !verifyResp.Valid || verifyResp.RedirectURL != "https://app.custom.com/dashboard?tab=1" || verifyResp.TargetHost != "app.custom.com" {
+		t.Fatalf("unexpected verify resp: %+v", verifyResp)
+	}
+
+	tamperedQuery := logoutLoc.Query()
+	tamperedQuery.Set("redirect", "https://evil.example.com/phish")
+	tamperedReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/auth/logged-out-target?"+tamperedQuery.Encode(), nil)
+	tamperedRec := httptest.NewRecorder()
+	router.ServeHTTP(tamperedRec, tamperedReq)
+	var tamperedResp GatewayRouteSSOLogoutTargetResponse
+	if err := json.Unmarshal(tamperedRec.Body.Bytes(), &tamperedResp); err != nil || tamperedResp.Valid {
+		t.Fatalf("tampered redirect must fail verification, got %+v (err=%v)", tamperedResp, err)
+	}
+	clearedHostCookie := false
+	for _, c := range logoutRec.Result().Cookies() {
+		if c.Name == gatewayHostSSOCookieName && c.MaxAge < 0 {
+			clearedHostCookie = true
+		}
+	}
+	if !clearedHostCookie {
+		t.Fatalf("expected %s to be cleared on logout, cookies=%+v", gatewayHostSSOCookieName, logoutRec.Result().Cookies())
+	}
+
+	// 4. 数据库中网关会话已标记 revoked_at，但平台 UserSession 保持有效。
+	var gwSess model.GatewayAuthSession
+	if err := db.First(&gwSess, "route_id = ?", "gwr_sso_logout").Error; err != nil {
+		t.Fatalf("load gateway_auth_sessions: %v", err)
+	}
+	if gwSess.RevokedAt == nil {
+		t.Fatal("expected gateway_auth_sessions.revoked_at to be set after logout")
+	}
+	var remainingPlatformSess model.UserSession
+	if err := db.First(&remainingPlatformSess, "id = ?", userSession.ID).Error; err != nil {
+		t.Fatalf("platform user_session must remain active after gateway-only logout: %v", err)
+	}
+
+	// 5. 重放已退出的网关 Cookie -> 被拒绝并重新走授权跳转，不再返回 200。
+	replayReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+	replayReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+	replayReq.Header.Set("X-Forwarded-Proto", "https")
+	replayReq.Header.Set("X-Forwarded-Uri", "/dashboard")
+	replayReq.Header.Set("Accept", "text/html")
+	replayReq.AddCookie(gwCookie)
+	replayRec := httptest.NewRecorder()
+	router.ServeHTTP(replayRec, replayReq)
+	if replayRec.Code != http.StatusFound {
+		t.Fatalf("replayed cookie after logout status = %d, want 302", replayRec.Code)
+	}
+	if !strings.Contains(replayRec.Header().Get("Location"), "/gateway-auth/authorize") {
+		t.Fatalf("expected authorize redirect on replayed cookie, got %q", replayRec.Header().Get("Location"))
+	}
+
+	// 6. 恶意 redirect 参数（外链 / 协议相对 / /.luna-auth/*）统一清洗为站内根路径。
+	for _, badRedirect := range []string{"https://evil.example.com/phish", "//evil.example.com", "/.luna-auth/callback"} {
+		badReq := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/forward-auth?routeId=gwr_sso_logout", nil)
+		badReq.Header.Set("X-Forwarded-Host", "app.custom.com")
+		badReq.Header.Set("X-Forwarded-Proto", "https")
+		badReq.Header.Set("X-Forwarded-Uri", "/.luna-auth/logout?redirect="+url.QueryEscape(badRedirect))
+		badReq.Header.Set("X-Forwarded-Method", "GET")
+		badRec := httptest.NewRecorder()
+		router.ServeHTTP(badRec, badReq)
+		if badRec.Code != http.StatusFound {
+			t.Fatalf("bad redirect %q status = %d, want 302", badRedirect, badRec.Code)
+		}
+		badLoc, _ := url.Parse(badRec.Header().Get("Location"))
+		if got := badLoc.Query().Get("redirect"); got != "https://app.custom.com/" {
+			t.Fatalf("bad redirect %q should sanitize to https://app.custom.com/, got %q", badRedirect, got)
+		}
 	}
 }
 
