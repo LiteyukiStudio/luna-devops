@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LiteyukiStudio/devops/docs"
 	transportapi "github.com/LiteyukiStudio/devops/internal/api/transport"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -191,9 +192,13 @@ func TestMCPStreamableHTTPEndToEnd(t *testing.T) {
 		t.Fatalf("expected auth.token.scope_insufficient on read-only PAT, got %d %s", deniedWriteRec.Code, deniedWriteRec.Body.String())
 	}
 
-	// 5. Docs search & read via embedded docs.
+	// 5. Docs search & read via embedded Outline docs snapshot.
+	if err := docs.LoadSnapshotForTest([]byte(`{"source":"outline","shareId":"test","shareUrl":"https://docs.liteyuki.org/s/test","digest":"test","documents":[{"id":"doc-mcp","slug":"211-mcp-ASn6zh4Con","path":"02-iaofcVb61d/211-mcp-ASn6zh4Con","title":"2.11 MCP 接入指南","url":"https://docs.liteyuki.org/s/test/doc/211-mcp-ASn6zh4Con","text":"通过 Streamable HTTP MCP 网关接入。"}]}`)); err != nil {
+		t.Fatalf("LoadSnapshotForTest: %v", err)
+	}
+	t.Cleanup(docs.ResetSnapshotForTest)
 	docSearchRec := callMCP(readOnlyPAT, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"search_docs","arguments":{"query":"MCP","locale":"zh"}}}`)
-	if docSearchRec.Code != http.StatusOK || !strings.Contains(docSearchRec.Body.String(), "zh/use/mcp") {
+	if docSearchRec.Code != http.StatusOK || !strings.Contains(docSearchRec.Body.String(), "211-mcp-ASn6zh4Con") {
 		t.Fatalf("search_docs = %d %s", docSearchRec.Code, docSearchRec.Body.String())
 	}
 

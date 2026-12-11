@@ -1,9 +1,0 @@
-[
-  { "type": "dir", "name": "workflow", "label": "Daily Delivery" },
-  { "type": "file", "name": "ai-assistant", "label": "AI Assistant" },
-  { "type": "file", "name": "app-marketplace", "label": "App Marketplace" },
-  { "type": "file", "name": "notifications", "label": "Notifications" },
-  { "type": "file", "name": "billing", "label": "Billing and Spend" },
-  { "type": "file", "name": "diagnostics", "label": "Status and Troubleshooting" },
-  { "type": "dir", "name": "mcp", "label": "MCP Integration" }
-]

@@ -40,10 +40,11 @@ coverage/
 
 # API/worker images do not need project documentation, reports, charts, or tests.
 Doc/
-# API（MCP 内嵌公开文档检索）与 Agent 镜像需要公开文档原文与 Go embed 入口
+# API（MCP 内嵌公开文档检索）需要 Go embed 入口与占位目录；构建期会拉取最新 Outline 快照
 docs/*
-!docs/docs
 !docs/embed.go
+!docs/snapshot
+docs/snapshot/outline.json
 # skills/README.md 仅面向仓库开发者说明 Skill 编写规范，不进入任何运行镜像构建上下文
 skills/README.md
 notes/
@@ -69,13 +70,6 @@ luna-agent/knowledge/
 luna-agent/dist/
 luna-agent/coverage/
 luna-agent/*.local
-
-# Documentation site dependencies and generated output can be very large locally.
-docs/node_modules/
-docs/doc_build/
-docs/.rspress/
-docs/.cache/
-docs/.vite/
 
 # Test and browser automation artifacts.
 playwright-report/

@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://luna-devops.liteyuki.org/">官方文档</a>
+  <a href="https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f">官方文档</a>
   ·
-  <a href="https://luna-devops.liteyuki.org/start/install/kubernetes">安装指南</a>
+  <a href="https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/11-kubernetes-helm-NRcM6JshDF">安装指南</a>
   ·
   <a href="https://github.com/LiteyukiStudio/luna-devops/releases">版本发布</a>
   ·
@@ -40,11 +40,11 @@ Luna DevOps 把这些日常高频操作收进一个轻便的控制台里。接�
 
 ## 开始使用
 
-完整的安装步骤、初始化配置和日常操作指南统一维护在 **[官方文档站](https://luna-devops.liteyuki.org/)**：
+完整的安装步骤、初始化配置和日常操作指南统一维护在 **[官方文档（Outline）](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f)**：
 
-- **部署安装**：[Kubernetes (Helm)](https://luna-devops.liteyuki.org/start/install/kubernetes) · [Docker Compose](https://luna-devops.liteyuki.org/start/install/docker-compose)
-- **初始化平台**：[首次登录](https://luna-devops.liteyuki.org/start/first-login) · [添加基础资源](https://luna-devops.liteyuki.org/start/connect-resources)
-- **日常使用**：[应用交付流程](https://luna-devops.liteyuki.org/use/workflow) · [应用市场](https://luna-devops.liteyuki.org/use/app-marketplace) · [AI 助手](https://luna-devops.liteyuki.org/use/ai-assistant) · [MCP 接入](https://luna-devops.liteyuki.org/use/mcp)
+- **部署安装**：[Kubernetes (Helm)](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/11-kubernetes-helm-NRcM6JshDF) · [Docker Compose](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/12-docker-compose-E3MISY2XL1)
+- **初始化平台**：[首次登录](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/15-atB1XgAlge) · [添加基础资源](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/16-o8yJI7ePHy)
+- **日常使用**：[使用指南](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/02-iaofcVb61d) · [应用市场](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/29-tY9FNt8FY9) · [AI 助手](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/210-ai-ioySDYkNdQ) · [MCP 接入](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/211-mcp-ASn6zh4Con)
 
 ## 反馈与参与
 
@@ -53,4 +53,4 @@ Luna DevOps 把这些日常高频操作收进一个轻便的控制台里。接�
 
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。第三方依赖以及 Luna DevOps / Liteyuki Studio 名称与标志的使用说明见[许可说明](https://luna-devops.liteyuki.org/reference/license)。
+本项目基于 [MIT License](LICENSE) 开源。第三方依赖以及 Luna DevOps / Liteyuki Studio 名称与标志的使用说明见[许可说明](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/310-LkQgfhgFp3)。

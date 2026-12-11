@@ -418,7 +418,7 @@ func (h *Handlers) GetOAuthProtectedResourceMetadata(ctx *gin.Context) {
 		AuthorizationServers:   []string{baseURL},
 		BearerMethodsSupported: []string{"header"},
 		ScopesSupported:        authz.SupportedOAuthScopes(),
-		ResourceDocumentation:  "https://luna-devops.liteyuki.org/use/mcp",
+		ResourceDocumentation:  "https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/211-mcp-ASn6zh4Con",
 	})
 }
 

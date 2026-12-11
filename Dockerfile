@@ -17,6 +17,15 @@ COPY web/ ./web/
 COPY openapi/openapi.yaml ./openapi/openapi.yaml
 RUN pnpm --dir web build
 
+# 构建期从 Outline 公开分享集合拉取最新文档快照，供 Go API (MCP) 离线内嵌检索。
+FROM node:24.22.2-alpine AS docs-fetch
+
+WORKDIR /src
+
+ARG OUTLINE_DOCS_SHARE_URL=https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f
+COPY scripts/fetch-outline-docs.mjs ./scripts/fetch-outline-docs.mjs
+RUN OUTLINE_DOCS_SHARE_URL="${OUTLINE_DOCS_SHARE_URL}" node ./scripts/fetch-outline-docs.mjs --out /src/docs/snapshot/outline.json
+
 # 准备 Go 源码和依赖缓存，后续普通构建与内嵌前端构建共用该阶段。
 FROM golang:1.26.11-alpine AS source
 
@@ -27,6 +36,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+COPY --from=docs-fetch /src/docs/snapshot/outline.json ./docs/snapshot/outline.json
 
 # 构建指定命令入口，默认 TARGET=api；worker 可通过 build-arg 复用。
 FROM source AS build

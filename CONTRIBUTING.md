@@ -29,7 +29,7 @@ pnpm --dir web install && pnpm --dir web dev
 
 ## 提交前
 
-- 为行为变化补充相称的测试，并同步受影响的 OpenAPI、迁移、前端类型、Agent/Worker 契约与中英文公开文档。
+- 为行为变化补充相称的测试，并同步受影响的 OpenAPI、迁移、前端类型、Agent/Worker 契约；若对外功能或配置行为变化导致文档需更新，须同步更新 Outline 公开文档（纯内部实现调整且对外行为不变时无需更新文档）。
 - 运行相关技术栈门禁；具体命令以项目脚本和 CI 为准。
 - 不提交环境文件、构建产物、日志或敏感信息。
 - 提交信息使用 `<type> <gitmoji>: <summary>`，例如 `fix 🐛: 修复构建状态回读`。
@@ -38,7 +38,7 @@ pnpm --dir web install && pnpm --dir web dev
 
 | 内容 | 位置 |
 | --- | --- |
-| 用户与部署文档 | `docs/docs/{zh,en}` |
+| 用户与部署文档 | Outline 公开集合（构建期由 `scripts/fetch-outline-docs.mjs` 拉取快照） |
 | 长期内部规范与现行设计 | `docs-internal/` |
 | 未完成计划 | `TODO.md` |
 | API、CLI、版本事实 | OpenAPI、CLI help、GitHub Release |

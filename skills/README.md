@@ -16,7 +16,7 @@
 | 知识层级 | 唯一权威事实源 | `skills/luna-devops/` 中允许写什么 | 严禁写什么 |
 | --- | --- | --- | --- |
 | **工具输入/输出契约** | Go `internal/aitool` 注册表（经 `search_tools` / `get_tool_details` 实时输出） | 仅点名**核心入口工具**与**低自由度复合写操作的最小正确 JSON 骨架** | 严禁大段枚举某领域全部工具名，严禁复制完整字段表或枚举字典 |
-| **产品规则与语法细节** | `docs/docs/` 公开文档（经 `search_docs` / `read_doc` 按版本内嵌检索） | 写出何时必须先查文档（如计费单价、内置变量名、Dockerfile 模板渲染细节） | 严禁把长篇产品手册正文粘贴进 Skill |
+| **产品规则与语法细节** | Outline 公开文档（构建期拉取快照，经 `search_docs` / `read_doc` 离线检索） | 写出何时必须先查文档（如计费单价、内置变量名、Dockerfile 模板渲染细节） | 严禁把长篇产品手册正文粘贴进 Skill |
 | **工作流与控制面约束** | **本目录 `SKILL.md` + `references/*.md`** | 跨工具先后顺序、硬门禁（Gate）、并发状态漂移重对齐（Re-grounding）、异步假象识别与错误恢复表 | 严禁科普通用 Kubernetes / Docker / HTTP / TLS 基础概念（默认模型已具备） |
 | **Web / 宿主专属内部工具** | `luna-agent/src/prompt/` | **完全不写**（保持宿主无关性，区分“单步触发收口”与“串联依赖等待”） | 严禁出现 `present_card`、`request_input`、`request_choice`、`navigate_to_route`、`wait_for_task` 等管理台宿主内部工具名 |
 
@@ -89,7 +89,4 @@ skills/
    ```bash
    pnpm --dir luna-agent test tests/skill-loader.test.ts tests/platform-catalog-retrieval.test.ts
    ```
-3. **公开文档同步检查**（若变更了 `skillId` 或安装路径说明）：
-   ```bash
-   pnpm --dir docs build
-   ```
+3. **公开文档同步检查**（若变更了 `skillId` 或安装路径等对外行为说明）：同步更新 Outline 对应文档，并可执行 `node scripts/fetch-outline-docs.mjs` 验证快照拉取。

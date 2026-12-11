@@ -51,10 +51,38 @@ type DocsPage = {
   docId: string
   title: string
   description: string
+  url?: string
   chunks: DocsChunk[]
 }
 
 type NavigationItem = { type?: string, name?: string, label?: string, text?: string, activeMatch?: string }
+
+type DocsFileInput = { path: string, content: string, url?: string }
+
+type OutlineTreeNode = {
+  id: string
+  slug: string
+  path: string
+  title: string
+  url?: string
+  children?: OutlineTreeNode[]
+}
+
+export type OutlineSnapshot = {
+  source?: string
+  shareId?: string
+  shareUrl?: string
+  digest: string
+  tree?: OutlineTreeNode[]
+  documents: Array<{
+    id: string
+    slug: string
+    path: string
+    title: string
+    url?: string
+    text: string
+  }>
+}
 
 type DocsManifest = { digest: string, files: string[], navigation?: string[] }
 
@@ -76,7 +104,7 @@ export class DocsKnowledge {
   private readonly navigation = new Map<string, NavigationItem[]>()
 
   constructor(
-    files: Array<{ path: string, content: string }>,
+    files: DocsFileInput[],
     digest: string,
     private readonly baseUrl?: string,
     navigation: Array<{ path: string, content: string }> = [],
@@ -94,7 +122,7 @@ export class DocsKnowledge {
     }
     const chunksByLocale: Record<DocsLocale, DocsChunk[]> = { zh: [], en: [] }
     for (const file of files) {
-      const page = parsePage(file.path, file.content)
+      const page = parsePage(file.path, file.content, file.url)
       if (!page) continue
       this.pages.set(page.docId, page)
       for (const chunk of page.chunks) {
@@ -120,8 +148,9 @@ export class DocsKnowledge {
   search(query: string, locale: DocsLocale | undefined, limit: number): DocsSearchItem[] {
     if (limit <= 0) return []
     const candidateLimit = Math.max(limit * 4, 24)
-    const ranked = locale
-      ? this.indices[locale].search(query, candidateLimit)
+    const effectiveLocale = locale && this.hasLocale(locale) ? locale : (locale ? (this.hasLocale("zh") ? "zh" : "en") : undefined)
+    const ranked = effectiveLocale
+      ? this.indices[effectiveLocale].search(query, candidateLimit)
       : [...this.indices.zh.search(query, candidateLimit), ...this.indices.en.search(query, candidateLimit)]
           .sort((left, right) => right.score - left.score || left.operationId.localeCompare(right.operationId))
     const items: DocsSearchItem[] = []
@@ -150,9 +179,10 @@ export class DocsKnowledge {
    * path 为相对语言根目录的目录路径，空字符串表示根目录；depth 控制展开层数。
    */
   list(locale: DocsLocale, path: string, depth: number): DocsListResult | undefined {
-    const directory = [locale, ...path.split("/").filter(Boolean)].join("/")
-    if (directory !== locale && !this.hasDirectory(directory)) return undefined
-    return { locale, path: directory.slice(locale.length + 1), entries: this.directoryEntries(directory, depth) }
+    const effectiveLocale = this.hasLocale(locale) ? locale : (this.hasLocale("zh") ? "zh" : locale)
+    const directory = [effectiveLocale, ...path.split("/").filter(Boolean)].join("/")
+    if (directory !== effectiveLocale && !this.hasDirectory(directory)) return undefined
+    return { locale: effectiveLocale, path: directory.slice(effectiveLocale.length + 1), entries: this.directoryEntries(directory, depth) }
   }
 
   read(docId: string, sectionId?: string): DocsReadResult | undefined {
@@ -196,6 +226,11 @@ export class DocsKnowledge {
       truncated: full.length > maxReadCharacters,
       ...this.urlFields(docId, sectionId),
     }
+  }
+
+  private hasLocale(locale: DocsLocale): boolean {
+    for (const docId of this.pages.keys()) if (docId.startsWith(`${locale}/`)) return true
+    return false
   }
 
   private hasDirectory(directory: string): boolean {
@@ -263,6 +298,22 @@ export class DocsKnowledge {
   }
 
   private urlFields(docId: string, sectionId?: string): { url?: string } {
+    const pageUrl = this.pages.get(docId)?.url
+    if (pageUrl) {
+      if (!this.baseUrl) return { url: pageUrl }
+      try {
+        const parsedPage = new URL(pageUrl)
+        const docMatch = parsedPage.pathname.match(/\/doc\/([^/]+)$/u)
+        if (docMatch) {
+          const overrideBase = this.baseUrl.replace(/\/+$/u, "")
+          return { url: `${overrideBase}/doc/${docMatch[1]}` }
+        }
+      }
+      catch {
+        // Invalid URL falls back to stored page URL.
+      }
+      return { url: pageUrl }
+    }
     if (!this.baseUrl) return {}
     const [locale, ...rest] = docId.split("/")
     const path = rest.join("/").replace(/(^|\/)index$/u, "")
@@ -280,10 +331,40 @@ export class DocsKnowledge {
   }
 }
 
+export function createDocsKnowledgeFromOutlineSnapshot(snapshot: OutlineSnapshot, baseUrl?: string): DocsKnowledge {
+  const files: DocsFileInput[] = snapshot.documents.map(doc => ({
+    path: `zh/${doc.path.replace(/^\/+/u, "")}.md`,
+    content: `# ${doc.title}\n\n${doc.text}`,
+    ...(doc.url ? { url: doc.url } : {}),
+  }))
+  const navigation: Array<{ path: string, content: string }> = []
+  const collectNav = (dirPath: string, nodes: OutlineTreeNode[]) => {
+    if (!nodes.length) return
+    const items: NavigationItem[] = []
+    for (const node of nodes) {
+      items.push({ type: "file", name: node.slug, label: node.title })
+      if (node.children?.length) {
+        items.push({ type: "dir", name: node.slug, label: node.title })
+        collectNav(`${dirPath}/${node.slug}`, node.children)
+      }
+    }
+    navigation.push({ path: `${dirPath}/_meta.json`, content: JSON.stringify(items) })
+  }
+  if (Array.isArray(snapshot.tree) && snapshot.tree.length) {
+    collectNav("zh", snapshot.tree)
+  }
+  return new DocsKnowledge(files, snapshot.digest, baseUrl, navigation)
+}
+
 let bundled: DocsKnowledge | undefined
 
 /** 读取构建时打包的文档；缺少打包产物属于构建错误，直接失败而不是静默降级为空知识库。 */
 export function loadBundledDocsKnowledge(baseUrl?: string): DocsKnowledge {
+  const outlineUrl = new URL("outline.json", bundleRoot)
+  if (existsSync(outlineUrl)) {
+    const snapshot = JSON.parse(readFileSync(outlineUrl, "utf8")) as OutlineSnapshot
+    return createDocsKnowledgeFromOutlineSnapshot(snapshot, baseUrl)
+  }
   const manifestUrl = new URL("manifest.json", bundleRoot)
   if (!existsSync(manifestUrl)) throw new Error("ai.docs_bundle_missing")
   const manifest = JSON.parse(readFileSync(manifestUrl, "utf8")) as DocsManifest
@@ -345,7 +426,7 @@ function splitLongTextByParagraphs(text: string, maxChars: number): string[] {
   return pieces
 }
 
-function parsePage(path: string, content: string): DocsPage | undefined {
+function parsePage(path: string, content: string, url?: string): DocsPage | undefined {
   const match = /^(zh|en)\/(.+)\.mdx?$/u.exec(path)
   if (!match) return undefined
   const locale = match[1] as DocsLocale
@@ -475,7 +556,7 @@ function parsePage(path: string, content: string): DocsPage | undefined {
       body: combinedBody,
     })
   }
-  return { docId, title, description: frontmatter.description ? truncateDescription(frontmatter.description) : describe(chunks[0]?.body ?? ""), chunks }
+  return { docId, title, description: frontmatter.description ? truncateDescription(frontmatter.description) : describe(chunks[0]?.body ?? ""), ...(url ? { url } : {}), chunks }
 }
 
 /** 文档开头第一句话作为目录树中的简短描述，去掉 Markdown 标记。 */

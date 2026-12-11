@@ -7,7 +7,9 @@ COPY luna-agent/package.json luna-agent/pnpm-lock.yaml luna-agent/pnpm-workspace
 WORKDIR /workspace/luna-agent
 RUN pnpm install --frozen-lockfile
 WORKDIR /workspace
-COPY docs/docs ./docs/docs
+ARG OUTLINE_DOCS_SHARE_URL=https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f
+ENV OUTLINE_DOCS_SHARE_URL=${OUTLINE_DOCS_SHARE_URL}
+COPY scripts/fetch-outline-docs.mjs ./scripts/fetch-outline-docs.mjs
 COPY luna-agent/ ./luna-agent/
 COPY skills/luna-devops/references ./skills/luna-devops/references
 WORKDIR /workspace/luna-agent

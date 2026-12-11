@@ -38,18 +38,19 @@
 
 ## 4. 文档边界
 
-- `docs/docs/{zh,en}` 只写用户与部署管理员完成任务所需的现行行为；`docs-internal/` 保存长期内部规范。
+- 面向用户与部署管理员的公开文档统一维护在 Outline（公开集合：`https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f`），不再在仓库内维护静态文档站；`docs-internal/` 保存长期内部规范。
+- `docs/` 仅保留 Go 内嵌检索包（`docs/embed.go`）与构建期快照占位目录（`docs/snapshot/`）；构建与发布时由 `scripts/fetch-outline-docs.mjs` 从 Outline 公开集合拉取离线快照，供 MCP 与 Agent 离线检索。
+- **推送/交付前文档同步规则**：若本次变更修改了对外功能、配置项、操作步骤、接口行为或限制且对应公开文档需要变更，须一并更新 Outline 文档；若仅修改内部实现、对外行为保持一致且文档不涉及内部实现，则无需更新文档。
 - 公开文档采用“用途、前置条件、最短步骤、预期结果、必要排障”，高级参考渐进披露；不写研发计划、
   内部架构、发布门禁、迁移历史或完成流水。
 - 配置说明必须同时交代用途、允许值/格式/范围和影响；安全、恢复与不可逆限制不能因精简而隐藏。
-- 删除功能、字段或兼容路径时，同步删除代码、测试、Schema、示例、导航和中英文现行文档，不保留纪念性说明。
+- 删除功能、字段或兼容路径时，同步删除代码、测试、Schema、示例及对应 Outline 现行文档，不保留纪念性说明。
 - OpenAPI、`internal/aitool` 工具注册表和 Release 分别是公开 API、AI/MCP 工具和版本事实源；不要在公开文档复制完整契约。
-- 文档站变更至少执行 `pnpm --dir docs build`；导航或主要旅程变化还需浏览器验收。
 
 ## 5. 目录与技术栈
 
 - 仓库为模块化单体 monorepo：Go API/Worker 在根目录，React 管理台在 `web/`，Agent 在 `luna-agent/`，
-  统一领域 Skills 在 `skills/`，文档站在 `docs/`。
+  统一领域 Skills 在 `skills/`，构建期 Outline 文档快照内嵌入口在 `docs/`。
 - 后端使用 Go、Gin、GORM、PostgreSQL、Redis/Asynq、golang-migrate、client-go 和 OpenAPI。
 - 前端使用 Vite、React、TypeScript、Tailwind、shadcn/ui、TanStack Query、React Hook Form、Zod、
   i18next 与 Sonner；包管理器只用 pnpm。Python 项目只用 uv。

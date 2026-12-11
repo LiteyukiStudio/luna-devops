@@ -45,6 +45,7 @@ tests/node_modules/
 web/dist/
 luna-agent/dist/
 luna-agent/knowledge/
+docs/snapshot/outline.json
 web/dist-ssr/
 release/
 web/.vite/

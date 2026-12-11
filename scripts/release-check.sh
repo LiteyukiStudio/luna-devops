@@ -75,6 +75,9 @@ if [[ "${installed_go_version}" != "go${expected_go_version}" ]]; then
   exit 1
 fi
 
+section "Fetching Outline documentation snapshot"
+node "${ROOT_DIR}/scripts/fetch-outline-docs.mjs"
+
 section "Checking Go formatting, tests, vet, and struct alignment"
 bash "${ROOT_DIR}/scripts/ci/check-go.sh"
 
@@ -87,7 +90,6 @@ bash "${ROOT_DIR}/scripts/ci/check-go-race.sh"
 section "Installing locked frontend dependencies"
 pnpm --dir luna-agent install --frozen-lockfile
 pnpm --dir web install --frozen-lockfile
-pnpm --dir docs install --frozen-lockfile
 
 section "Checking the AI Agent"
 bash "${ROOT_DIR}/scripts/ci/prepare-agent-test-database.sh"
@@ -95,9 +97,6 @@ bash "${ROOT_DIR}/scripts/ci/check-agent.sh"
 
 section "Linting and building the frontend"
 bash "${ROOT_DIR}/scripts/ci/check-web.sh"
-
-section "Building the documentation site"
-bash "${ROOT_DIR}/scripts/ci/check-docs.sh"
 
 section "Auditing dependency vulnerabilities"
 bash "${ROOT_DIR}/scripts/ci/check-dependencies.sh"

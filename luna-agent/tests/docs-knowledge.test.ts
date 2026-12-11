@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DocsKnowledge } from "../src/knowledge/docs-knowledge.js"
+import { createDocsKnowledgeFromOutlineSnapshot, DocsKnowledge } from "../src/knowledge/docs-knowledge.js"
 
 const files = [
   {
@@ -204,5 +204,62 @@ describe("bundled docs knowledge", () => {
     const searchHits = docs.search("参数说明 约束说明", "zh", 5)
     expect(searchHits).toHaveLength(2)
     expect(new Set(searchHits.map(hit => hit.sectionId))).toEqual(new Set(["参数", "参数-1"]))
+  })
+
+  it("loads Outline snapshots with real share URLs and falls back to zh when en index is absent", () => {
+    const outline = createDocsKnowledgeFromOutlineSnapshot({
+      source: "outline",
+      shareId: "share-1",
+      shareUrl: "https://docs.liteyuki.org/s/share-1",
+      digest: "outline-digest-1",
+      tree: [
+        {
+          id: "root-1",
+          slug: "02-guide",
+          path: "02-guide",
+          title: "02 使用指南",
+          url: "https://docs.liteyuki.org/s/share-1/doc/02-guide",
+          children: [
+            {
+              id: "doc-mcp",
+              slug: "211-mcp",
+              path: "02-guide/211-mcp",
+              title: "2.11 MCP 接入指南",
+              url: "https://docs.liteyuki.org/s/share-1/doc/211-mcp",
+              children: [],
+            },
+          ],
+        },
+      ],
+      documents: [
+        {
+          id: "root-1",
+          slug: "02-guide",
+          path: "02-guide",
+          title: "02 使用指南",
+          url: "https://docs.liteyuki.org/s/share-1/doc/02-guide",
+          text: "日常使用总览。",
+        },
+        {
+          id: "doc-mcp",
+          slug: "211-mcp",
+          path: "02-guide/211-mcp",
+          title: "2.11 MCP 接入指南",
+          url: "https://docs.liteyuki.org/s/share-1/doc/211-mcp",
+          text: "## 认证方式\n\n支持 Bearer PAT 与 OAuth PKCE。",
+        },
+      ],
+    })
+
+    const zhHit = outline.search("MCP OAuth", "zh", 3)[0]
+    expect(zhHit).toMatchObject({
+      docId: "zh/02-guide/211-mcp",
+      title: "2.11 MCP 接入指南",
+      url: "https://docs.liteyuki.org/s/share-1/doc/211-mcp",
+    })
+    // Single-locale Outline collection serves English queries seamlessly via zh fallback.
+    const enHit = outline.search("Bearer PAT", "en", 3)[0]
+    expect(enHit?.docId).toBe("zh/02-guide/211-mcp")
+    expect(outline.list("en", "", 2)?.entries[0]).toMatchObject({ title: "02 使用指南" })
   })
 })

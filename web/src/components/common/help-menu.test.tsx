@@ -18,7 +18,7 @@ describe('help menu', () => {
     const docsItem = screen.getByRole('menuitem', { name: '文档' })
     const githubItem = screen.getByRole('menuitem', { name: 'GitHub 仓库' })
 
-    expect(docsItem).toHaveAttribute('href', 'https://luna-devops.liteyuki.org')
+    expect(docsItem).toHaveAttribute('href', 'https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f')
     expect(docsItem).toHaveAttribute('target', '_blank')
     expect(docsItem).toHaveAttribute('rel', 'noreferrer')
 

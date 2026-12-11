@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://luna-devops.liteyuki.org/en/">Documentation</a>
+  <a href="https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f">Documentation</a>
   ·
-  <a href="https://luna-devops.liteyuki.org/en/start/install/kubernetes">Install</a>
+  <a href="https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/11-kubernetes-helm-NRcM6JshDF">Install</a>
   ·
   <a href="https://github.com/LiteyukiStudio/luna-devops/releases">Releases</a>
   ·
@@ -40,11 +40,11 @@ Luna DevOps brings those everyday steps into a lightweight web console. Connect 
 
 ## Getting Started
 
-Setup guides, configuration references, and usage walkthroughs live on the **[Documentation Site](https://luna-devops.liteyuki.org/en/)**:
+Setup guides, configuration references, and usage walkthroughs live on the **[Documentation (Outline)](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f)**:
 
-- **Install**: [Kubernetes (Helm)](https://luna-devops.liteyuki.org/en/start/install/kubernetes) · [Docker Compose](https://luna-devops.liteyuki.org/en/start/install/docker-compose)
-- **Initial Setup**: [First Login](https://luna-devops.liteyuki.org/en/start/first-login) · [Connect Resources](https://luna-devops.liteyuki.org/en/start/connect-resources)
-- **Day-to-Day Use**: [Delivery Workflow](https://luna-devops.liteyuki.org/en/use/workflow) · [App Marketplace](https://luna-devops.liteyuki.org/en/use/app-marketplace) · [AI Assistant](https://luna-devops.liteyuki.org/en/use/ai-assistant) · [MCP Integration](https://luna-devops.liteyuki.org/en/use/mcp)
+- **Install**: [Kubernetes (Helm)](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/11-kubernetes-helm-NRcM6JshDF) · [Docker Compose](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/12-docker-compose-E3MISY2XL1)
+- **Initial Setup**: [First Login](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/15-atB1XgAlge) · [Connect Resources](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/16-o8yJI7ePHy)
+- **Day-to-Day Use**: [Usage Guide](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/02-iaofcVb61d) · [App Marketplace](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/29-tY9FNt8FY9) · [AI Assistant](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/210-ai-ioySDYkNdQ) · [MCP Integration](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/211-mcp-ASn6zh4Con)
 
 ## Community & Contributing
 
@@ -53,4 +53,4 @@ Setup guides, configuration references, and usage walkthroughs live on the **[Do
 
 ## License
 
-Released under the [MIT License](LICENSE). Third-party dependencies and Luna DevOps / Liteyuki Studio brand assets remain subject to their respective terms; see the [license notes](https://luna-devops.liteyuki.org/en/reference/license).
+Released under the [MIT License](LICENSE). Third-party dependencies and Luna DevOps / Liteyuki Studio brand assets remain subject to their respective terms; see the [license notes](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/310-LkQgfhgFp3).

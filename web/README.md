@@ -38,7 +38,7 @@ Vite 默认监听 `http://localhost:5173`，并把 `/api` 和 `/healthz` 代理�
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api/v1` | 覆盖 Luna API 基址。 |
-| `VITE_DOCS_BASE_URL` | `https://luna-devops.liteyuki.org` | 覆盖文档站地址。 |
+| `VITE_DOCS_BASE_URL` | `https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f` | 覆盖公开文档地址（Outline 公开集合）。 |
 | `VITE_APP_COMMIT_SHA` | 未设置 | 标识构建版本；未设置时停用更新检查。 |
 
 ## 常用命令
@@ -68,4 +68,4 @@ pnpm --dir web preview
 - [前端增量规范](AGENTS.md)
 - [贡献指南](../CONTRIBUTING.md)
 - [OpenAPI](../openapi/openapi.yaml)
-- [公开文档站源码](../docs/)
+- [官方文档（Outline）](https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f)

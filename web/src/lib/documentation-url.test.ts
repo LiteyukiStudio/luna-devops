@@ -1,28 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { documentationHomeUrl, mcpDocumentationUrl } from './documentation-url'
 
-describe('documentationHomeUrl', () => {
-  it('routes Chinese languages to Chinese documentation root', () => {
-    expect(documentationHomeUrl('zh-CN')).toBe('https://luna-devops.liteyuki.org')
-    expect(documentationHomeUrl('zh-TW')).toBe('https://luna-devops.liteyuki.org')
-  })
+const OUTLINE_SHARE_ROOT = 'https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f'
 
-  it('routes other supported languages to English documentation root', () => {
-    expect(documentationHomeUrl('en-US')).toBe('https://luna-devops.liteyuki.org/en/')
-    expect(documentationHomeUrl('ja-JP')).toBe('https://luna-devops.liteyuki.org/en/')
-    expect(documentationHomeUrl('ko-KR')).toBe('https://luna-devops.liteyuki.org/en/')
+describe('documentationHomeUrl', () => {
+  it('routes all languages to the official Outline documentation root', () => {
+    expect(documentationHomeUrl('zh-CN')).toBe(OUTLINE_SHARE_ROOT)
+    expect(documentationHomeUrl('zh-TW')).toBe(OUTLINE_SHARE_ROOT)
+    expect(documentationHomeUrl('en-US')).toBe(OUTLINE_SHARE_ROOT)
+    expect(documentationHomeUrl('ja-JP')).toBe(OUTLINE_SHARE_ROOT)
   })
 })
 
 describe('mcpDocumentationUrl', () => {
-  it('routes Chinese languages to Chinese MCP docs', () => {
-    expect(mcpDocumentationUrl('zh-CN')).toBe('https://luna-devops.liteyuki.org/use/mcp')
-    expect(mcpDocumentationUrl('zh-TW')).toBe('https://luna-devops.liteyuki.org/use/mcp')
-  })
-
-  it('routes other supported languages to English MCP docs', () => {
-    expect(mcpDocumentationUrl('en-US')).toBe('https://luna-devops.liteyuki.org/en/use/mcp')
-    expect(mcpDocumentationUrl('ja-JP')).toBe('https://luna-devops.liteyuki.org/en/use/mcp')
-    expect(mcpDocumentationUrl('ko-KR')).toBe('https://luna-devops.liteyuki.org/en/use/mcp')
+  it('routes all languages to the Outline MCP integration guide', () => {
+    expect(mcpDocumentationUrl('zh-CN')).toBe(`${OUTLINE_SHARE_ROOT}/doc/211-mcp-ASn6zh4Con`)
+    expect(mcpDocumentationUrl('en-US')).toBe(`${OUTLINE_SHARE_ROOT}/doc/211-mcp-ASn6zh4Con`)
   })
 })

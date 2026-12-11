@@ -16,7 +16,7 @@ const auditLines = checkScript
   .split(/\r?\n/u)
   .filter(line => /^pnpm .* audit /u.test(line))
 
-assert.equal(auditLines.length, 3, 'the dependency gate must audit all three pnpm projects')
+assert.equal(auditLines.length, 2, 'the dependency gate must audit both pnpm projects')
 assert.equal(
   checkScript.includes('--ignore-registry-errors'),
   false,
@@ -34,7 +34,7 @@ assert.equal(
 )
 assert.equal(
   auditLines.filter(line => line.includes('"${PNPM_AUDIT_NETWORK_ARGS[@]}"')).length,
-  3,
+  2,
   'all pnpm audits must share the bounded network retry policy',
 )
 
@@ -50,7 +50,6 @@ for (const flag of [
 
 for (const workspacePath of [
   path.join(rootDir, 'web/pnpm-workspace.yaml'),
-  path.join(rootDir, 'docs/pnpm-workspace.yaml'),
 ]) {
   const workspace = await readFile(workspacePath, 'utf8')
   assert.match(

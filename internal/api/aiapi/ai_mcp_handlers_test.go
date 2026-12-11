@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LiteyukiStudio/devops/docs"
 	"github.com/LiteyukiStudio/devops/internal/aitool"
 	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/model"
@@ -222,8 +223,12 @@ func TestStreamableHTTPMCPGatewayContract(t *testing.T) {
 	if promptRec.Code != http.StatusOK || !strings.Contains(promptRec.Body.String(), "delivery_deploy_target") {
 		t.Fatalf("prompts/get = %d %s", promptRec.Code, promptRec.Body.String())
 	}
+	if err := docs.LoadSnapshotForTest([]byte(`{"source":"outline","shareId":"test","shareUrl":"https://docs.liteyuki.org/s/test","digest":"test","documents":[{"id":"doc-mcp","slug":"211-mcp-ASn6zh4Con","path":"02-iaofcVb61d/211-mcp-ASn6zh4Con","title":"2.11 MCP 接入指南","url":"https://docs.liteyuki.org/s/test/doc/211-mcp-ASn6zh4Con","text":"通过 Streamable HTTP MCP 网关接入。"}]}`)); err != nil {
+		t.Fatalf("LoadSnapshotForTest: %v", err)
+	}
+	t.Cleanup(docs.ResetSnapshotForTest)
 	docRec := postMCP(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_docs","arguments":{"query":"MCP","locale":"zh"}}}`)
-	if docRec.Code != http.StatusOK || !strings.Contains(docRec.Body.String(), "zh/use/mcp") {
+	if docRec.Code != http.StatusOK || !strings.Contains(docRec.Body.String(), "211-mcp-ASn6zh4Con") {
 		t.Fatalf("search_docs = %d %s", docRec.Code, docRec.Body.String())
 	}
 

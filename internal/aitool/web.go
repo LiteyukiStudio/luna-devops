@@ -219,7 +219,7 @@ func (s *Service) getWebResource(ctx context.Context, userID, rawURL string) (*h
 		return nil, "", ErrInvalidInput
 	}
 	request.Header.Set("Accept", "text/html, text/plain, text/markdown, application/json, application/xml;q=0.9, */*;q=0.1")
-	request.Header.Set("User-Agent", "Luna-DevOps-Agent/1.0 (+https://luna-devops.liteyuki.org)")
+	request.Header.Set("User-Agent", "Luna-DevOps-Agent/1.0 (+https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f)")
 	response, err := client.Do(request)
 	if err != nil {
 		switch {

@@ -33,8 +33,8 @@ import {
 } from './billing-page-utils'
 import { BillingSpendChart } from './billing-spend-chart'
 
-const DOCS_BASE_URL = String(import.meta.env.VITE_DOCS_BASE_URL || 'https://luna-devops.liteyuki.org').replace(/\/+$/, '')
-const GATEWAY_TRAFFIC_METRICS_DOC_URL = `${DOCS_BASE_URL}/reference/gateway-traffic-probe`
+const DOCS_BASE_URL = String(import.meta.env.VITE_DOCS_BASE_URL || 'https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f').replace(/\/+$/, '')
+const GATEWAY_TRAFFIC_METRICS_DOC_URL = `${DOCS_BASE_URL}/doc/37-mIt6yFZZza`
 const GRANULARITY_OPTIONS: readonly BillingSpendGranularity[] = ['hour', 'day', 'month']
 const DEFAULT_PERIOD_FALLBACK = periodSelectionForPreset('thisMonth')
 
