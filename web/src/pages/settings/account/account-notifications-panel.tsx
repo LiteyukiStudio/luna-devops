@@ -172,6 +172,7 @@ export function AccountNotificationsPanel() {
     {
       key: 'actions',
       header: t('common.actions'),
+      mobileActions: 'inline',
       sticky: 'right',
       width: 'actions',
       className: 'text-right whitespace-nowrap',

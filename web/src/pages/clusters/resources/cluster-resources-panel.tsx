@@ -167,6 +167,7 @@ export function ClusterResourcesPanel({ clusterOptionsError, clusterOptionsLoadi
           key: 'actions',
           header: t('common.actions'),
           className: 'whitespace-nowrap text-right',
+          mobileActions: 'inline',
           sticky: 'right',
           render: item => (
             <div className="flex justify-end gap-1">

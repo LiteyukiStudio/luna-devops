@@ -22,7 +22,6 @@ import { ResourceDeletionStatus } from '@/components/common/resource-deletion-st
 import { ResultVisibilitySelect } from '@/components/common/result-visibility-select'
 import { formatSmartDateTime } from '@/components/common/time-format'
 import { Button } from '@/components/ui/button'
-import { buttonVariants } from '@/components/ui/button-variants'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -212,17 +211,6 @@ export function ProjectsPage() {
               }
               return (
                 <div className="flex w-max items-center justify-end gap-1">
-                  <Link
-                    aria-disabled={deleting}
-                    aria-label={t('projectSpaces.openWorkspace')}
-                    className={buttonVariants({ className: cn('hidden @xl/data-list:inline-flex', deleting && 'pointer-events-none opacity-50'), size: 'sm', variant: 'ghost' })}
-                    tabIndex={deleting ? -1 : undefined}
-                    title={t('projectSpaces.openWorkspace')}
-                    to={`/projects/${project.id}`}
-                  >
-                    <FolderKanban size={16} />
-                    <span className="hidden @2xl/data-list:inline">{t('projectSpaces.openWorkspace')}</span>
-                  </Link>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button aria-label={t('projectSpaces.moreActionsAria', { name: project.name })} size="icon" variant="ghost">
@@ -230,13 +218,6 @@ export function ProjectsPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild disabled={deleting}>
-                        <Link className={deleting ? 'pointer-events-none opacity-50' : undefined} to={`/projects/${project.id}`}>
-                          <FolderKanban size={16} />
-                          {t('projectSpaces.openWorkspace')}
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
                       <DropdownMenuItem disabled={deleting || systemProject} onSelect={openEditDialog}>
                         <Pencil size={16} />
                         {t('common.edit')}
@@ -296,7 +277,12 @@ export function ProjectsPage() {
           onPageChange: setPage,
           onPageSizeChange: setPageSize,
         }}
+        isRowClickable={project => project.deleteStatus !== 'deleting'}
+        rowActionLabel={project => project.name}
         rowKey={project => project.id}
+        onRowClick={(project) => {
+          navigate(`/projects/${project.id}`)
+        }}
         search={{
           value: search,
           placeholder: t('projectSpaces.searchProjects'),

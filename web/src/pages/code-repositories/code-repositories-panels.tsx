@@ -93,6 +93,7 @@ export function ProvidersPanel({
         {
           key: 'actions',
           header: t('common.actions'),
+          mobileActions: 'inline',
           sticky: 'right',
           width: 'actions',
           render: provider => canManage
@@ -243,6 +244,7 @@ export function CredentialsPanel({
           {
             key: 'actions',
             header: t('common.actions'),
+            mobileActions: 'inline',
             sticky: 'right',
             width: 'actions',
             render: (credential) => {

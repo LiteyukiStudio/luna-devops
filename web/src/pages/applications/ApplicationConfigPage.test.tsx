@@ -223,16 +223,15 @@ describe('application config page', () => {
     expect(await screen.findByText('deploy config editor dpt_1')).toBeVisible()
   })
 
-  it('drops the duplicated deployment summary from the overview and links to the deployments tab', async () => {
+  it('drops the duplicated deployment summary from the overview without adding a duplicate fact strip tab shortcut', async () => {
     const user = userEvent.setup()
     mocks.listDeploymentTargets.mockResolvedValue([productionTarget])
     renderPage('/projects/prj_1/apps/app_1')
 
     expect(await screen.findByText(i18next.t('apps.recentActivity'))).toBeVisible()
     expect(screen.queryByText('Production')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'View deployments' }))
+    await user.click(screen.getByRole('tab', { name: 'Deployments' }))
     expect(screen.getByRole('tab', { name: 'Deployments' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('button', { name: 'View deployments' })).not.toBeInTheDocument()
   })
 
   it('derives the active tab from the URL so in-route ?tab links switch tabs', async () => {

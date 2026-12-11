@@ -28,7 +28,6 @@ export default {
   bannerLinkInvalid: '仅支持站内路径（/ 开头）或 https:// 链接',
   bannerDismissibleLabel: '允许用户关闭该横幅',
   bannerLearnMore: '了解更多',
-  viewDetail: '查看详情',
   previousBanner: '上一条公告',
   nextBanner: '下一条公告',
   dismissBanner: '关闭横幅',

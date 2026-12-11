@@ -139,14 +139,14 @@ describe('projectVolumeFileBrowser', () => {
     await user.click(screen.getByRole('button', { name: 'logs' }))
     expect(await screen.findByRole('button', { name: 'app.log' })).toBeInTheDocument()
 
-    // Preview text file
-    await user.click(screen.getByRole('button', { name: '预览 app.log' }))
+    // Preview text file by clicking its name
+    await user.click(screen.getByRole('button', { name: 'app.log' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('server started')).toBeInTheDocument()
     await user.click(within(dialog).getAllByRole('button', { name: '关闭' })[0])
 
-    // Preview binary file
-    await user.click(screen.getByRole('button', { name: '预览 dump.bin' }))
+    // Preview binary file by clicking its name
+    await user.click(screen.getByRole('button', { name: 'dump.bin' }))
     const binDialog = await screen.findByRole('dialog')
     expect(await within(binDialog).findByText('二进制文件无法在线文本预览')).toBeInTheDocument()
     await user.click(within(binDialog).getAllByRole('button', { name: '关闭' })[0])

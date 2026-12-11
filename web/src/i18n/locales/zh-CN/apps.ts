@@ -205,7 +205,6 @@ const apps = {
   basicInfo: '基本信息',
   repositorySectionDescription: '该应用已绑定的代码仓库。绑定或切换代码仓库请在部署配置的“基本信息与来源”中操作；绑定后推送代码即可触发构建。',
   runtimeStatus: '运行状态',
-  viewDeployments: '查看部署',
   deployAction: '部署',
   moreActionsAria: '应用 {{name}} 的更多操作',
   factStripLabel: '应用关键状态',

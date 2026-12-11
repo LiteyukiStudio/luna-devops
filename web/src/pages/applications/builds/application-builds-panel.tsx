@@ -461,7 +461,6 @@ export function ApplicationBuildsPanel({
               <BuildRunStatusCell
                 latestJob={buildJobMap.get(run.id)?.[0]}
                 run={run}
-                onOpenDiagnosis={() => setManualLogTarget({ job: buildJobMap.get(run.id)?.[0] ?? null, runId: run.id })}
               />
             ),
           },
@@ -483,7 +482,7 @@ export function ApplicationBuildsPanel({
                 run={run}
                 onCancel={() => cancelBuild.mutate(run.id)}
                 onDelete={() => deleteBuild.mutate(run.id)}
-                onOpenLogs={job => setManualLogTarget({ job, runId: job.buildRunId })}
+                onOpenLogs={job => setManualLogTarget({ job, runId: run.id })}
                 onRetry={() => retryBuild.mutate(run.id)}
               />
             )

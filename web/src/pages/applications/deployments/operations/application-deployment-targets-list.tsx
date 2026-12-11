@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DeploymentRuntimeStatus, InternalServiceEndpointValue } from './application-deployment-runtime-utils'
 import type { BuildRun, DeploymentTarget, GatewayRoute, Release } from '@/api'
-import { CircleStop, Download, Eye, LoaderCircle, MoreHorizontal, Package, PanelRightOpen, Pencil, Play, Plus, Power, RefreshCw, Rocket, RotateCcw, Sparkles, Terminal, Trash2 } from 'lucide-react'
+import { CircleStop, Download, Eye, LoaderCircle, MoreHorizontal, Package, Pencil, Play, Plus, Power, RefreshCw, Rocket, RotateCcw, Sparkles, Terminal, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -179,7 +179,7 @@ export function ApplicationDeploymentTargetsList({
             { key: 'runtimeStatus', header: t('deploymentsPage.runtimeStatus'), width: 'status', maxWidth: 152, render: item => <DeploymentRuntimeStatusIndicator availableReplicas={item.target.availableReplicas} deployed={item.deployed} desiredReplicas={item.target.desiredReplicas} readyReplicas={item.target.readyReplicas} status={item.runtimeStatus} /> },
             { key: 'accessUrl', header: t('deploymentsPage.accessAddress'), width: 'normal', maxWidth: 176, minWidth: 128, render: item => <DeploymentAccessAddress item={item} /> },
             { key: 'domain', className: 'hidden @[96rem]/deployment-targets:table-cell', header: t('deploymentsPage.internalAddress'), width: 'secondary', maxWidth: 176, render: item => <DeploymentServiceDomain item={item} /> },
-            { key: 'image', header: t('deploymentsPage.currentVersion'), width: 'normal', maxWidth: 240, minWidth: 144, render: item => <DeploymentVersionSummary release={item.release} onViewLogs={onViewLogs} /> },
+            { key: 'image', header: t('deploymentsPage.currentVersion'), width: 'normal', maxWidth: 240, minWidth: 144, render: item => <DeploymentVersionSummary release={item.release} /> },
             { key: 'runtimeSize', className: 'hidden @[96rem]/deployment-targets:table-cell', header: t('deploymentsPage.runtimeEnvironment'), width: 'compact', render: item => <DeploymentRuntimeSpec target={item.target} /> },
             {
               key: 'actions',
@@ -192,7 +192,6 @@ export function ApplicationDeploymentTargetsList({
                   actions={rowActions}
                   exportPending={exportPendingId === item.target.id}
                   item={item}
-                  onViewDetails={() => setDetailTargetId(item.target.id)}
                 />
               ),
             },
@@ -203,7 +202,9 @@ export function ApplicationDeploymentTargetsList({
           error={listError}
           items={items}
           loading={listState.loading}
+          rowActionLabel={item => `${item.target.name} · ${t('deploymentsPage.deploymentDetails')}`}
           rowKey={item => item.target.id}
+          onRowClick={item => setDetailTargetId(item.target.id)}
         />
       </div>
       <div className="min-w-0 max-w-full @[68rem]/deployment-targets:hidden" data-slot="deployment-targets-cards">
@@ -251,12 +252,10 @@ function DeploymentTargetActions({
   actions,
   exportPending,
   item,
-  onViewDetails,
 }: {
   actions: DeploymentTargetRowActions
   exportPending: boolean
   item: DeploymentTargetRow
-  onViewDetails: () => void
 }) {
   const { t } = useTranslation()
   const { target } = item
@@ -341,10 +340,6 @@ function DeploymentTargetActions({
             <Pencil className="size-4" />
             {t('common.edit')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onViewDetails}>
-            <PanelRightOpen className="size-4" />
-            {t('deploymentsPage.deploymentDetails')}
-          </DropdownMenuItem>
           <DropdownMenuItem disabled={exportPending} onSelect={() => actions.onExportTarget(target)}>
             <Download className="size-4" />
             {t('deploymentsPage.bundleExport.action')}
@@ -417,7 +412,7 @@ function DeploymentServiceDomain({ item }: { item: DeploymentTargetRow }) {
   )
 }
 
-function DeploymentVersionSummary({ onViewLogs, release }: { onViewLogs: (release: Release) => void, release?: Release }) {
+function DeploymentVersionSummary({ release }: { release?: Release }) {
   const { t } = useTranslation()
   if (!release)
     return <span className="text-sm text-muted-foreground">{t('deploymentsPage.notDeployed')}</span>
@@ -437,12 +432,7 @@ function DeploymentVersionSummary({ onViewLogs, release }: { onViewLogs: (releas
         )}
       </div>
       {failureReason && (
-        <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="min-w-0 truncate" title={failureReason}>{failureReason}</span>
-          <Button className="h-auto shrink-0 px-0 py-0 text-xs" size="sm" variant="link" onClick={() => onViewLogs(release)}>
-            {t('deploymentsPage.viewLogs')}
-          </Button>
-        </div>
+        <span className="min-w-0 truncate text-xs text-muted-foreground" title={failureReason}>{failureReason}</span>
       )}
       {aiStatus === 'running' && (
         <span className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
@@ -451,14 +441,10 @@ function DeploymentVersionSummary({ onViewLogs, release }: { onViewLogs: (releas
         </span>
       )}
       {aiStatus === 'succeeded' && (
-        <button
-          className="inline-flex w-fit max-w-full items-center gap-1 rounded-sm text-left text-xs font-medium text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          type="button"
-          onClick={() => onViewLogs(release)}
-        >
+        <span className="inline-flex min-w-0 items-center gap-1 text-xs text-primary-text">
           <Sparkles aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{t('aiAssistant.deliveryDiagnosis.viewAction')}</span>
-        </button>
+          <span className="truncate">{t('aiAssistant.deliveryDiagnosis.title')}</span>
+        </span>
       )}
     </div>
   )
@@ -501,7 +487,7 @@ function MobileDeploymentTargetCard({
           <DeploymentAccessAddress item={item} />
         </LabeledValue>
         <LabeledValue label={t('deploymentsPage.currentVersion')}>
-          <DeploymentVersionSummary release={item.release} onViewLogs={actions.onViewLogs} />
+          <DeploymentVersionSummary release={item.release} />
         </LabeledValue>
         <LabeledValue label={t('deploymentsPage.internalAddress')}>
           <DeploymentServiceDomain item={item} />
@@ -510,7 +496,7 @@ function MobileDeploymentTargetCard({
           <DeploymentRuntimeSpec target={item.target} />
         </LabeledValue>
       </dl>
-      <DeploymentTargetActions actions={actions} exportPending={exportPending} item={item} onViewDetails={onViewDetails} />
+      <DeploymentTargetActions actions={actions} exportPending={exportPending} item={item} />
     </Surface>
   )
 }

@@ -1090,7 +1090,6 @@ const aiAssistant = {
         deliveryOff: '构建/发布失败诊断：未开启',
         runtimeOn: '运行时故障自愈：已开启',
         runtimeOff: '运行时故障自愈：未开启',
-        configureAction: '修改设置',
       },
       deliveryTitle: '构建与发布失败自动临终诊断',
       deliveryDescription: '当构建或发布进入失败或超时终态时（排除人工取消），自动收集尾部日志与目标配置快照生成根因摘要和修复建议，并附带在失败通知中。',
@@ -1163,7 +1162,6 @@ const aiAssistant = {
     deliveryDiagnosis: {
       title: 'AI 临终诊断',
       badgeRunning: 'AI 诊断中…',
-      viewAction: '查看 AI 诊断',
       running: '正在结合尾部日志与部署配置分析失败根因…',
       failed: 'AI 自动诊断未能完成',
       failedWalletInsufficient: '绑定计费人的个人钱包可用余额不足，自动诊断未能执行。',

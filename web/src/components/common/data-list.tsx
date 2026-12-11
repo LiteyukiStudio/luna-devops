@@ -91,6 +91,7 @@ interface DataListProps<T> {
     pageSizeOptions?: number[]
     syncSearchParams?: PaginationSearchParamsSync
   }
+  isRowClickable?: (item: T) => boolean
   onRowClick?: (item: T) => void
   rowActionLabel?: (item: T) => string
 }
@@ -180,7 +181,7 @@ function MobileActionMenu({ children, label }: { children: ReactNode, label: str
   const [open, setOpen] = useState(false)
   const closeAfterAction = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target
-    if (!(target instanceof Element))
+    if (!(target instanceof Element) || !event.currentTarget.contains(target))
       return
     const action = target.closest('button:not(:disabled), a[href], [role="menuitem"]:not([aria-disabled="true"])')
     if (action && action.getAttribute('aria-haspopup') !== 'dialog')
@@ -231,6 +232,7 @@ export function DataList<T>({
   search,
   selection,
   pagination,
+  isRowClickable,
   onRowClick,
   rowActionLabel,
 }: DataListProps<T>) {
@@ -297,16 +299,17 @@ export function DataList<T>({
     }
     selection.onSelectionChange([...next])
   }
-  const activateRow = (item: T, target: EventTarget | null) => {
-    if (!onRowClick || !(target instanceof Element) || target.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]'))
+  const rowCanActivate = (item: T) => Boolean(onRowClick) && (isRowClickable ? isRowClickable(item) : true)
+  const activateRow = (item: T, currentTarget: HTMLTableRowElement, target: EventTarget | null) => {
+    if (!rowCanActivate(item) || !(target instanceof Element) || !currentTarget.contains(target) || target.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"], [data-column-kind="actions"]'))
       return
-    onRowClick(item)
+    onRowClick?.(item)
   }
   const activateRowFromKeyboard = (event: KeyboardEvent<HTMLTableRowElement>, item: T) => {
-    if (!onRowClick || event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+    if (!rowCanActivate(item) || event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
       return
     event.preventDefault()
-    onRowClick(item)
+    onRowClick?.(item)
   }
   const tableFooter = pagination && pagination.total > 0 && !loading && !error
     ? (
@@ -447,17 +450,18 @@ export function DataList<T>({
                         const itemKey = rowKey(item)
                         const rowSelectable = selection?.isRowSelectable?.(item) ?? true
                         const isSelected = selectedKeySet.has(itemKey)
+                        const rowClickable = rowCanActivate(item)
                         return (
                           <TableRow
                             key={itemKey}
-                            aria-label={rowActionLabel?.(item)}
+                            aria-label={rowClickable ? rowActionLabel?.(item) : undefined}
                             className={cn(
-                              onRowClick && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                              rowClickable && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                             )}
-                            tabIndex={onRowClick ? 0 : undefined}
+                            tabIndex={rowClickable ? 0 : undefined}
                             variant={isSelected ? 'selected' : 'default'}
-                            onClick={event => activateRow(item, event.target)}
-                            onKeyDown={event => activateRowFromKeyboard(event, item)}
+                            onClick={rowClickable ? event => activateRow(item, event.currentTarget, event.target) : undefined}
+                            onKeyDown={rowClickable ? event => activateRowFromKeyboard(event, item) : undefined}
                           >
                             {selectable && (
                               <TableCheckCell
@@ -469,9 +473,12 @@ export function DataList<T>({
                             )}
                             {columns.map((column) => {
                               const content = column.render(item)
+                              const isActionsColumn = inferredColumnWidth(column as DataListColumn<unknown>) === 'actions'
                               const collapseActions = collapseMobileActions
-                                && inferredColumnWidth(column as DataListColumn<unknown>) === 'actions'
+                                && isActionsColumn
                                 && column.mobileActions !== 'inline'
+                                && content != null
+                                && content !== false
                               return (
                                 <TableCell
                                   key={column.key}
@@ -481,6 +488,7 @@ export function DataList<T>({
                                     column.mobile === 'hidden' && 'hidden @xl/data-list:table-cell',
                                     columnCellClassName(column as DataListColumn<unknown>),
                                   )}
+                                  data-column-kind={isActionsColumn ? 'actions' : undefined}
                                   sticky={column.sticky}
                                 >
                                   <div className={columnContentClassName(column as DataListColumn<unknown>, 'cell')} style={columnWidthStyle(column as DataListColumn<unknown>)}>

@@ -1090,7 +1090,6 @@ const aiAssistant = {
         deliveryOff: '建置/發佈失敗診斷：未開啟',
         runtimeOn: '執行時故障自癒：已開啟',
         runtimeOff: '執行時故障自癒：未開啟',
-        configureAction: '修改設定',
       },
       deliveryTitle: '建置與發佈失敗自動臨終診斷',
       deliveryDescription: '當建置或發佈進入失敗或逾時終態時（排除人工取消），自動收集尾部日誌與目標配置快照產生根因摘要和修復建議，並附帶於失敗通知中。',
@@ -1163,7 +1162,6 @@ const aiAssistant = {
     deliveryDiagnosis: {
       title: 'AI 臨終診斷',
       badgeRunning: 'AI 診斷中…',
-      viewAction: '檢視 AI 診斷',
       running: '正在結合尾部日誌與部署配置分析失敗根因…',
       failed: 'AI 自動診斷未能完成',
       failedWalletInsufficient: '綁定計費人的個人錢包可用餘額不足，自動診斷未能執行。',

@@ -108,7 +108,7 @@ describe('project AI automation panel', () => {
 
     expect(await screen.findByText('Build/release diagnosis: Off')).toBeInTheDocument()
     expect(screen.getByText('Runtime self-healing: Off')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Configure' }))
+    await user.click(screen.getByRole('tab', { name: i18next.t('aiAssistant.projectAutomation.tabs.settings') }))
 
     const toggle = await screen.findByRole('switch', { name: 'Enable automatic failure diagnosis' })
     expect(toggle).toHaveAttribute('data-state', 'unchecked')

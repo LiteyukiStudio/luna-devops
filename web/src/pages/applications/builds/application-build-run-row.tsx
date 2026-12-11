@@ -33,7 +33,7 @@ const buildFailedStatuses = new Set(['failed', 'timeout'])
 export interface BuildRunBinding { cloneUrl?: string, defaultBranch: string, gitAccountId: string, owner: string, repo: string }
 
 /** 构建状态：执行中显示“构建中 n/m”，悬停查看当前阶段和步骤进度；失败、超时或取消时直接显示原因摘要，悬停查看任务诊断信息。 */
-export function BuildRunStatusCell({ latestJob, onOpenDiagnosis, run }: { latestJob?: BuildJob, onOpenDiagnosis?: () => void, run: BuildRun }) {
+export function BuildRunStatusCell({ latestJob, run }: { latestJob?: BuildJob, run: BuildRun }) {
   const { t } = useTranslation()
   const building = latestJob?.status === 'running'
   const steps = building && latestJob.stepsTotal ? `${latestJob.stepsCompleted}/${latestJob.stepsTotal}` : undefined
@@ -58,15 +58,11 @@ export function BuildRunStatusCell({ latestJob, onOpenDiagnosis, run }: { latest
           <span className="truncate">{t('aiAssistant.deliveryDiagnosis.badgeRunning')}</span>
         </span>
       )}
-      {aiStatus === 'succeeded' && onOpenDiagnosis && (
-        <button
-          className="inline-flex w-fit max-w-full items-center gap-1 rounded-sm text-left text-xs font-medium text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          type="button"
-          onClick={onOpenDiagnosis}
-        >
+      {aiStatus === 'succeeded' && (
+        <span className="inline-flex min-w-0 items-center gap-1 text-xs text-primary-text">
           <Sparkles aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{t('aiAssistant.deliveryDiagnosis.viewAction')}</span>
-        </button>
+          <span className="truncate">{t('aiAssistant.deliveryDiagnosis.title')}</span>
+        </span>
       )}
     </div>
   )
@@ -148,7 +144,7 @@ export function BuildRunActions({ canRetry, canceling, deleting, latestJob, onCa
   latestJob?: BuildJob
   onCancel: () => void
   onDelete: () => void
-  onOpenLogs: (job: BuildJob) => void
+  onOpenLogs: (job: BuildJob | null) => void
   onRetry: () => void
   retrying: boolean
   run: BuildRun
@@ -157,9 +153,10 @@ export function BuildRunActions({ canRetry, canceling, deleting, latestJob, onCa
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | null>(null)
   const canCancel = run.status === 'queued' || run.status === 'running'
   const canDelete = ['succeeded', 'failed', 'canceled', 'timeout'].includes(run.status)
+  const canOpenLogs = Boolean(latestJob || run.aiDiagnosis?.status === 'succeeded')
   return (
     <div className="flex items-center justify-end gap-1">
-      <Button disabled={!latestJob} size="sm" variant="outline" onClick={() => latestJob && onOpenLogs(latestJob)}>
+      <Button disabled={!canOpenLogs} size="sm" variant="outline" onClick={() => canOpenLogs && onOpenLogs(latestJob ?? null)}>
         <ScrollText className="size-4" />
         {t('buildsPage.viewLogs')}
       </Button>

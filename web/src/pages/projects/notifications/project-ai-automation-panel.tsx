@@ -2,7 +2,7 @@ import type { AISelfHealMode, ProjectAIAutomationConfig } from '@/api'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
-import { Activity, Info, LoaderCircle, Save, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react'
+import { Activity, Info, LoaderCircle, Save, Sparkles, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -232,19 +232,13 @@ export function ProjectAIAutomationPanel({
     >
       <TabsContent value="history">
         <div className="grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-container border border-border bg-surface px-4 py-3 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone={config.deliveryDiagnosisEnabled ? 'success' : 'neutral'}>
-                {t(config.deliveryDiagnosisEnabled ? 'aiAssistant.projectAutomation.statusSummary.deliveryOn' : 'aiAssistant.projectAutomation.statusSummary.deliveryOff')}
-              </StatusBadge>
-              <StatusBadge tone={config.runtimeDiagnosisEnabled ? 'success' : 'neutral'}>
-                {t(config.runtimeDiagnosisEnabled ? 'aiAssistant.projectAutomation.statusSummary.runtimeOn' : 'aiAssistant.projectAutomation.statusSummary.runtimeOff')}
-              </StatusBadge>
-            </div>
-            <Button size="sm" type="button" variant="outline" onClick={() => changeTab('settings')}>
-              <SlidersHorizontal className="size-3.5" />
-              {t(canManage ? 'aiAssistant.projectAutomation.statusSummary.configureAction' : 'aiAssistant.projectAutomation.tabs.settings')}
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 rounded-container border border-border bg-surface px-4 py-3 shadow-sm">
+            <StatusBadge tone={config.deliveryDiagnosisEnabled ? 'success' : 'neutral'}>
+              {t(config.deliveryDiagnosisEnabled ? 'aiAssistant.projectAutomation.statusSummary.deliveryOn' : 'aiAssistant.projectAutomation.statusSummary.deliveryOff')}
+            </StatusBadge>
+            <StatusBadge tone={config.runtimeDiagnosisEnabled ? 'success' : 'neutral'}>
+              {t(config.runtimeDiagnosisEnabled ? 'aiAssistant.projectAutomation.statusSummary.runtimeOn' : 'aiAssistant.projectAutomation.statusSummary.runtimeOff')}
+            </StatusBadge>
           </div>
           <ProjectAIDiagnosisHistorySection key={`history:${projectId}`} projectId={projectId} />
         </div>

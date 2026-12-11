@@ -205,7 +205,6 @@ const apps = {
   basicInfo: 'Basic information',
   repositorySectionDescription: 'Code repositories bound to this application. Bind or switch a repository in the "Basics and source" section of a deploy config; pushes then trigger builds.',
   runtimeStatus: 'Runtime status',
-  viewDeployments: 'View deployments',
   deployAction: 'Deploy',
   moreActionsAria: 'More actions for {{name}}',
   factStripLabel: 'Application key facts',

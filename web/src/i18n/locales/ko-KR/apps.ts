@@ -205,7 +205,6 @@ const apps = {
   basicInfo: '기본 정보',
   repositorySectionDescription: '이 애플리케이션에 바인딩된 코드 리포지토리입니다. 바인딩하거나 바꾸려면 배포 구성의 "기본 정보와 소스"에서 진행하세요. 바인딩 후 푸시하면 빌드가 시작됩니다.',
   runtimeStatus: '실행 상태',
-  viewDeployments: '배포 보기',
   deployAction: '배포',
   moreActionsAria: '{{name}} 추가 작업',
   factStripLabel: '애플리케이션 주요 상태',

@@ -170,8 +170,7 @@ describe('application deployment targets behavior', () => {
     expect(within(card).getByText('Ready').closest('[data-slot="status-indicator"]')).toHaveAttribute('data-tone', 'success')
     expect(within(card).getByRole('button', { name: 'Create release' })).toBeDisabled()
     expect(screen.queryByText('Deployment has minimum availability.')).not.toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'More actions for deploy config app-dev' })[0])
-    await user.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await user.click(screen.getAllByRole('button', { name: 'app-dev' })[0])
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Access addresses')).toBeInTheDocument()
@@ -192,8 +191,7 @@ describe('application deployment targets behavior', () => {
       webConsoleEnabled: false,
     }])
 
-    await user.click(screen.getAllByRole('button', { name: 'More actions for deploy config app-dev' })[0])
-    await user.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await user.click(screen.getAllByRole('button', { name: 'app-dev' })[0])
     expect(within(await screen.findByRole('dialog')).getAllByText('ImagePullBackOff').length).toBeGreaterThan(0)
   })
 
@@ -232,11 +230,12 @@ describe('application deployment targets behavior', () => {
       .find(element => element !== null) as HTMLElement
     expect(within(card).getByText('Workload rollout did not complete')).toBeInTheDocument()
     expect(within(card).queryByText('progress deadline exceeded')).not.toBeInTheDocument()
-    await user.click(within(card).getByRole('button', { name: 'View logs' }))
+    await user.click(within(card).getByRole('button', { name: 'More actions for deploy config app-dev' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'View logs' }))
     expect(onViewLogs).toHaveBeenCalledWith(failedRelease)
   })
 
-  it('shows inline AI diagnosis status and opens release logs when clicking View AI Diagnosis', async () => {
+  it('opens release logs from the actions menu for a failed release with AI diagnosis', async () => {
     const user = userEvent.setup()
     const onViewLogs = vi.fn()
     const diagnosedRelease: Release = {
@@ -267,7 +266,8 @@ describe('application deployment targets behavior', () => {
     const card = screen.getAllByText('app-dev', { selector: 'button' })
       .map(element => element.closest<HTMLElement>('[data-slot="deployment-target-card"]'))
       .find(element => element !== null) as HTMLElement
-    await user.click(within(card).getByRole('button', { name: 'View AI Diagnosis' }))
+    await user.click(within(card).getByRole('button', { name: 'More actions for deploy config app-dev' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'View logs' }))
     expect(onViewLogs).toHaveBeenCalledWith(diagnosedRelease)
   })
 
@@ -301,7 +301,7 @@ describe('application deployment targets behavior', () => {
     }])
 
     await user.click(screen.getAllByLabelText('More actions for deploy config app-dev')[0])
-    await screen.findByRole('menuitem', { name: 'View details' })
+    await screen.findByRole('menuitem', { name: 'View logs' })
     expect(screen.queryByRole('menuitem', { name: 'Cancel release' })).not.toBeInTheDocument()
   })
 
@@ -393,8 +393,7 @@ describe('application deployment targets behavior', () => {
       webConsoleEnabled: false,
     }], { onViewLogs })
 
-    await user.click(screen.getAllByRole('button', { name: 'More actions for deploy config app-dev' })[0])
-    await user.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await user.click(screen.getAllByRole('button', { name: 'app-dev' })[0])
 
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('app-dev-7f9c8-oom')).toBeInTheDocument()
@@ -486,8 +485,7 @@ describe('application deployment targets behavior', () => {
       webConsoleEnabled: true,
     }], { onOpenConsole, onViewLogs })
 
-    await user.click(screen.getAllByRole('button', { name: 'More actions for deploy config app-dev' })[0])
-    await user.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await user.click(screen.getAllByRole('button', { name: 'app-dev' })[0])
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Runtime resources & instances')).toBeInTheDocument()

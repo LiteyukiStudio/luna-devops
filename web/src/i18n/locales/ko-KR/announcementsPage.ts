@@ -28,7 +28,6 @@ export default {
   bannerLinkInvalid: '/로 시작하는 내부 경로 또는 https:// URL만 허용됩니다',
   bannerDismissibleLabel: '사용자가 배너를 닫을 수 있도록 허용',
   bannerLearnMore: '자세히 보기',
-  viewDetail: '자세히',
   previousBanner: '이전 공지',
   nextBanner: '다음 공지',
   dismissBanner: '배너 닫기',

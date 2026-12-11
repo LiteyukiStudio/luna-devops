@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18next from '@/i18n'
 import { DataList } from './data-list'
@@ -404,5 +405,64 @@ describe('data list behavior', () => {
     )
 
     expect(container.querySelector('[data-slot="data-list-table"]')).toHaveAttribute('data-striped', '')
+  })
+
+  it('ignores actions-column clicks, portal clicks, and non-clickable rows when onRowClick is set', () => {
+    const onRowClick = vi.fn()
+    render(
+      <DataList
+        columns={[
+          ...columns,
+          {
+            key: 'actions',
+            header: 'Actions',
+            width: 'actions',
+            render: item => (
+              <div data-testid={`actions-wrap-${item.id}`}>
+                <button disabled type="button">Disabled</button>
+                {item.id === 'one' && createPortal(<div data-testid="portal-separator" />, document.body)}
+              </div>
+            ),
+          },
+        ]}
+        emptyTitle="Empty"
+        isRowClickable={item => item.id === 'one'}
+        items={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }]}
+        rowActionLabel={item => `Open ${item.name}`}
+        rowKey={item => item.id}
+        onRowClick={onRowClick}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('actions-wrap-one'))
+    fireEvent.click(screen.getByTestId('portal-separator'))
+    expect(onRowClick).not.toHaveBeenCalled()
+
+    const disabledRow = screen.getByText('Two').closest('tr') as HTMLTableRowElement
+    expect(disabledRow).not.toHaveAttribute('tabindex')
+    expect(disabledRow).not.toHaveAttribute('aria-label')
+    fireEvent.click(disabledRow)
+    expect(onRowClick).not.toHaveBeenCalled()
+
+    const activeRow = screen.getByLabelText('Open One')
+    fireEvent.click(activeRow)
+    expect(onRowClick).toHaveBeenCalledOnce()
+  })
+
+  it('does not render an empty mobile action menu when the actions renderer returns null', () => {
+    setMobileViewport()
+    render(
+      <DataList
+        columns={[
+          ...columns,
+          { key: 'actions', header: 'Actions', width: 'actions', render: () => null },
+        ]}
+        emptyTitle="Empty"
+        items={[{ id: 'one', name: 'One' }]}
+        rowKey={item => item.id}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
   })
 })

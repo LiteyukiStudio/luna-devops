@@ -230,8 +230,8 @@ export function AnnouncementBanner() {
         >
           {displayText}
         </Link>
-        {current.bannerLinkUrl
-          ? isExternalLink(current.bannerLinkUrl)
+        {current.bannerLinkUrl && (
+          isExternalLink(current.bannerLinkUrl)
             ? (
                 <a
                   className="inline-flex shrink-0 items-center gap-1 font-medium text-primary-text hover:underline"
@@ -251,14 +251,7 @@ export function AnnouncementBanner() {
                   {t('announcementsPage.bannerLearnMore')}
                 </Link>
               )
-          : (
-              <Link
-                className="hidden shrink-0 font-medium text-primary-text hover:underline sm:inline"
-                to={`/announcements/${encodeURIComponent(current.id)}`}
-              >
-                {t('announcementsPage.viewDetail')}
-              </Link>
-            )}
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1">

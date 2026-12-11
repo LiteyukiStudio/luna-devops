@@ -46,7 +46,6 @@ const projectSpaces = {
   runtimeConfigSetCount: '{{count}} config sets',
   memberRoleMeta: '{{members}} members, {{owners}} owners',
   unknownApplication: 'Unknown application',
-  openWorkspace: 'Workspace',
   selectProject: 'Select project space',
   selectProjects: 'Select project spaces',
   searchProjects: 'Search project spaces',

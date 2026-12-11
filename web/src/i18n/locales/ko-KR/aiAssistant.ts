@@ -1090,7 +1090,6 @@ const aiAssistant = {
         deliveryOff: '빌드/릴리스 진단: 꺼짐',
         runtimeOn: '런타임 자가 치유: 켜짐',
         runtimeOff: '런타임 자가 치유: 꺼짐',
-        configureAction: '설정 변경',
       },
       deliveryTitle: '빌드 및 배포 실패 자동 AI 진단',
       deliveryDescription: '빌드 또는 배포가 실패·시간 초과 종료 상태가 되면(수동 취소 제외), 마지막 로그와 배포 구성 스냅샷을 분석하여 원인 요약과 조치 제안을 생성하고 실패 알림에 첨부합니다.',
@@ -1163,7 +1162,6 @@ const aiAssistant = {
     deliveryDiagnosis: {
       title: 'AI 실패 진단',
       badgeRunning: 'AI 진단 중…',
-      viewAction: 'AI 진단 보기',
       running: '마지막 로그와 배포 구성을 바탕으로 실패 원인을 분석하는 중…',
       failed: 'AI 자동 진단을 완료하지 못했습니다',
       failedWalletInsufficient: '연결된 과금 담당자의 개인 지갑 사용 가능 잔액이 부족하여 자동 진단을 실행하지 못했습니다.',

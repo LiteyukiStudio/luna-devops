@@ -1090,7 +1090,6 @@ const aiAssistant = {
         deliveryOff: 'ビルド/リリース診断：無効',
         runtimeOn: 'ランタイム自己修復：有効',
         runtimeOff: 'ランタイム自己修復：無効',
-        configureAction: '設定を変更',
       },
       deliveryTitle: 'ビルド・リリース失敗時の自動 AI 診断',
       deliveryDescription: 'ビルドまたはリリースが失敗・タイムアウト終端状態になった際（手動キャンセルを除く）、末尾ログとデプロイ設定スナップショットから原因要約と修正提案を自動生成し、失敗通知に添付します。',
@@ -1163,7 +1162,6 @@ const aiAssistant = {
     deliveryDiagnosis: {
       title: 'AI 失敗診断',
       badgeRunning: 'AI 診断中…',
-      viewAction: 'AI 診断を表示',
       running: '末尾ログとデプロイ設定から失敗原因を分析しています…',
       failed: 'AI 自動診断を完了できませんでした',
       failedWalletInsufficient: '課金担当者の個人ウォレットの利用可能残高が不足しているため、自動診断を実行できませんでした。',

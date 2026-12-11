@@ -93,6 +93,7 @@ export function RegistriesPanel({
         {
           key: 'actions',
           header: t('common.actions'),
+          mobileActions: 'inline',
           sticky: 'right',
           width: 'actions',
           render: registry => (
@@ -264,6 +265,7 @@ export function CredentialsPanel({
         {
           key: 'actions',
           header: t('common.actions'),
+          mobileActions: 'inline',
           sticky: 'right',
           width: 'actions',
           render: credential => (credential.canManage ?? (canManageGlobal || credential.scope !== 'global'))

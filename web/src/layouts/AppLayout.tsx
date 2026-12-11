@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { AIAssistantView } from '@/components/common/ai-assistant/route-state'
 import type { ProjectWorkspaceSection } from '@/pages/projects/overview/project-workspace-sections'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronsUpDown, CircleAlert, Container, Fingerprint, FolderKanban, GitBranch, LayoutDashboard, Megaphone, PanelLeft, Server, Settings, Sparkles, Store, Users } from 'lucide-react'
+import { ArrowLeft, Bell, ChartNoAxesCombined, CircleAlert, Container, Fingerprint, FolderKanban, GitBranch, LayoutDashboard, Megaphone, PanelLeft, Server, Settings, Sparkles, Store, Users } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,14 +29,6 @@ import { AppLoadingState } from '@/components/common/loading-states'
 import { PageMotion } from '@/components/common/motion'
 import { WorkspaceChromeTargetsProvider } from '@/components/common/workspace-chrome-context'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import {
   Sidebar,
@@ -318,7 +310,7 @@ export function AppLayout() {
     })
   }
 
-  const renderProjectNavigation = (projectId: string, onNavigate?: () => void) => (
+  const renderProjectNavigation = (projectId: string, onNavigate?: () => void, inMobileSheet = false) => (
     <>
       <Link
         className="mb-2 inline-flex h-8 w-full items-center gap-2 rounded-control px-3 text-sm text-muted-foreground transition-colors duration-fast hover:bg-sidebar-nav-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -328,15 +320,24 @@ export function AppLayout() {
         <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
         <span className="truncate">{t('nav.allProjectSpaces')}</span>
       </Link>
-      <ProjectSwitcher
-        currentProjectId={projectId}
-        currentProjectName={project?.name}
-        loading={projects.isPending}
-        nameLoading={projectNameLoading}
-        projects={projects.data ?? []}
-        onNavigate={onNavigate}
-      />
-      <SidebarGroup className="mt-3">
+      {inMobileSheet && project && !isProjectWorkspaceRoute && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-1.5 md:hidden">
+          <span className="min-w-0 truncate text-sm font-medium text-foreground">{project.name}</span>
+          <ProjectBreadcrumbSwitcher
+            currentProject={project}
+            currentProjectId={project.id}
+            currentSearch={location.search}
+            error={projects.isError}
+            isProjectWorkspaceRoute={false}
+            loading={projects.isPending}
+            mode="ancestor"
+            projects={projects.data ?? []}
+            onNavigate={onNavigate}
+            onRetry={() => void projects.refetch()}
+          />
+        </div>
+      )}
+      <SidebarGroup className="mt-1">
         <SidebarMenu aria-label={t('nav.projectNavigation')}>
           {projectWorkspaceSections.map(section => (
             <SidebarMenuItem key={section.value}>
@@ -380,7 +381,7 @@ export function AppLayout() {
         </SidebarHeader>
         <SidebarContent className="px-2.5 py-3">
           {projectRouteMatch
-            ? renderProjectNavigation(projectRouteMatch[1], onNavigate)
+            ? renderProjectNavigation(projectRouteMatch[1], onNavigate, inMobileSheet)
             : renderGlobalNavigation(onNavigate)}
         </SidebarContent>
         <SidebarFooter className="border-t border-(--kumo-button-line) p-2">
@@ -730,68 +731,5 @@ function Breadcrumbs({ items, label, renderSwitcher }: {
         ))}
       </ol>
     </nav>
-  )
-}
-
-function ProjectSwitcher({ currentProjectId, currentProjectName, loading = false, nameLoading = false, onNavigate, projects }: {
-  currentProjectId: string
-  currentProjectName?: string
-  loading?: boolean
-  nameLoading?: boolean
-  onNavigate?: () => void
-  projects: { id: string, name: string }[]
-}) {
-  const { t } = useTranslation()
-  const name = currentProjectName ?? projects.find(item => item.id === currentProjectId)?.name ?? ''
-  const showSkeleton = nameLoading && !name
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label={name ? `${name} · ${t('nav.switchProject')}` : t('nav.switchProject')}
-          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-control border border-border bg-surface px-3 text-left text-sm outline-none transition-colors duration-fast hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/60"
-          title={t('nav.switchProject')}
-          type="button"
-        >
-          {showSkeleton
-            ? (
-                <>
-                  <Skeleton aria-hidden="true" className="size-6 shrink-0 rounded-control" />
-                  <Skeleton aria-label={t('common.loading')} className="h-4 flex-1" role="status" />
-                </>
-              )
-            : (
-                <>
-                  <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-control bg-muted text-xs font-semibold text-foreground">
-                    {name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-                </>
-              )}
-          <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-(--radix-dropdown-menu-trigger-width) min-w-56 overflow-y-auto">
-        <DropdownMenuLabel>{t('projectSpaces.title')}</DropdownMenuLabel>
-        {loading && projects.length === 0 && (
-          <div className="px-2 py-1.5 text-xs text-muted-foreground" role="status">
-            {t('common.loading')}
-          </div>
-        )}
-        {projects.map(item => (
-          <DropdownMenuItem key={item.id} asChild>
-            <Link to={`/projects/${item.id}`} onClick={onNavigate}>
-              <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              {item.id === currentProjectId && <Check aria-hidden="true" />}
-            </Link>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/projects" onClick={onNavigate}>{t('nav.allProjectSpaces')}</Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

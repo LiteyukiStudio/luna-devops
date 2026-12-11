@@ -28,7 +28,6 @@ export default {
   bannerLinkInvalid: '/ で始まるパスまたは https:// URL のみ指定できます',
   bannerDismissibleLabel: 'ユーザーによるバナー非表示を許可',
   bannerLearnMore: '詳細を見る',
-  viewDetail: '詳細',
   previousBanner: '前のお知らせ',
   nextBanner: '次のお知らせ',
   dismissBanner: 'バナーを閉じる',

@@ -205,7 +205,6 @@ const apps = {
   basicInfo: '基本情報',
   repositorySectionDescription: 'このアプリケーションに連携済みのコードリポジトリです。連携や切り替えはデプロイ設定の「基本情報とソース」で行います。連携後はプッシュでビルドが開始されます。',
   runtimeStatus: '稼働状態',
-  viewDeployments: 'デプロイを見る',
   deployAction: 'デプロイ',
   moreActionsAria: '{{name}} のその他の操作',
   factStripLabel: 'アプリケーションの主要状態',

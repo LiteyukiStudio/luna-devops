@@ -28,7 +28,6 @@ export default {
   bannerLinkInvalid: 'Must be an internal path starting with / or an https:// URL',
   bannerDismissibleLabel: 'Allow users to dismiss this banner',
   bannerLearnMore: 'Learn more',
-  viewDetail: 'Read more',
   previousBanner: 'Previous announcement',
   nextBanner: 'Next announcement',
   dismissBanner: 'Dismiss banner',

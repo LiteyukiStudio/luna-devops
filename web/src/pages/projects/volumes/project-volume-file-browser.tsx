@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Copy,
   Download,
-  Eye,
   File,
   FileQuestion,
   FileText,
@@ -456,29 +455,17 @@ function FileBrowserRow({ downloading, entry, onDownload, onOpenDirectory, onPre
       <td className="px-3 py-2 text-right whitespace-nowrap">
         <div className="inline-flex items-center justify-end gap-1">
           {canReadFile && (
-            <>
-              <Button
-                aria-label={t('projectVolumes.browse.previewFile', { name: entry.name })}
-                size="sm"
-                type="button"
-                variant="ghost"
-                onClick={onPreview}
-              >
-                <Eye className="size-3.5" />
-                {t('projectVolumes.browse.preview')}
-              </Button>
-              <Button
-                aria-label={t('projectVolumes.browse.downloadFile', { name: entry.name })}
-                disabled={downloading}
-                size="sm"
-                type="button"
-                variant="ghost"
-                onClick={onDownload}
-              >
-                <Download className="size-3.5" />
-                {t('projectVolumes.browse.download')}
-              </Button>
-            </>
+            <Button
+              aria-label={t('projectVolumes.browse.downloadFile', { name: entry.name })}
+              disabled={downloading}
+              size="sm"
+              type="button"
+              variant="ghost"
+              onClick={onDownload}
+            >
+              <Download className="size-3.5" />
+              {t('projectVolumes.browse.download')}
+            </Button>
           )}
         </div>
       </td>

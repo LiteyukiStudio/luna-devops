@@ -236,7 +236,6 @@ export function ProjectVolumesPage({ capabilities, projectId, ref }: { capabilit
             </div>
           ) },
           { key: 'updatedAt', header: t('projectVolumes.updatedAt'), mobile: 'hidden', render: item => formatSmartDateTime(item.updatedAt, t) },
-          { key: 'actions', header: t('common.actions'), sticky: 'right', width: 'actions', render: item => <Button size="sm" variant="ghost" onClick={() => setSelectedVolume(item)}>{t('projectVolumes.details')}</Button> },
         ]}
         emptyActions={hasFilters
           ? <Button variant="outline" onClick={clearFilters}>{t('projectVolumes.clearFilters')}</Button>

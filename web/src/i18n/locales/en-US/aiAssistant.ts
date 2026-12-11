@@ -1090,7 +1090,6 @@ const aiAssistant = {
         deliveryOff: 'Build/release diagnosis: Off',
         runtimeOn: 'Runtime self-healing: On',
         runtimeOff: 'Runtime self-healing: Off',
-        configureAction: 'Configure',
       },
       deliveryTitle: 'Automatic Build & Release Failure Diagnosis',
       deliveryDescription: 'When a build or release ends in failed or timeout state (excluding user cancellations), automatically inspect tail logs and target configuration to generate a root-cause summary and remediation suggestions attached to failure notifications.',
@@ -1163,7 +1162,6 @@ const aiAssistant = {
     deliveryDiagnosis: {
       title: 'AI Failure Diagnosis',
       badgeRunning: 'AI analyzing…',
-      viewAction: 'View AI Diagnosis',
       running: 'Analyzing tail logs and deployment configuration for root cause…',
       failed: 'Automatic AI diagnosis could not complete',
       failedWalletInsufficient: 'The bound billing owner’s personal wallet has insufficient available credits for automatic diagnosis.',

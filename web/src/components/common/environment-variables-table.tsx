@@ -337,11 +337,6 @@ function EnvironmentValueCell({
           <RefreshCw className="size-4" />
         </Button>
       )}
-      {secretInput && row.stored === 'secret' && (
-        <Button disabled={disabled} size="sm" type="button" variant="ghost" onClick={() => onUpdate({ secretAction: 'keep', value: '' })}>
-          {t('common.cancel')}
-        </Button>
-      )}
     </div>
   )
 }

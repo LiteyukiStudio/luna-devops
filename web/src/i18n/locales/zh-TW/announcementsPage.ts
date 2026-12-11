@@ -28,7 +28,6 @@ export default {
   bannerLinkInvalid: '僅支援站內路徑（/ 開頭）或 https:// 連結',
   bannerDismissibleLabel: '允許使用者關閉該橫幅',
   bannerLearnMore: '了解更多',
-  viewDetail: '查看詳情',
   previousBanner: '上一則公告',
   nextBanner: '下一則公告',
   dismissBanner: '關閉橫幅',

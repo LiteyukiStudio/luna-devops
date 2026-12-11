@@ -33,6 +33,7 @@ interface BreadcrumbResourceSwitcherProps {
   open?: boolean
   searchPlaceholder: string
   trigger: ReactNode
+  onNavigate?: () => void
   onOpenChange?: (open: boolean) => void
   onRetry?: () => void
 }
@@ -52,6 +53,7 @@ export function BreadcrumbResourceSwitcher({
   open: controlledOpen,
   searchPlaceholder,
   trigger,
+  onNavigate,
   onOpenChange,
   onRetry,
 }: BreadcrumbResourceSwitcherProps) {
@@ -125,8 +127,10 @@ export function BreadcrumbResourceSwitcher({
                             value={`${item.label} ${item.description ?? ''} ${item.id}`}
                             onSelect={() => {
                               setOpen(false)
-                              if (item.id !== currentId)
+                              if (item.id !== currentId) {
                                 void navigate(item.to)
+                                onNavigate?.()
+                              }
                             }}
                           >
                             {item.icon}
@@ -150,7 +154,10 @@ export function BreadcrumbResourceSwitcher({
             <Link
               className="flex w-full items-center rounded-control px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               to={footerLink.to}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false)
+                onNavigate?.()
+              }}
             >
               {footerLink.label}
             </Link>
@@ -217,6 +224,7 @@ export function ProjectBreadcrumbSwitcher({
   isProjectWorkspaceRoute,
   loading = false,
   mode,
+  onNavigate,
   onRetry,
   projects,
 }: {
@@ -228,6 +236,7 @@ export function ProjectBreadcrumbSwitcher({
   isProjectWorkspaceRoute: boolean
   loading?: boolean
   mode: 'ancestor' | 'heading'
+  onNavigate?: () => void
   onRetry?: () => void
   projects: readonly { id: string, name: string, slug?: string }[]
 }) {
@@ -260,6 +269,7 @@ export function ProjectBreadcrumbSwitcher({
       loading={loading}
       searchPlaceholder={t('nav.searchProjects')}
       trigger={<SwitcherTriggerButton ariaLabel={t('nav.switchProject')} headingLabel={headingLabel} mode={mode} />}
+      onNavigate={onNavigate}
       onRetry={onRetry}
     />
   )

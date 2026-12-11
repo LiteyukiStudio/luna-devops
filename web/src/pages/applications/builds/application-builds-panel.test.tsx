@@ -180,7 +180,7 @@ describe('application builds panel', () => {
     expect(await screen.findByRole('menuitem', { name: 'Retry' })).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('shows inline View AI Diagnosis button and opens diagnosis drawer on click', async () => {
+  it('opens diagnosis drawer via View logs even when no build job is loaded', async () => {
     const user = userEvent.setup()
     await i18next.changeLanguage('en-US')
     const failedRun: BuildRun = {
@@ -215,8 +215,9 @@ describe('application builds panel', () => {
       initialEntry: '/projects/prj_1/apps/app_1?tab=builds',
     })
 
-    const viewBtn = await screen.findByRole('button', { name: 'View AI Diagnosis' })
-    await user.click(viewBtn)
+    const viewLogsBtn = await screen.findByRole('button', { name: 'Logs' })
+    expect(viewLogsBtn).toBeEnabled()
+    await user.click(viewLogsBtn)
     expect(await screen.findByText('FROM nginxx:1.27-alpine does not exist on Docker Hub')).toBeInTheDocument()
   })
 

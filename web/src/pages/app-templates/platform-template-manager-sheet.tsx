@@ -113,18 +113,6 @@ export function PlatformTemplateManagerSheet({
               : items.length === 0
                 ? (
                     <EmptyState
-                      actions={(
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          <Button size="sm" type="button" variant="outline" onClick={onImport}>
-                            <Upload className="size-3.5" />
-                            {t('appTemplatesPage.platformAdmin.importJson')}
-                          </Button>
-                          <Button size="sm" type="button" onClick={onCreate}>
-                            <Plus className="size-3.5" />
-                            {t('appTemplatesPage.platformAdmin.create')}
-                          </Button>
-                        </div>
-                      )}
                       description={t('appTemplatesPage.platformAdmin.managerEmptyDescription')}
                       icon={<PackagePlus className="size-5" />}
                       title={t('appTemplatesPage.platformAdmin.managerEmptyTitle')}

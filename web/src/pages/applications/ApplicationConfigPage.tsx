@@ -333,7 +333,6 @@ export function ApplicationConfigPage() {
         runtime={runtimeData}
         runtimeError={applicationRuntime.isError}
         runtimeLoading={runtimeLoading}
-        onViewDeployments={activeTab === 'deployments' ? undefined : () => changeTab('deployments')}
       />
       <ContentTabs
         tabs={[

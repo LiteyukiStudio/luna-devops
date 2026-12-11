@@ -205,7 +205,6 @@ const apps = {
   basicInfo: '基本資訊',
   repositorySectionDescription: '該應用已繫結的程式碼倉庫。繫結或切換程式碼倉庫請在部署配置的「基本資訊與來源」中操作；繫結後推送程式碼即可觸發構建。',
   runtimeStatus: '執行狀態',
-  viewDeployments: '檢視部署',
   deployAction: '部署',
   moreActionsAria: '應用 {{name}} 的更多操作',
   factStripLabel: '應用關鍵狀態',

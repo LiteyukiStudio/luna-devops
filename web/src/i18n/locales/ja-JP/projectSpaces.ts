@@ -89,7 +89,6 @@ const projectSpaces = {
   runtimeConfigSetCount: '{{count}} 組の設定',
   memberRoleMeta: '{{members}} メンバー、{{owners}} Owner',
   unknownApplication: '不明なアプリケーション',
-  openWorkspace: 'ワークベンチへ',
   selectProject: 'プロジェクトスペースを選択',
   selectProjects: 'プロジェクトスペースを選択',
   searchProjects: 'プロジェクトスペースを検索',

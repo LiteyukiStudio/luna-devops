@@ -89,7 +89,6 @@ const projectSpaces = {
   runtimeConfigSetCount: '{{count}} 組配置',
   memberRoleMeta: '{{members}} 位成員，{{owners}} 位 Owner',
   unknownApplication: '未知應用',
-  openWorkspace: '進入工作臺',
   selectProject: '選擇專案空間',
   selectProjects: '選擇專案空間',
   searchProjects: '搜尋專案空間',

@@ -270,8 +270,7 @@ describe('application deployments panel', () => {
 
     renderPanel()
 
-    await openRowMenu(user, 'Web')
-    await user.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await user.click(screen.getAllByRole('button', { name: 'Web' })[0])
 
     const detailDialog = await screen.findByRole('dialog', { name: 'Web' })
     expect(await within(detailDialog).findByText('web-pod-1')).toBeInTheDocument()

@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react'
 import type { Application, BuildRun, DeploymentTarget, GatewayRoute } from '@/api'
-import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CopyableHoverText } from '@/components/common/copyable-hover-text'
 import { StatusBadge } from '@/components/common/status-badge'
 import { StatusIndicator } from '@/components/common/status-indicator'
 import { statusIndicatorStateFor } from '@/components/common/status-tone'
 import { formatSmartDateTime } from '@/components/common/time-format'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { shortImageRef } from '@/lib/image-ref'
 import { ReplicaStatusIndicator } from '@/pages/applications/deployments/operations/application-deployment-runtime'
@@ -18,7 +16,6 @@ import { latestByDate } from './application-facts'
 /**
  * 应用详情正文顶部的事实条：整体运行状态、主访问地址、当前版本、最近构建。
  * 运行状态与当前版本直接展示后端统一结论（runtime），页面不再自行聚合。
- * 各部署配置的明细只在“部署”Tab 展示，事实条只给出跳转入口。
  */
 export function ApplicationFactStrip({
   buildRuns,
@@ -27,7 +24,6 @@ export function ApplicationFactStrip({
   deploymentTargets,
   deploymentTargetsLoading = false,
   loading = false,
-  onViewDeployments,
   routes,
   routesError = false,
   routesLoading = false,
@@ -47,8 +43,6 @@ export function ApplicationFactStrip({
   runtime?: Application
   runtimeError?: boolean
   runtimeLoading?: boolean
-  /** 当前不在“部署”Tab 时提供，用于从运行状态跳到各部署配置明细。 */
-  onViewDeployments?: () => void
 }) {
   const { t } = useTranslation()
   const summary = runtime?.deploymentSummary
@@ -68,17 +62,9 @@ export function ApplicationFactStrip({
       data-slot="application-fact-strip"
     >
       <Fact label={t('apps.runtimeStatus')} loading={runtimeCellLoading}>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {summary
-            ? <ReplicaStatusIndicator desiredReplicas={summary.desiredReplicas} readyReplicas={summary.readyReplicas} status={summary.status} />
-            : <ReplicaStatusIndicator desiredReplicas={0} readyReplicas={0} status={runtimeError ? 'unavailable' : 'unknown'} />}
-          {onViewDeployments && (
-            <Button className="h-auto shrink-0 p-0 text-xs text-primary-text" type="button" variant="link" onClick={onViewDeployments}>
-              {t('apps.viewDeployments')}
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Button>
-          )}
-        </div>
+        {summary
+          ? <ReplicaStatusIndicator desiredReplicas={summary.desiredReplicas} readyReplicas={summary.readyReplicas} status={summary.status} />
+          : <ReplicaStatusIndicator desiredReplicas={0} readyReplicas={0} status={runtimeError ? 'unavailable' : 'unknown'} />}
       </Fact>
       <Fact label={t('apps.primaryAccess')} loading={routesCellLoading}>
         {routesError
