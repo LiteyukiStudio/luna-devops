@@ -1,6 +1,9 @@
 package authz
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 type Action string
 
@@ -118,16 +121,72 @@ func NormalizeAccessTokenScope(scopeText string) string {
 }
 
 func NormalizeOAuthScope(scopeText string) string {
-	scopes := normalizeList(strings.Split(strings.ReplaceAll(scopeText, " ", ","), ","))
-	if len(scopes) == 0 {
+	return normalizeOAuthScopeWithFilter(scopeText, "", false)
+}
+
+// NormalizeOAuthScopeForUser expands coarse OAuth aliases ("all", "read", and
+// group names) to the subset of scopes that userRole is permitted to authorize,
+// while preserving explicit atomic scopes as-is so unauthorized explicit scopes
+// are never silently dropped.
+func NormalizeOAuthScopeForUser(userRole, scopeText string) string {
+	return normalizeOAuthScopeWithFilter(scopeText, userRole, true)
+}
+
+func normalizeOAuthScopeWithFilter(scopeText, userRole string, filterAliasesByRole bool) string {
+	tokens := splitOAuthScopeTokens(scopeText)
+	if len(tokens) == 0 {
 		return ""
 	}
-	for _, scope := range scopes {
-		if scope == "*" || !allowedOAuthScopes[scope] {
+	maxScopes := len(allowedOAuthScopes)
+	scopeCap := min(len(tokens), maxScopes)
+	tokenCap := min(len(tokens), maxScopes+len(oauthGroupOrder)+2)
+	seenTokens := make(map[string]bool, tokenCap)
+	seen := make(map[string]bool, scopeCap)
+	output := make([]string, 0, scopeCap)
+	for _, token := range tokens {
+		if seenTokens[token] {
+			continue
+		}
+		if token == "*" {
 			return ""
 		}
+		if expanded, ok := expandOAuthScopeAlias(token); ok {
+			matched := 0
+			for _, item := range expanded {
+				if filterAliasesByRole && !IsPlatformAdmin(userRole) && !userAuthorizableOAuthScopes[item] {
+					continue
+				}
+				matched++
+				if !seen[item] {
+					seen[item] = true
+					output = append(output, item)
+				}
+			}
+			if matched == 0 {
+				return ""
+			}
+			seenTokens[token] = true
+			continue
+		}
+		if !allowedOAuthScopes[token] {
+			return ""
+		}
+		seenTokens[token] = true
+		if !seen[token] {
+			seen[token] = true
+			output = append(output, token)
+		}
 	}
-	return strings.Join(scopes, ",")
+	if len(output) == 0 {
+		return ""
+	}
+	return strings.Join(output, ",")
+}
+
+func splitOAuthScopeTokens(scopeText string) []string {
+	return strings.FieldsFunc(scopeText, func(r rune) bool {
+		return r == ',' || unicode.IsSpace(r)
+	})
 }
 
 func UserCanCreateAccessTokenScope(userRole, scopeText string) bool {

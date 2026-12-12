@@ -5423,6 +5423,7 @@ paths:
         - name: scope
           in: query
           required: false
+          description: Space- or comma-delimited OAuth scopes. Accepts coarse aliases (`all`, `read`, or scope group names such as `project`, `application`, `deployment`) as well as fine-grained `resource:action` scopes. The server expands aliases into atomic scopes and narrows them to the user's authorizable permissions for dynamic clients.
           schema:
             type: string
         - name: state
@@ -14942,6 +14943,7 @@ components:
         registration_endpoint: { type: string, format: uri }
         scopes_supported:
           type: array
+          description: Compact coarse-grained OAuth scopes advertised for discovery (`all`, `read`, and scope group names). Fine-grained `resource:action` scopes remain accepted at authorization, registration, and token endpoints.
           items: { type: string }
         response_types_supported:
           type: array
@@ -14972,6 +14974,7 @@ components:
           items: { type: string }
         scopes_supported:
           type: array
+          description: Compact coarse-grained OAuth scopes advertised for discovery (`all`, `read`, and scope group names). Fine-grained `resource:action` scopes remain accepted at authorization, registration, and token endpoints.
           items: { type: string }
         resource_documentation: { type: string, format: uri }
     OAuthDynamicClientRegistrationInput:

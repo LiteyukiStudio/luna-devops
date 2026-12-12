@@ -24,7 +24,7 @@ const LoginPage = lazyNamed(() => import('./pages/login/LoginPage'), 'LoginPage'
 const InboxPage = lazyTranslated(() => import('./pages/inbox/InboxPage'), 'InboxPage', ['inbox', 'eventsPage'])
 const RegisterPage = lazyTranslated(() => import('./pages/login/RegisterPage'), 'RegisterPage', ['usersPage'])
 const NotificationsPage = lazyTranslated(() => import('./pages/settings/notifications/NotificationsPage'), 'NotificationsPage', ['notificationsPage', 'settings', 'eventsPage', 'projectSpaces'])
-const OAuthAuthorizePage = lazyNamed(() => import('./pages/oauth/OAuthAuthorizePage'), 'OAuthAuthorizePage')
+const OAuthAuthorizePage = lazyTranslated(() => import('./pages/oauth/OAuthAuthorizePage'), 'OAuthAuthorizePage', ['accessTokens'])
 const GatewayAuthAuthorizePage = lazyTranslated(() => import('./pages/gateway-auth/GatewayAuthAuthorizePage'), 'GatewayAuthAuthorizePage', ['gatewayRoutesPage'])
 const GatewayAuthLoggedOutPage = lazyTranslated(() => import('./pages/gateway-auth/GatewayAuthLoggedOutPage'), 'GatewayAuthLoggedOutPage', ['gatewayRoutesPage'])
 const OperationsDashboardPage = lazyTranslated(() => import('./pages/settings/operations/OperationsDashboardPage'), 'OperationsDashboardPage', ['operationsDashboardPage', 'settings'])

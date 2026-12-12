@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LiteyukiStudio/devops/internal/authz"
 	"github.com/LiteyukiStudio/devops/internal/id"
 	"github.com/LiteyukiStudio/devops/internal/model"
 	"gorm.io/gorm"
@@ -108,7 +109,8 @@ func exchangeOAuthRefreshTokenValue(
 			!oauthApplicationAllowsScope(application, snapshot.Scope) {
 			return errOAuthInvalidGrant
 		}
-		if _, err := lockOAuthExchangeUser(tx, application, snapshot.UserID, snapshot.Scope); err != nil {
+		user, err := lockOAuthExchangeUser(tx, application, snapshot.UserID, snapshot.Scope)
+		if err != nil {
 			return err
 		}
 		var grant model.OAuthGrant
@@ -149,7 +151,7 @@ func exchangeOAuthRefreshTokenValue(
 		}
 		accessScope := refreshToken.Scope
 		if rawScope := strings.TrimSpace(requestedScope); rawScope != "" {
-			normalized := normalizeOAuthScope(rawScope)
+			normalized := authz.NormalizeOAuthScopeForUser(user.Role, rawScope)
 			if normalized == "" || !oauthScopeSubset(normalized, refreshToken.Scope) {
 				return errOAuthInvalidScope
 			}

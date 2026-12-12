@@ -252,12 +252,14 @@ func (h *Handlers) RegisterOAuthClient(ctx *gin.Context) {
 	}
 
 	allowedScopes := strings.Join(authz.SupportedOAuthScopes(), ",")
+	responseScope := authz.OAuthScopeAll
 	if rawScope := strings.TrimSpace(input.Scope); rawScope != "" {
 		allowedScopes = normalizeOAuthScope(rawScope)
 		if allowedScopes == "" {
 			oauthError(ctx, http.StatusBadRequest, "invalid_client_metadata", "Requested OAuth scope contains unsupported values")
 			return
 		}
+		responseScope = compactOAuthScopeTokens(rawScope)
 	}
 
 	clientName := strings.TrimSpace(input.ClientName)
@@ -327,7 +329,7 @@ func (h *Handlers) RegisterOAuthClient(ctx *gin.Context) {
 		ClientName:              application.Name,
 		ClientURI:               clientURI,
 		LogoURI:                 logoURI,
-		Scope:                   oauthScopeText(application.AllowedScopes),
+		Scope:                   responseScope,
 		SoftwareID:              softwareID,
 		SoftwareVersion:         softwareVersion,
 	})
@@ -398,7 +400,7 @@ func (h *Handlers) GetOAuthAuthorizationServerMetadata(ctx *gin.Context) {
 		TokenEndpoint:                     baseURL + "/api/v1/oauth/token",
 		RevocationEndpoint:                baseURL + "/api/v1/oauth/revoke",
 		RegistrationEndpoint:              baseURL + "/api/v1/oauth/register",
-		ScopesSupported:                   authz.SupportedOAuthScopes(),
+		ScopesSupported:                   authz.OAuthDiscoveryScopes(),
 		ResponseTypesSupported:            []string{"code"},
 		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
 		TokenEndpointAuthMethodsSupported: []string{"none", "client_secret_basic", "client_secret_post"},
@@ -417,7 +419,7 @@ func (h *Handlers) GetOAuthProtectedResourceMetadata(ctx *gin.Context) {
 		Resource:               baseURL + "/api/v1/mcp",
 		AuthorizationServers:   []string{baseURL},
 		BearerMethodsSupported: []string{"header"},
-		ScopesSupported:        authz.SupportedOAuthScopes(),
+		ScopesSupported:        authz.OAuthDiscoveryScopes(),
 		ResourceDocumentation:  "https://docs.liteyuki.org/s/ed4af933-2ca6-49a8-a2d6-9a4ab245392f/doc/211-mcp-ASn6zh4Con",
 	})
 }

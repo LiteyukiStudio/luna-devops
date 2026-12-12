@@ -412,6 +412,12 @@ func TestMCPDynamicClientRegistrationPublicClientEndToEnd(t *testing.T) {
 	if len(prm.AuthorizationServers) != 1 || prm.AuthorizationServers[0] != "https://devops.example.com" {
 		t.Fatalf("authorization_servers = %#v", prm.AuthorizationServers)
 	}
+	if !containsString(prm.ScopesSupported, authz.OAuthScopeAll) || !containsString(prm.ScopesSupported, authz.OAuthScopeRead) || !containsString(prm.ScopesSupported, "project") {
+		t.Fatalf("expected coarse scopes in protected resource metadata, got %#v", prm.ScopesSupported)
+	}
+	if containsString(prm.ScopesSupported, "project:read") {
+		t.Fatalf("expected compact coarse scopes_supported instead of atomic scopes, got %#v", prm.ScopesSupported)
+	}
 
 	asmRec := httptest.NewRecorder()
 	router.ServeHTTP(asmRec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))
@@ -451,6 +457,9 @@ func TestMCPDynamicClientRegistrationPublicClientEndToEnd(t *testing.T) {
 	if regResp.ClientID == "" || regResp.ClientSecret != "" || regResp.ClientSecretExpiresAt != nil || regResp.TokenEndpointAuthMethod != "none" {
 		t.Fatalf("unexpected public client registration response: %#v", regResp)
 	}
+	if regResp.Scope != authz.OAuthScopeAll {
+		t.Fatalf("expected default DCR response scope = %q, got %q", authz.OAuthScopeAll, regResp.Scope)
+	}
 
 	// Anonymous dynamically registered clients must not pollute user's owned OAuth applications list.
 	appsRec := performCookieJSONRequest(router, http.MethodGet, "/api/v1/oauth/applications", sessionPlain, "")
@@ -484,6 +493,38 @@ func TestMCPDynamicClientRegistrationPublicClientEndToEnd(t *testing.T) {
 	}
 	if authPreview.Application.RegistrationSource != "dynamic" {
 		t.Fatalf("expected registrationSource = dynamic on consent preview, got %q", authPreview.Application.RegistrationSource)
+	}
+
+	// Compact aliases ("all", "read", and group names) also expand and narrow cleanly on preview.
+	for _, tc := range []struct {
+		name        string
+		scope       string
+		wantContain string
+		wantExclude string
+	}{
+		{name: "all", scope: "all", wantContain: "deployment:release", wantExclude: "config:write"},
+		{name: "read", scope: "read", wantContain: "secret:read_summary", wantExclude: "secret:view_value"},
+		{name: "groups", scope: "project deployment", wantContain: "deployment:exec", wantExclude: "build:read"},
+	} {
+		q := url.Values{
+			"response_type":         {"code"},
+			"client_id":             {regResp.ClientID},
+			"redirect_uri":          {redirectURI},
+			"scope":                 {tc.scope},
+			"code_challenge":        {challenge},
+			"code_challenge_method": {"S256"},
+		}
+		rec := performCookieJSONRequest(router, http.MethodGet, "/api/v1/oauth/authorize?"+q.Encode(), sessionPlain, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("preview(%s) = %d %s", tc.name, rec.Code, rec.Body.String())
+		}
+		var preview oauthAuthorizationRequest
+		if err := json.Unmarshal(rec.Body.Bytes(), &preview); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(preview.Scope, tc.wantContain) || strings.Contains(preview.Scope, tc.wantExclude) {
+			t.Fatalf("preview(%s) scope = %q, want %q and not %q", tc.name, preview.Scope, tc.wantContain, tc.wantExclude)
+		}
 	}
 
 	// Missing response_type on GET /api/v1/oauth/authorize must fail 400.
@@ -664,10 +705,57 @@ func TestMCPDynamicClientRegistrationPublicClientEndToEnd(t *testing.T) {
 		t.Fatalf("escalated refresh scope = %d %s, want 400 invalid_scope", badScopeRefresh.Code, badScopeRefresh.Body.String())
 	}
 
-	refreshRec := performFormRequest(router, http.MethodPost, "/api/v1/oauth/token", url.Values{
+	// Admin-only group alias must also be rejected on refresh for non-admin users.
+	adminGroupRefresh := performFormRequest(router, http.MethodPost, "/api/v1/oauth/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"client_id":     {regResp.ClientID},
 		"refresh_token": {tokens.RefreshToken},
+		"scope":         {"retention"},
+	})
+	if adminGroupRefresh.Code != http.StatusBadRequest || jsonString(t, adminGroupRefresh.Body.Bytes(), "error") != "invalid_scope" {
+		t.Fatalf("admin-only group refresh scope = %d %s, want 400 invalid_scope", adminGroupRefresh.Code, adminGroupRefresh.Body.String())
+	}
+
+	// Coarse alias "all" succeeds on refresh for non-admin user when grant holds all user-authorizable scopes.
+	allRefreshRec := performFormRequest(router, http.MethodPost, "/api/v1/oauth/token", url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {regResp.ClientID},
+		"refresh_token": {tokens.RefreshToken},
+		"scope":         {"all"},
+	})
+	if allRefreshRec.Code != http.StatusOK {
+		t.Fatalf("public client refresh_token(all) = %d %s", allRefreshRec.Code, allRefreshRec.Body.String())
+	}
+	var allRotated oauthTokenResponse
+	if err := json.Unmarshal(allRefreshRec.Body.Bytes(), &allRotated); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(allRotated.Scope, "auth:manage") || !strings.Contains(allRotated.Scope, "project:read") {
+		t.Fatalf("unexpected refresh_token(all) scope = %q", allRotated.Scope)
+	}
+
+	// Coarse alias "read" downscopes refresh token cleanly.
+	readRefreshRec := performFormRequest(router, http.MethodPost, "/api/v1/oauth/token", url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {regResp.ClientID},
+		"refresh_token": {allRotated.RefreshToken},
+		"scope":         {"read"},
+	})
+	if readRefreshRec.Code != http.StatusOK {
+		t.Fatalf("public client refresh_token(read) = %d %s", readRefreshRec.Code, readRefreshRec.Body.String())
+	}
+	var readRotated oauthTokenResponse
+	if err := json.Unmarshal(readRefreshRec.Body.Bytes(), &readRotated); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readRotated.Scope, "project:read") || strings.Contains(readRotated.Scope, "project:write") || strings.Contains(readRotated.Scope, "secret:view_value") {
+		t.Fatalf("unexpected refresh_token(read) scope = %q", readRotated.Scope)
+	}
+
+	refreshRec := performFormRequest(router, http.MethodPost, "/api/v1/oauth/token", url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {regResp.ClientID},
+		"refresh_token": {readRotated.RefreshToken},
 		"scope":         {"project:read"},
 	})
 	if refreshRec.Code != http.StatusOK {

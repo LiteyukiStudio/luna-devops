@@ -1,6 +1,17 @@
 package authz
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+const (
+	// OAuthScopeAll expands to all supported OAuth scopes (narrowed to the user's
+	// authorizable scopes during dynamic consent or user-scoped refresh).
+	OAuthScopeAll = "all"
+	// OAuthScopeRead expands to all read-only OAuth scopes (excluding secret value viewing).
+	OAuthScopeRead = "read"
+)
 
 type AccessTokenScopeDefinition struct {
 	Value             string `json:"value"`
@@ -97,6 +108,7 @@ var allowedAccessTokenScopes = buildAllowedAccessTokenScopes()
 var userCreatableAccessTokenScopes = buildUserCreatableAccessTokenScopes()
 var allowedOAuthScopes = buildAllowedOAuthScopes()
 var userAuthorizableOAuthScopes = buildUserAuthorizableOAuthScopes()
+var oauthAllScopes, oauthReadScopes, oauthGroupOrder, oauthGroupScopes = buildOAuthScopeAliases()
 
 func AccessTokenScopeCatalog(userRole string) []AccessTokenScopeDefinition {
 	output := make([]AccessTokenScopeDefinition, 0, len(scopeCatalog))
@@ -126,13 +138,50 @@ func OAuthScopeCatalog(userRole string) []AccessTokenScopeDefinition {
 }
 
 func SupportedOAuthScopes() []string {
-	output := make([]string, 0, len(scopeCatalog))
-	for _, definition := range scopeCatalog {
-		if allowedOAuthScopes[definition.Value] {
-			output = append(output, definition.Value)
-		}
-	}
+	output := make([]string, len(oauthAllScopes))
+	copy(output, oauthAllScopes)
 	return output
+}
+
+// OAuthDiscoveryScopes returns the compact coarse-grained scope list advertised
+// in OAuth discovery metadata (scopes_supported): "all", "read", and every
+// catalog group name. Keeping discovery coarse prevents MCP clients from
+// packing 50+ atomic scopes into authorization URLs while fine-grained atomic
+// scopes remain accepted by the authorization and token endpoints.
+func OAuthDiscoveryScopes() []string {
+	output := make([]string, 0, 2+len(oauthGroupOrder))
+	output = append(output, OAuthScopeAll, OAuthScopeRead)
+	output = append(output, oauthGroupOrder...)
+	return output
+}
+
+// OAuthScopeGroupNames returns the ordered list of OAuth scope group names.
+func OAuthScopeGroupNames() []string {
+	output := make([]string, len(oauthGroupOrder))
+	copy(output, oauthGroupOrder)
+	return output
+}
+
+// ExpandOAuthScopeAlias expands coarse OAuth scope aliases ("all", "read", or a
+// catalog group name) into a defensive copy of their underlying atomic scopes.
+func ExpandOAuthScopeAlias(scope string) ([]string, bool) {
+	items, ok := expandOAuthScopeAlias(scope)
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(items), true
+}
+
+func expandOAuthScopeAlias(scope string) ([]string, bool) {
+	switch scope {
+	case OAuthScopeAll:
+		return oauthAllScopes, true
+	case OAuthScopeRead:
+		return oauthReadScopes, true
+	default:
+		items, ok := oauthGroupScopes[scope]
+		return items, ok
+	}
 }
 
 func scopeDef(action Action, group string, recommended, creatableByUser, oauthAuthorizableByUser bool) scopeDefinition {
@@ -203,4 +252,29 @@ func buildUserAuthorizableOAuthScopes() map[string]bool {
 		}
 	}
 	return scopes
+}
+
+func isReadOnlyOAuthScope(scope string) bool {
+	return strings.HasSuffix(scope, ":read") || scope == string(ActionSecretReadSummary)
+}
+
+func buildOAuthScopeAliases() (allScopes []string, readScopes []string, groupOrder []string, groupScopes map[string][]string) {
+	allScopes = make([]string, 0, len(scopeCatalog))
+	readScopes = make([]string, 0, len(scopeCatalog)/2)
+	groupOrder = make([]string, 0, 24)
+	groupScopes = make(map[string][]string, 24)
+	for _, def := range scopeCatalog {
+		if !allowedOAuthScopes[def.Value] {
+			continue
+		}
+		allScopes = append(allScopes, def.Value)
+		if isReadOnlyOAuthScope(def.Value) {
+			readScopes = append(readScopes, def.Value)
+		}
+		if _, exists := groupScopes[def.Group]; !exists {
+			groupOrder = append(groupOrder, def.Group)
+		}
+		groupScopes[def.Group] = append(groupScopes[def.Group], def.Value)
+	}
+	return allScopes, readScopes, groupOrder, groupScopes
 }

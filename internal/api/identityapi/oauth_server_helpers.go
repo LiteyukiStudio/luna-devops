@@ -305,6 +305,21 @@ func oauthScopeText(scopeText string) string {
 	return strings.Join(splitOAuthScopes(scopeText), " ")
 }
 
+func compactOAuthScopeTokens(scopeText string) string {
+	tokens := splitOAuthScopes(scopeText)
+	capLimit := min(len(tokens), len(authz.SupportedOAuthScopes())+len(authz.OAuthDiscoveryScopes()))
+	seen := make(map[string]bool, capLimit)
+	unique := make([]string, 0, capLimit)
+	for _, token := range tokens {
+		if token == "" || seen[token] {
+			continue
+		}
+		seen[token] = true
+		unique = append(unique, token)
+	}
+	return strings.Join(unique, " ")
+}
+
 func validPKCEChallenge(value string) bool {
 	if len(value) != 43 {
 		return false
